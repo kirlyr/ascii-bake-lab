@@ -23,6 +23,8 @@ export interface ClothSpec {
   drag?: number;
   /** clip → kecepatan maju model (m/s). Clip in-place: angin semu dari depan supaya kain tertinggal ke belakang. */
   wind?: Record<string, number>;
+  /** Amplitudo angin yang berulang dengan siklus clip (m/s). */
+  gust?: Record<string, number>;
   /** kapsul tabrakan: dua tulang + radius (m). */
   colliders: { from: string; to: string; radius: number }[];
   /**
@@ -104,6 +106,7 @@ export class Cloth {
     const steps = Math.max(1, Math.round(D / DT));
     const dt = D / steps;
     const wind = this.spec.wind?.[clipName] ?? 0;
+    const gust = this.spec.gust?.[clipName] ?? 0;
     const drag = this.spec.drag ?? 1.6;
     const WARMUP = Math.max(2, Math.ceil(SETTLE / D));
     const N = this.n * 3;
@@ -127,7 +130,11 @@ export class Cloth {
 
     for (let s = 0; s < steps * (WARMUP + 1); s++) {
       const cycle = Math.floor(s / steps);
-      pose((s % steps) * dt);
+      const step = s % steps;
+      const phase = step / steps * Math.PI * 2;
+      const airX = gust * 0.4 * Math.cos(phase);
+      const airZ = -wind - gust * Math.sin(phase);
+      pose(step * dt);
       this.targets(target);
       this.bones.forEach(([f, t], k) => (f.getWorldPosition(caps[k][0]), t.getWorldPosition(caps[k][1])));
       this.axis?.getWorldPosition(axisPos);
@@ -136,7 +143,7 @@ export class Cloth {
         const o = i * 3;
         for (let d = 0; d < 3; d++) {
           const vel = (x[o + d] - prev[o + d]) / dt;
-          const air = d === 2 ? -wind : 0;
+          const air = d === 0 ? airX : d === 2 ? airZ : 0;
           const acc = (d === 1 ? GRAVITY : 0) + drag * (air - vel);
           prev[o + d] = x[o + d];
           x[o + d] += vel * dt + acc * dt * dt;

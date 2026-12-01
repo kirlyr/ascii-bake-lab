@@ -61,20 +61,28 @@ one layer per slot (`activeLayers` / `defaultEquipment` in `compose.ts`); swappi
 are composed, with no re-decoding. Every weapon layer has its own blade split and socket, so blade materials and runes
 work on all weapons. Metal parts of blunt weapons count as `blade` (forgeable, rune source); wood stays `wood`.
 
-The current bake has **61 items in 10 slots**:
+The current bake has **77 items in 10 slots**:
 
 | Slot | Items |
 |---|---|
 | Head | Iron Helm, Knight Helm, Noble Helm, Gold Crown, Ruby Crown, Halo, Shadow Hood |
-| Hair | Buzzed Hair, Long Hair, Parted Hair |
+| Hair | Buzzed Hair, Long Hair, Parted Hair, Eren Hair, Armin Hair, Mikasa Hair (Short), Mikasa Hair (Long), Levi Hair |
 | Beard | Beard, Sage Beard |
-| Shoulders | Ranger Pauldron, Knight Pauldrons, Fur Mantle |
-| Chest | Ranger Jerkin, Peasant Tunic, Leather Cuirass, Iron Cuirass, Steel Cuirass, Blackguard Cuirass, Golden Cuirass, Duelist Cuirass, Chainmail Hauberk, Wayfarer Robe, Tattered Shroud |
-| Back | Wanderer Cloak, Fallen Wings, Angel Wings, Broken Wings, Longbow & Quiver |
-| Weapon | Longsword, Shortsword, Katana, Mace, Bearded Axe, Spear, War Hammer, Reaper Scythe, Claymore, Bastard Sword, Gilded Sword, Dagger, Double Axe, Smith Hammer, Flail |
+| Shoulders | Ranger Pauldron, Knight Pauldrons, Fur Mantle, Mikasa Red Scarf, Levi White Cravat |
+| Chest | Ranger Jerkin, Peasant Tunic, Leather Cuirass, Iron Cuirass, Steel Cuirass, Blackguard Cuirass, Golden Cuirass, Duelist Cuirass, Chainmail Hauberk, Wayfarer Robe, Tattered Shroud, Survey Corps Jacket, Military Police Jacket, Garrison Jacket, Cadet Corps Jacket |
+| Back | Wanderer Cloak, Fallen Wings, Angel Wings, Broken Wings, Longbow & Quiver, Survey Corps Cloak, Survey Corps Long Cloak, Military Police Long Cloak, Garrison Long Cloak |
+| Weapon | Longsword, Shortsword, Katana, Mace, Bearded Axe, Spear, War Hammer, Reaper Scythe, Claymore, Bastard Sword, Gilded Sword, Dagger, Double Axe, Smith Hammer, Flail, ODM Dual Blades |
 | Off-hand | Heater Shield, Banded Heater, Round Shield, Painted Round Shield, Celtic Shield |
-| Legs | Ranger Trousers, Woolen Breeches, Iron Greaves, Duelist Cuisses |
-| Feet | Ranger Boots, Wrapped Shoes, Iron Sabatons, Duelist Boots |
+| Legs | Ranger Trousers, Woolen Breeches, Iron Greaves, Duelist Cuisses, ODM Gear |
+| Feet | Ranger Boots, Wrapped Shoes, Iron Sabatons, Duelist Boots, Survey Corps Boots |
+
+The [Survey Corps equipment](assets/models/survey-corps/SOURCE.md) shares the existing hero rig. ODM Gear occupies Legs so
+it can be equipped with the cloak, and the blade pair hides the off-hand shield while equipped.
+The green cloak carries the blue and white Wings of Freedom on its back. The three jacket variants share the
+same fit. Their emblems depict crossed wings for the Survey Corps, a green unicorn with a pale mane and horn for the
+Military Police, and two diagonally placed red roses for the Garrison. Hooded long cloaks for these three regiments use
+the same emblems and hide hair and headgear while equipped. The Cadet Corps jacket has crossed swords.
+Run `node scripts/check-aot.mjs` to check the Survey Corps layers after baking both files.
 
 ![wardrobe](docs/media/wardrobe.png)
 
@@ -82,8 +90,8 @@ The current bake has **61 items in 10 slots**:
 
 Cloth, leather, linen, wool, plate, helmets, trim, cloaks, feathers, plumage and hair can be dyed from the player (`DYEABLE` in `materials.ts`).
 A dye only swaps the material's colour stops (glyphs still come from the baked ramp), so no re-bake is needed. Fabrics
-use 11 `DYES` (Moss, Crimson, Indigo, Royal purple, Ochre, Tan, Umber, Parchment, Snow, Raven, Charcoal), metal uses
-5 `FINISHES` (Iron, Steel, Bronze, Gold, Blackened), and hair has its own five colours. Dyes apply per part, so every
+use 12 `DYES` (Moss, Forest, Crimson, Indigo, Royal purple, Ochre, Tan, Umber, Parchment, Snow, Raven, Charcoal), metal uses
+5 `FINISHES` (Iron, Steel, Bronze, Gold, Blackened), and hair has its own seven colours. Dyes apply per part, so every
 item sharing that part changes together.
 
 Blades have four forge materials with their own glyph pairs: Iron `#%`, Steel `@%`, Gold `0o`, Bloodiron `B8`.
@@ -203,9 +211,9 @@ Character fixes worth knowing about:
 
 | | |
 |---|---|
-| Grid | 107 × 90 (`hero-turn`: 162 × 90, symmetric around the origin, wide enough for open wings) |
-| `hero.bake` | 60 layers × 2 clips (idle, walk) @ 12 fps = **555 KB** |
-| `hero-turn.bake` | 16 directions × 60 layers × 4 frames = **1.0 MB** |
+| Grid | 145 × 90 (`hero-turn`: 162 × 90, centered on the origin) |
+| `hero.bake` | 78 layers × 2 clips (idle, walk) @ 12 fps = **749 KB** |
+| `hero-turn.bake` | 16 directions × 78 layers × 4 frames = **1.28 MB** |
 | Player + Home JS | ~37 KB (~15.5 KB gzip), no Three.js |
 
 The portfolio loads `hero.bake` for the character and only fetches `hero-turn.bake` where turning is needed. Ideas not

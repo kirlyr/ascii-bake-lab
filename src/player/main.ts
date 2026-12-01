@@ -5,7 +5,7 @@ import { STEP, composeTurn, dragToRotate, normYaw, sideYaw, turnCols, turnSprite
 import { AsciiCanvas, type ColorMode } from '../shared/ascii-canvas';
 import { AURAS, LEVELS, RUNES, RuneEmitter, auraSpawn, runeSpawn, type AuraKey, type EffectLevel, type RuneKey, type Spawn } from '../shared/runes';
 import { BLADE_MATERIALS, DYEABLE, DYES, MATERIALS, type MaterialKey } from '../shared/materials';
-import { SLOTS, itemText } from '../shared/items';
+import { ITEM_DYES, SLOTS, itemText } from '../shared/items';
 import { drawIcon, layerParts } from '../shared/icons';
 import { levelOf, loadLoadout, materialsFor, saveLoadout } from '../shared/loadout';
 
@@ -69,15 +69,20 @@ const applyLook = () => {
   view.setLook(look());
   document.querySelectorAll<HTMLCanvasElement>('canvas[data-icon]').forEach((c) => drawIcon(c, iconSprite(c.dataset.icon!), c.dataset.icon!, look(), +c.dataset.box!));
 };
-// Perisai dipakai di lengan kiri, yang di sudut bake menghadap ke belakang (yang terlihat sisi dalamnya).
-// Ikonnya diambil dari arah sebaliknya di file putar supaya muka perisai yang tampil.
-const iconSprite = (key: string) => (file.layers[key].slot === 'offhand' && turnViews?.get(-SIDE)) || sprite;
+const iconSprite = (key: string) => {
+  const yaw = text(key).iconYaw ?? (file.layers[key].slot === 'offhand' ? -SIDE : SIDE);
+  return (yaw !== SIDE ? turnViews?.get(yaw) : undefined) ?? sprite;
+};
 const icon = (key: string, box: number) => `<canvas data-icon="${key}" data-box="${box}" aria-hidden="true"></canvas>`;
 const paintIcons = (root: HTMLElement) =>
   root.querySelectorAll<HTMLCanvasElement>('canvas[data-icon]').forEach((c) => drawIcon(c, iconSprite(c.dataset.icon!), c.dataset.icon!, look(), +c.dataset.box!));
 
 function equip(key: string) {
   state.equip[slotOf(key)] = key;
+  if (ITEM_DYES[key]) {
+    Object.assign(lo.dye, ITEM_DYES[key]);
+    view.setLook(look());
+  }
   changed();
 }
 function unequip(slot: string) {
@@ -154,7 +159,7 @@ function renderDetail() {
   const t = text(k);
   const slot = slotOf(k);
   const worn = state.equip[slot] === k;
-  const parts = layerParts(sprite, k);
+  const parts = layerParts(iconSprite(k), k);
   let html = `<div class="detail-icon">${icon(k, 180)}</div>
     <h2 class="item-name">${t.name}</h2>
     <p class="muted">${t.kind || slotLabel(slot)}</p>
