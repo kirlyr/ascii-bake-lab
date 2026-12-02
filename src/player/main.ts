@@ -15,7 +15,7 @@ const URL_BAKE = `${import.meta.env.BASE_URL}baked/${MODEL}.bake`;
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const info = $<HTMLElement>('#info');
 
-// `<model>-turn.bake` (opsional) = 16 arah idle napas (4 frame) untuk memutar karakter. Di portfolio cukup dimuat di Tavern.
+// `<model>-turn.bake` (opsional) = idle napas di 16 arah untuk memutar karakter.
 const [main, turnBake] = await Promise.all([loadBake<BakeFile>(URL_BAKE), loadBake<TurnFile>(URL_BAKE.replace(/\.bake$/, '-turn.bake'))]);
 if (!main) throw new Error(`${URL_BAKE} tidak ada. Bake dulu lewat /bake.html.`);
 const file = main.data;
@@ -370,7 +370,7 @@ addEventListener('keyup', (e) => {
 });
 
 // Putar: drag di canvas atau tombol ⟲ ⟳, per 22,5°. Animasi hanya di arah samping (hero.json);
-// arah lain = idle napas 4 frame dari hero-turn.json.
+// arah lain = idle napas dari hero-turn.bake.
 const isSide = () => Math.abs(state.yaw) === 90;
 const yawEl = $<HTMLElement>('#yaw');
 function setYaw(y: number) {

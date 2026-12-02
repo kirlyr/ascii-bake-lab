@@ -143,7 +143,7 @@ bake defaults. Each visitor has their own loadout; without one, the default outf
 
 ## Turning (16 directions, breathing idle)
 
-The `hero-turn` preset bakes **4 idle frames** (`stillFrames: 4`) from **16 full directions** (`views`: 0°, −22.5° …
+The `hero-turn` preset bakes **12 idle frames** (`stillFrames: 12`) from **16 full directions** (`views`: 0°, −22.5° …
 −337.5°) for every layer into `public/baked/hero-turn.bake` (`TurnFile`). There is no mirroring: the character is not
 symmetric (one-sided pauldron, weapon in the right hand), and mirroring made items jump sides while turning. All
 directions share framing, depth range and auto-levels, and the grid is centred on the model origin so the character
@@ -213,7 +213,7 @@ Character fixes worth knowing about:
 |---|---|
 | Grid | 145 × 90 (`hero-turn`: 162 × 90, centered on the origin) |
 | `hero.bake` | 78 layers × 2 clips (idle, walk) @ 12 fps = **749 KB** |
-| `hero-turn.bake` | 16 directions × 78 layers × 4 frames = **1.28 MB** |
+| `hero-turn.bake` | 16 directions × 78 layers × 12 frames = **3.75 MB** |
 | Player + Home JS | ~37 KB (~15.5 KB gzip), no Three.js |
 
 The portfolio loads `hero.bake` for the character and only fetches `hero-turn.bake` where turning is needed. Ideas not

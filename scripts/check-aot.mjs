@@ -78,7 +78,7 @@ for (const [name, count] of [['hero', 1], ['hero-turn', 16]]) {
       assert.equal(item.slot, slot);
       assert.deepEqual(Object.keys(item.clips).sort(), name === 'hero-turn' ? ['idle'] : ['idle', 'walk']);
       for (const [clip, frames] of Object.entries(item.clips)) {
-        assert.equal(frames.length, name === 'hero-turn' ? 4 : clip === 'idle' ? 30 : 16);
+        assert.equal(frames.length, name === 'hero-turn' ? 12 : clip === 'idle' ? 30 : 16);
         for (const { x, o, w, h, blade } of frames) {
           assert.ok(depths.subarray(o, o + w * h).some((depth) => depth < 255), `${label} ${clip} contains an empty frame`);
           if (key === 'odm_blades') {
