@@ -1,7 +1,7 @@
 // Player produksi: memutar hasil bake (.bake) sebagai teks di canvas. Tanpa Three.js.
 import { loadBake, type BakeFile, type TurnFile } from '../shared/format';
 import { createGrid, decodeSprite } from '../shared/compose';
-import { STEP, composeTurn, dragToRotate, normYaw, sideYaw, turnCols, turnSprites } from '../shared/turn';
+import { STEP, composeTurn, dragToRotate, keepWeaponInView, normYaw, sideYaw, turnCols, turnSprites } from '../shared/turn';
 import { AsciiCanvas, type ColorMode } from '../shared/ascii-canvas';
 import { AURAS, LEVELS, RUNES, RuneEmitter, auraSpawn, runeSpawn, type AuraKey, type EffectLevel, type RuneKey, type Spawn } from '../shared/runes';
 import { BLADE_MATERIALS, DYEABLE, DYES, MATERIALS, type MaterialKey } from '../shared/materials';
@@ -395,6 +395,7 @@ function paint() {
 }
 function compose() {
   composeTurn(grid, sprite, turnViews, state.yaw, state.clip, state.frame, state.equip);
+  keepWeaponInView(view.canvas, grid, state.equip.weapon);
   for (const slot of Object.keys(state.auras)) {
     const layer = state.equip[slot];
     auraAt[slot] = layer ? auraSpawn(grid, file, layer) : null;
@@ -430,6 +431,7 @@ function tick(now: number) {
   }
   requestAnimationFrame(tick);
 }
+window.addEventListener('resize', () => keepWeaponInView(view.canvas, grid, state.equip.weapon));
 draw();
 requestAnimationFrame(tick);
 

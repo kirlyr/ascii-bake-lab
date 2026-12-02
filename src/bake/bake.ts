@@ -188,10 +188,14 @@ const Q = '/assets/models/quaternius';
 const UBC = '/assets/models/quaternius-ubc';
 const UAL = `${UBC}/UAL_subset.glb`;
 const FINGERS = ['thumb', 'index', 'middle', 'ring', 'pinky'].flatMap((f) => [1, 2, 3].map((i) => `${f}_0${i}_r`));
-// Semua helm/senjata Knight Pack punya origin + skala sama, jadi satu posisi attach per slot.
+// Helm Knight Pack berbagi origin dan skala.
 const helm = (name: string, url: string): Attachment => ({ name, url, bone: 'Head', position: [0, 0.095, 0.0], rotation: [0, 0, 0], scale: 0.165 });
-// Dengan pose kepalan Sword_Idle: blade turun ke depan, sisi lebar menghadap kamera (Z 90°).
-const weapon = (name: string, url: string, spin = 0): Attachment => ({ name, url, bone: 'hand_r', position: [0, 0.08, 0.03], rotation: [25, 0, 90], scale: 0.22, spin });
+// Pakai titik kepalan kanan saat idle. Sumbu +Y senjata diangkat ke depan, dan sisi lebar bilah tetap tegak.
+const RIGHT_GRIP: Attachment['position'] = [-0.506, 0.913, -0.107];
+const WEAPON_SPIN = 65;
+const weapon = (name: string, url: string, grip: NonNullable<Attachment['grip']>, scale = 0.18): Attachment => ({
+  name, url, bone: 'hand_r', position: RIGHT_GRIP, rotation: [45, 0, 12], spin: WEAPON_SPIN, grip, scale, rest: true, restClip: 'idle',
+});
 // Perisai: dirancang di ruang model pada pose idle (lengan kiri tergantung), muka ke luar (+X), ikut miring lengan bawah.
 const shield = (name: string, url: string): Attachment => ({ name, url, bone: 'lowerarm_l', position: [0.4, 1.03, -0.03], rotation: [-18, 90, 0], scale: 0.24, rest: true, restClip: 'idle' });
 // Modular Weapons Pack + Ultimate RPG Pack (CC0): konvensi node sama dengan Knight Pack, ukuran sedikit lebih besar.
@@ -387,32 +391,31 @@ export const DEFAULT_PARAMS: BakeParams = {
     surveyAttachment('military_police_crest', 'MilitaryPoliceCrest', 'spine_03'),
     surveyAttachment('garrison_crest', 'GarrisonCrest', 'spine_03'),
     surveyAttachment('odm_gear', 'ODMGear', 'pelvis'),
-    { ...surveyAttachment('odm_blade_r', 'ODMBlade', 'hand_r', [-0.506, 0.913, -0.107]), restClip: 'idle', rotation: [14, -27, 0] },
+    { ...surveyAttachment('odm_blade_r', 'ODMBlade', 'hand_r', RIGHT_GRIP), restClip: 'idle', rotation: [14, -27, 0] },
     { ...surveyAttachment('odm_blade_l', 'ODMBlade', 'hand_l', [0.342, 0.823, 0.057]), restClip: 'idle', rotation: [24, 36, 0] },
     surveyAttachment('survey_cuff_l', 'SurveyBootCuff', 'calf_l', [0.114, 0, 0]),
     surveyAttachment('survey_cuff_r', 'SurveyBootCuff', 'calf_r', [-0.114, 0, 0]),
     surveyAttachment('survey_strap_l', 'SurveyLegStrap', 'thigh_l', [0.114, 0, 0]),
     surveyAttachment('survey_strap_r', 'SurveyLegStrap', 'thigh_r', [-0.114, 0, 0]),
     ...['Helmet1', 'Helmet2', 'Helmet3'].map((h) => helm(h.toLowerCase(), `${Q}/${h}.glb`)),
-    weapon('sword', `${Q}/Sword.glb`),
-    weapon('shortsword', `${Q}/ShortSword.glb`),
+    weapon('sword', `${Q}/Sword.glb`, 0.0021, 0.22),
+    weapon('shortsword', `${Q}/ShortSword.glb`, 0.0024, 0.22),
     // Sisi lebar Katana ada di sumbu lokal lain dari pedang Quaternius lainnya.
-    weapon('katana', `${Q}/Katana.glb`, 90),
-    weapon('club', `${Q}/Club.glb`),
-    { ...weapon('axe', `${W}/Axe.glb`, 90), scale: 0.18 },
-    { ...weapon('hammer', `${W}/Hammer_Double.glb`), scale: 0.18 },
-    { ...weapon('scythe', `${W}/Scythe.glb`, 90), scale: 0.18 },
-    // Tombak dipegang tegak (seperti penjaga), ujung ke atas: grid tidak melebar 2 m ke depan.
-    { ...weapon('spear', `${W}/Spear.glb`), rotation: [0, 0, 180], scale: 0.18 },
-    // Senjata tambahan Modular Weapons Pack. `grip` = tengah gagang (origin mesh ada di pangkal/tengah senjata).
-    { ...weapon('claymore', `${W}/Claymore.glb`), scale: 0.18, grip: 0.0085 },
-    { ...weapon('sword_big', `${W}/Sword_Big.glb`), scale: 0.18, grip: 0.005 },
-    { ...weapon('sword_golden', `${W}/Sword_Golden.glb`), scale: 0.18 },
-    { ...weapon('dagger', `${W}/Dagger.glb`), scale: 0.18, grip: -0.0008 },
-    { ...weapon('axe_double', `${W}/Axe_Double.glb`, 90), scale: 0.18, grip: [-0.02, 0.0035] },
-    { ...weapon('hammer_small', `${W}/Hammer_Small.glb`), scale: 0.18 },
+    { ...weapon('katana', `${Q}/Katana.glb`, -0.0008, 0.22), spin: WEAPON_SPIN - 90 },
+    weapon('club', `${Q}/Club.glb`, 0, 0.22),
+    { ...weapon('axe', `${W}/Axe.glb`, -0.009), spin: WEAPON_SPIN + 180 },
+    weapon('hammer', `${W}/Hammer_Double.glb`, [-0.009, 0.00017]),
+    { ...weapon('scythe', `${W}/Scythe.glb`, [-0.006, -0.00015]), spin: WEAPON_SPIN + 180 },
+    // Tombak dipegang tegak dengan ujung sedikit menjauh dari lengan.
+    { ...weapon('spear', `${W}/Spear.glb`, 0.024), rotation: [9, 0, 12], spin: 0 },
+    weapon('claymore', `${W}/Claymore.glb`, 0.0115),
+    weapon('sword_big', `${W}/Sword_Big.glb`, 0.005),
+    weapon('sword_golden', `${W}/Sword_Golden.glb`, 0.0003),
+    { ...weapon('dagger', `${W}/Dagger.glb`, -0.0008), spin: WEAPON_SPIN + 180 },
+    weapon('axe_double', `${W}/Axe_Double.glb`, [-0.021, 0.006]),
+    { ...weapon('hammer_small', `${W}/Hammer_Small.glb`, -0.003), spin: WEAPON_SPIN + 180 },
     // Flail buatan sendiri (assets/models/flail/make_flail.py), konvensi node sama dengan pack Quaternius.
-    { ...weapon('flail', '/assets/models/flail/Flail.glb'), scale: 0.18 },
+    weapon('flail', '/assets/models/flail/Flail.glb', 0),
     // Perisai di lengan bawah kiri, muka menghadap ke luar badan.
     ...['Heater', 'Heater_2', 'Round', 'Round_2', 'Celtic_Golden'].map((f) => shield(`shield_${f.toLowerCase()}`, `${W}/Shield_${f}.glb`)),
     // Mahkota duduk di atas rambut, lebih besar dan lebih tinggi: pita setinggi 2 baris hanya jadi glyph tepi di ASCII.
@@ -1008,10 +1011,12 @@ export async function loadModel(p: BakeParams, renderer: THREE.WebGLRenderer): P
     holder.name = a.name;
     holder.add(acc);
     acc.rotation.y = THREE.MathUtils.degToRad(a.spin ?? 0);
-    // Node pack Quaternius: rotasi -90° X + skala 100, jadi sumbu z mesh = sumbu y scene.
-    if (a.grip) {
+    if (a.grip !== undefined) {
       const [gz, gx = 0] = typeof a.grip === 'number' ? [a.grip] : a.grip;
-      acc.position.set(-gx * 100, -gz * 100, 0).applyEuler(acc.rotation);
+      // Mesh senjata berbagi ruang lokal. Transform node juga memuat offset bawaan Gada.
+      const mesh = acc.getObjectByProperty('isMesh', true);
+      if (!mesh) throw new Error(`Attachment ${a.name}: mesh grip tidak ada`);
+      acc.position.sub(mesh.localToWorld(new THREE.Vector3(gx, 0, gz)));
     }
     if (a.rest) {
       // holder = ruang model (rest pose, atau frame 0 `restClip`) → ruang tulang.
