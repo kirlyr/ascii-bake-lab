@@ -9,3 +9,5 @@
 - Dipakai sebagai layer armor di atas badan Superhero: mesh skinned di-bind ulang ke skeleton badan (`outfits` di preset).
   Dipecah per slot: baju, celana, sepatu, bahu. Lengan Ranger, hood, dan tangan Peasant (`Male_Peasant_Arms_2`) tidak
   dipakai. Peasant diunduh 2026-11-27 dari mirror yang sama.
+- `Female_Ranger`, `Female_Peasant`, dan tekstur `T_Regular_Female_*` berasal dari direktori `Outfits/`
+  pada paket CC0 yang sama, lewat tree mirror `133933697eb8d966462a13a14a4219de6987fdc2`.

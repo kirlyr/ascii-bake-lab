@@ -14,3 +14,5 @@
 - Rambut (2026-11-27): `Hair_SimpleParted`, `Hair_Buzzed`, `Hair_Long`, `Hair_Beard` (versi Rigged) + `T_Hair_2_*` dari
   paket Standard yang sama (`Hairstyles/Rigged/` di mirror `kirbycope/godot-3d-player-controller-v2`). Di-bind ulang
   ke skeleton badan seperti outfit. Warna dari pewarna part `hair` (bawaan hitam).
+- `Superhero_Female_FullBody` dan tiga teksturnya berasal dari paket Standard CC0 yang sama, lewat direktori
+  `Base Characters/` pada tree mirror `133933697eb8d966462a13a14a4219de6987fdc2`.

@@ -16,7 +16,8 @@ npm run dev
 
 - `http://localhost:5173/bake.html` → **bake tool** (dev only, uses Three.js). Tune the parameters, click **Bake**, then
   save to `public/baked/hero.bake` (a dev endpoint in `vite.config.ts`, gzip level 9) or download JSON for debugging.
-  `/bake.html?model=hero-turn` bakes the 16-direction file.
+  `/bake.html?model=hero-turn` bakes the 16-direction file. Use `hero-female` and `hero-female-turn` for the
+  female avatar, then run `node scripts/check-female.mjs` to check both files and their equipment catalogue.
 - `http://localhost:5173/` → **Tavern player** (production, no Three.js): an inventory-style wardrobe with idle/walk,
   16-direction turning, equipment per slot, dyes, blade materials, runes and auras. Hold ← / → to walk.
 - `http://localhost:5173/home.html` → **Home prototype**: the same character with the visitor's saved loadout.
@@ -150,7 +151,7 @@ directions share framing, depth range and auto-levels, and the grid is centred o
 does not shift while turning.
 
 In the player, drag the character or use ⟲ ⟳ (22.5° steps). The baked side view (−90°) uses the animated `hero.bake`
-(idle and walk); walking the other way mirrors `hero.bake`, as in a 2D game. Every other direction cycles the four idle
+(idle and walk); walking the other way mirrors `hero.bake`, as in a 2D game. Every other direction cycles 12 idle
 frames (one breath every 2.5 s). Both files are aligned through `origin` (the point between the feet, stored in every
 BakeFile).
 
@@ -211,8 +212,8 @@ Character fixes worth knowing about:
 
 | | |
 |---|---|
-| Grid | 145 × 90 (`hero-turn`: 162 × 90, centered on the origin) |
-| `hero.bake` | 78 layers × 2 clips (idle, walk) @ 12 fps = **749 KB** |
+| Grid | 140 × 90 (`hero-turn`: 162 × 90, centered on the origin) |
+| `hero.bake` | 78 layers × 2 clips (idle, walk) @ 12 fps = **804 KB** |
 | `hero-turn.bake` | 16 directions × 78 layers × 12 frames = **3.75 MB** |
 | Player + Home JS | ~37 KB (~15.5 KB gzip), no Three.js |
 

@@ -75,6 +75,8 @@ export interface Attachment {
    * (sayap): kemiringan tulang di rest pose ikut membesar di ujungnya, jadi bentuknya dibuat di pose yang terlihat.
    */
   restClip?: string;
+  /** Fit a rest-space item around its original bone anchor, along model axes. */
+  restFit?: [number, number, number];
   /** true = metalness 0. Tanpa env map, logam hanya menggelapkan diffuse: benda kecil seperti mahkota jadi glyph redup. */
   matte?: boolean;
 }
@@ -95,6 +97,8 @@ const layerMeshes = (l: LayerDef) => Object.values(l.parts).flat();
 export interface BakeParams {
   modelUrl: string;
   modelName: string;
+  /** Original rig for the rest-space attachments when switching body proportions. */
+  attachmentRig?: string;
   rows: number;
   cellAspect: number;
   /** 0 = otomatis dari lebar silhouette. */
@@ -973,14 +977,17 @@ export async function loadModel(p: BakeParams, renderer: THREE.WebGLRenderer): P
   }
 
   const animations = [...model.animations];
+  const animationRigs = new Map<string, THREE.Object3D>();
   for (const [name, ref] of Object.entries(p.animations ?? {})) {
     // `url#NamaClip` memilih clip tertentu; tanpa `#` = clip pertama di file.
     const [url, want] = ref.split('#');
-    const all = (await loadAny(url)).animations;
+    const source = await loadAny(url);
+    const all = source.animations;
     const clip = (want ? all.find((c) => c.name === want) : all[0])?.clone();
     if (!clip) throw new Error(`Animasi ${ref} tidak ada`);
     clip.name = name;
     animations.push(clip);
+    if (p.attachmentRig) animationRigs.set(name, source.scene);
   }
   for (const [name, o] of Object.entries(p.overlays ?? {})) {
     const clip = animations.find((c) => c.name === name);
@@ -1000,6 +1007,7 @@ export async function loadModel(p: BakeParams, renderer: THREE.WebGLRenderer): P
     }
   }
 
+  const attachmentRoot = p.attachmentRig ? (await loadAny(p.attachmentRig)).scene : root;
   for (const a of p.attachments ?? []) {
     let bone: THREE.Object3D | undefined;
     root.traverse((o) => {
@@ -1021,22 +1029,32 @@ export async function loadModel(p: BakeParams, renderer: THREE.WebGLRenderer): P
     if (a.rest) {
       // holder = ruang model (rest pose, atau frame 0 `restClip`) → ruang tulang.
       // Mixer sementara; stopAllAction mengembalikan tulang ke rest pose untuk attachment berikutnya.
-      const mixer = new THREE.AnimationMixer(root);
+      const mixer = new THREE.AnimationMixer(attachmentRoot);
       if (a.restClip) {
         const clip = animations.find((c) => c.name === a.restClip);
         if (!clip) throw new Error(`Attachment ${a.name}: clip "${a.restClip}" tidak ada`);
         mixer.clipAction(clip).play();
         mixer.setTime(0);
       }
-      root.updateMatrixWorld(true);
+      attachmentRoot.updateMatrixWorld(true);
+      const anchor = attachmentRoot === root ? bone : attachmentRoot.getObjectByName(a.bone);
+      if (!anchor) throw new Error(`Attachment ${a.name}: reference bone ${a.bone} missing`);
       holder.matrixAutoUpdate = false;
-      holder.matrix.copy(bone.matrixWorld).invert().multiply(root.matrixWorld);
+      holder.matrix.copy(anchor.matrixWorld).invert().multiply(attachmentRoot.matrixWorld);
       // position/rotation/scale di ruang model (pose itu): mis. perisai dirancang di lengan yang tergantung saat idle.
       const s = typeof a.scale === 'number' ? new THREE.Vector3().setScalar(a.scale) : new THREE.Vector3(...a.scale);
       const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(...(a.rotation.map(THREE.MathUtils.degToRad) as [number, number, number])));
-      holder.matrix.multiply(new THREE.Matrix4().compose(new THREE.Vector3(...a.position), q, s));
+      const position = new THREE.Vector3(...a.position);
+      const transform = new THREE.Matrix4().compose(position, q, s);
+      if (a.restFit) {
+        const center = attachmentRoot.worldToLocal(anchor.getWorldPosition(new THREE.Vector3()));
+        const fit = new THREE.Vector3(...a.restFit);
+        position.sub(center).multiply(fit).add(center);
+        transform.premultiply(new THREE.Matrix4().makeScale(...a.restFit)).setPosition(position);
+      }
+      holder.matrix.multiply(transform);
       mixer.stopAllAction();
-      mixer.uncacheRoot(root);
+      mixer.uncacheRoot(attachmentRoot);
     } else {
       holder.position.fromArray(a.position);
       holder.rotation.set(...(a.rotation.map(THREE.MathUtils.degToRad) as [number, number, number]));
@@ -1051,6 +1069,25 @@ export async function loadModel(p: BakeParams, renderer: THREE.WebGLRenderer): P
       m.name = `${a.name}:${(m.material as THREE.Material).name}`;
       meshes.set(m.name, m);
     });
+  }
+
+  // Authored translations include the source rig's bone lengths. Keep only their motion around its rest pose.
+  for (const clip of animations) {
+    const source = animationRigs.get(clip.name);
+    if (!source) continue;
+    for (const track of clip.tracks) {
+      if (!track.name.endsWith('.position')) continue;
+      const name = track.name.slice(0, -9);
+      const sourceBone = source.getObjectByName(name);
+      const targetBone = boneByName.get(norm(name));
+      if (!sourceBone || !targetBone) continue;
+      const delta = targetBone.position.clone().sub(sourceBone.position);
+      for (let i = 0; i < track.values.length; i += 3) {
+        track.values[i] += delta.x;
+        track.values[i + 1] += delta.y;
+        track.values[i + 2] += delta.z;
+      }
+    }
   }
 
   const ctx: BakeContext = {
