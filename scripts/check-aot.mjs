@@ -44,7 +44,7 @@ function hemSwing(frames, depths) {
   return Math.max(...shifts) - Math.min(...shifts);
 }
 
-for (const [name, count] of [['hero', 1], ['hero-turn', 16]]) {
+for (const [name, count] of [['hero-aot', 1], ['hero-aot-turn', 16]]) {
   const raw = gunzipSync(readFileSync(new URL(`../public/baked/${name}.bake`, import.meta.url)));
   assert.equal(raw.toString('ascii', 0, 4), 'ASB3');
   const headerEnd = 8 + raw.readUInt32LE(4);
@@ -76,9 +76,9 @@ for (const [name, count] of [['hero', 1], ['hero-turn', 16]]) {
       assert.ok(item, `${name} ${view.yaw}° is missing ${label}`);
       assert.equal(item.label, label);
       assert.equal(item.slot, slot);
-      assert.deepEqual(Object.keys(item.clips).sort(), name === 'hero-turn' ? ['idle'] : ['idle', 'walk']);
+      assert.deepEqual(Object.keys(item.clips).sort(), name.endsWith('-turn') ? ['idle'] : ['idle', 'walk']);
       for (const [clip, frames] of Object.entries(item.clips)) {
-        assert.equal(frames.length, name === 'hero-turn' ? 12 : clip === 'idle' ? 30 : 16);
+        assert.equal(frames.length, name.endsWith('-turn') ? 12 : clip === 'idle' ? 30 : 16);
         for (const { x, o, w, h, blade } of frames) {
           assert.ok(depths.subarray(o, o + w * h).some((depth) => depth < 255), `${label} ${clip} contains an empty frame`);
           if (key === 'odm_blades') {
@@ -104,7 +104,7 @@ for (const [name, count] of [['hero', 1], ['hero-turn', 16]]) {
           assert.ok(frame.x > 0 && frame.x + frame.w < view.cols, `${key} touches the horizontal bake boundary`);
         }
       }
-      if (name === 'hero') {
+      if (name === 'hero-aot') {
         const wanderer = view.layers.cloak.clips.walk;
         assert.ok(hemSwing(cloak.clips.walk, depths) >= hemSwing(wanderer, depths),
           `${key} walking hem must swing at least as far as Wanderer Cloak relative to its upper cloth`);
@@ -140,3 +140,13 @@ for (const [name, count] of [['hero', 1], ['hero-turn', 16]]) {
   }
   console.log(`${name}: ${Object.keys(items).length} equipment entries across ${count} view(s)`);
 }
+
+// The main bakes stay free of AoT items; they only ship in the `-aot` files.
+for (const name of ['hero', 'hero-turn', 'hero-female', 'hero-female-turn']) {
+  const raw = gunzipSync(readFileSync(new URL(`../public/baked/${name}.bake`, import.meta.url)));
+  const header = JSON.parse(raw.toString('utf8', 8, 8 + raw.readUInt32LE(4)));
+  for (const view of header.views ?? [header]) {
+    for (const key of Object.keys(items)) assert.ok(!(key in view.layers), `${name} must not contain ${key}`);
+  }
+}
+console.log('Main bakes contain no AoT items.');

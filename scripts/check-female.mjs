@@ -11,8 +11,9 @@ function readBake(name) {
   return { header: JSON.parse(raw.toString('utf8', 8, end)), depth: raw.subarray((raw.length + end) / 2) };
 }
 
-const male = readBake('hero').header;
-for (const name of ['hero-female', 'hero-female-turn']) {
+for (const [maleName, names] of [['hero', ['hero-female', 'hero-female-turn']], ['hero-aot', ['hero-female-aot', 'hero-female-aot-turn']]]) {
+const male = readBake(maleName).header;
+for (const name of names) {
   const { header, depth } = readBake(name);
   const views = header.views ?? [header];
   assert.equal(views.length, name.endsWith('-turn') ? 16 : 1);
@@ -38,6 +39,7 @@ for (const name of ['hero-female', 'hero-female-turn']) {
       }
     }
   }
+}
 }
 
 console.log('Female avatar bakes retain the full equipment catalogue and animation coverage.');
