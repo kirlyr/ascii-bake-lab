@@ -23,6 +23,8 @@ export interface LayerDef {
   fx?: string[];
   /** hanya layer senjata: split hilt/blade + sumber socket blade. */
   blade?: BladeSplit;
+  /** Kanal vertex color merah dan biru memilih part aksen pada mesh kain. Merah diprioritaskan. */
+  painted?: { mesh: string; red: string; blue: string };
   /** meter. Layer ini menang atas layer yang lebih dekat ≤ jarak ini (lihat LayerData.bias). */
   bias?: number;
   /** meter. Bias tambahan hanya terhadap layer di slot ini (lihat LayerData.over). */
@@ -73,6 +75,8 @@ export interface Attachment {
    * (sayap): kemiringan tulang di rest pose ikut membesar di ujungnya, jadi bentuknya dibuat di pose yang terlihat.
    */
   restClip?: string;
+  /** Fit a rest-space item around its original bone anchor, along model axes. */
+  restFit?: [number, number, number];
   /** true = metalness 0. Tanpa env map, logam hanya menggelapkan diffuse: benda kecil seperti mahkota jadi glyph redup. */
   matte?: boolean;
 }
@@ -93,6 +97,8 @@ const layerMeshes = (l: LayerDef) => Object.values(l.parts).flat();
 export interface BakeParams {
   modelUrl: string;
   modelName: string;
+  /** Original rig for the rest-space attachments when switching body proportions. */
+  attachmentRig?: string;
   rows: number;
   cellAspect: number;
   /** 0 = otomatis dari lebar silhouette. */
@@ -186,15 +192,36 @@ const Q = '/assets/models/quaternius';
 const UBC = '/assets/models/quaternius-ubc';
 const UAL = `${UBC}/UAL_subset.glb`;
 const FINGERS = ['thumb', 'index', 'middle', 'ring', 'pinky'].flatMap((f) => [1, 2, 3].map((i) => `${f}_0${i}_r`));
-// Semua helm/senjata Knight Pack punya origin + skala sama, jadi satu posisi attach per slot.
+// Helm Knight Pack berbagi origin dan skala.
 const helm = (name: string, url: string): Attachment => ({ name, url, bone: 'Head', position: [0, 0.095, 0.0], rotation: [0, 0, 0], scale: 0.165 });
-// Dengan pose kepalan Sword_Idle: blade turun ke depan, sisi lebar menghadap kamera (Z 90°).
-const weapon = (name: string, url: string, spin = 0): Attachment => ({ name, url, bone: 'hand_r', position: [0, 0.08, 0.03], rotation: [25, 0, 90], scale: 0.22, spin });
+// Pakai titik kepalan kanan saat idle. Sumbu +Y senjata diangkat ke depan, dan sisi lebar bilah tetap tegak.
+const RIGHT_GRIP: Attachment['position'] = [-0.506, 0.913, -0.107];
+const WEAPON_SPIN = 65;
+const weapon = (name: string, url: string, grip: NonNullable<Attachment['grip']>, scale = 0.18): Attachment => ({
+  name, url, bone: 'hand_r', position: RIGHT_GRIP, rotation: [45, 0, 12], spin: WEAPON_SPIN, grip, scale, rest: true, restClip: 'idle',
+});
 // Perisai: dirancang di ruang model pada pose idle (lengan kiri tergantung), muka ke luar (+X), ikut miring lengan bawah.
 const shield = (name: string, url: string): Attachment => ({ name, url, bone: 'lowerarm_l', position: [0.4, 1.03, -0.03], rotation: [-18, 90, 0], scale: 0.24, rest: true, restClip: 'idle' });
 // Modular Weapons Pack + Ultimate RPG Pack (CC0): konvensi node sama dengan Knight Pack, ukuran sedikit lebih besar.
 const W = '/assets/models/quaternius-weapons';
 const O = '/assets/models/quaternius-outfits';
+const surveyAttachment = (name: string, model: string, bone: string, position: Attachment['position'] = [0, 0, 0]): Attachment =>
+  ({ name, url: `/assets/models/survey-corps/${model}.glb`, bone, position, rotation: [0, 0, 0], scale: 1, rest: true });
+const regimentJacket = (label: string, crest: string, accentMesh?: string, accentPart?: string): LayerDef => ({
+  label, slot: 'torso', bias: 0.05,
+  parts: {
+    leather: ['survey_jacket:Body', 'survey_jacket:Sleeves', 'survey_jacket:Leather'],
+    wool: ['survey_jacket:Straps', `${crest}:Patch`],
+    helmet: ['survey_jacket:Buckle', `${crest}:Rim`],
+    plume: [`${crest}:Ivory`],
+    ...(accentPart && accentMesh ? { [accentPart]: [`${crest}:${accentMesh}`] } : {}),
+  },
+});
+const longCloaks = [
+  { key: 'survey_long_cloak', model: 'SurveyLongCloak', label: 'Survey Corps Long Cloak', accent: 'feather' },
+  { key: 'police_long_cloak', model: 'PoliceLongCloak', label: 'Military Police Long Cloak', accent: 'cloth' },
+  { key: 'garrison_long_cloak', model: 'GarrisonLongCloak', label: 'Garrison Long Cloak', accent: 'gem' },
+];
 const SWORD_ARM: PoseOverlay = { from: `${UAL}#Sword_Idle`, at: 0, bones: ['clavicle_r', 'upperarm_r', 'lowerarm_r', 'hand_r', ...FINGERS] };
 
 // Karakter utama: badan Quaternius Universal Base Characters (Superhero_Male, proporsi realistis),
@@ -219,6 +246,40 @@ export const DEFAULT_PARAMS: BakeParams = {
   // Jubah disimulasikan sebagai kain wol berat: 2 baris atas dipaku di garis bahu, sisanya bebas (tarikan bentuk
   // sangat kecil). Walk in-place → angin semu 1,3 m/s. Kapsul = badan, lengan, kaki (kaki menendang ujung jubah).
   cloth: [
+    ...longCloaks.map(({ key }): ClothSpec => ({
+      mesh: `${key}:Cloth`, cols: 41, pinRows: 3, shape: 0.07, drag: 1.1,
+      wind: { walk: 1.3 }, gust: { idle: 1.1, walk: 0.9 },
+      colliders: [
+        { from: 'pelvis', to: 'spine_01', radius: 0.19 },
+        { from: 'spine_01', to: 'spine_03', radius: 0.17 },
+        { from: 'spine_03', to: 'neck_01', radius: 0.145 },
+        { from: 'upperarm_l', to: 'upperarm_r', radius: 0.09 },
+        ...(['l', 'r'] as const).flatMap((s) => [
+          { from: `upperarm_${s}`, to: `lowerarm_${s}`, radius: 0.08 },
+          { from: `lowerarm_${s}`, to: `hand_${s}`, radius: 0.065 },
+          { from: `thigh_${s}`, to: `calf_${s}`, radius: 0.145 },
+          { from: `calf_${s}`, to: `foot_${s}`, radius: 0.095 },
+        ]),
+      ],
+    })),
+    {
+      mesh: 'survey_cloak:Cloth', cols: 41, pinRows: 2, shape: 0.12, drag: 1.1,
+      wind: { walk: 1.3 }, gust: { idle: 0.7, walk: 1.4 },
+      colliders: [
+        { from: 'spine_02', to: 'spine_03', radius: 0.18 },
+        { from: 'spine_03', to: 'neck_01', radius: 0.16 },
+        { from: 'upperarm_l', to: 'upperarm_r', radius: 0.09 },
+      ],
+    },
+    ...['mikasa_long_hair:LeftLock', 'mikasa_long_hair:RightLock', 'mikasa_scarf:Tail', 'levi_cravat:Tail']
+      .map((mesh): ClothSpec => ({
+        mesh, cols: 9, pinRows: 2, shape: 0.7, drag: 1.5,
+        wind: { walk: 0.6 }, gust: { idle: 0.4, walk: 1.1 },
+        colliders: [
+          { from: 'spine_02', to: 'spine_03', radius: 0.15 },
+          { from: 'spine_03', to: 'neck_01', radius: 0.12 },
+        ],
+      })),
     {
       mesh: 'cloak:Cloth',
       cols: 33,
@@ -314,28 +375,51 @@ export const DEFAULT_PARAMS: BakeParams = {
   copies: [
     { from: 'Male_Peasant_Body', name: 'mail:Body', inflate: 0.012, mail: 0.04 },
     { from: 'Male_Peasant_Arms_1', name: 'mail:Arms', inflate: 0.01, mail: 0.04 },
+    { from: 'Male_Ranger_Body', name: 'survey_jacket:Body', inflate: 0.006 },
+    { from: 'Male_Peasant_Arms_1', name: 'survey_jacket:Sleeves', inflate: 0.012 },
+    { from: 'Male_Ranger_Legs', name: 'odm_gear:Trousers', inflate: 0.006 },
   ],
   attachments: [
+    surveyAttachment('mikasa_short_hair', 'MikasaShortHair', 'Head'),
+    surveyAttachment('mikasa_long_hair', 'MikasaLongHair', 'Head'),
+    surveyAttachment('levi_hair', 'LeviHair', 'Head'),
+    surveyAttachment('mikasa_scarf', 'MikasaScarf', 'spine_03'),
+    surveyAttachment('levi_cravat', 'LeviCravat', 'spine_03'),
+    surveyAttachment('cadet_crest', 'CadetCrest', 'spine_03'),
+    ...longCloaks.map(({ key, model }) => surveyAttachment(key, model, 'spine_03')),
+    surveyAttachment('eren_hair', 'ErenHair', 'Head'),
+    surveyAttachment('armin_hair', 'ArminHair', 'Head'),
+    surveyAttachment('survey_cloak', 'SurveyCloak', 'spine_03'),
+    surveyAttachment('survey_jacket', 'SurveyJacket', 'spine_03'),
+    surveyAttachment('survey_crest', 'SurveyCrest', 'spine_03'),
+    surveyAttachment('military_police_crest', 'MilitaryPoliceCrest', 'spine_03'),
+    surveyAttachment('garrison_crest', 'GarrisonCrest', 'spine_03'),
+    surveyAttachment('odm_gear', 'ODMGear', 'pelvis'),
+    { ...surveyAttachment('odm_blade_r', 'ODMBlade', 'hand_r', RIGHT_GRIP), restClip: 'idle', rotation: [14, -27, 0] },
+    { ...surveyAttachment('odm_blade_l', 'ODMBlade', 'hand_l', [0.342, 0.823, 0.057]), restClip: 'idle', rotation: [24, 36, 0] },
+    surveyAttachment('survey_cuff_l', 'SurveyBootCuff', 'calf_l', [0.114, 0, 0]),
+    surveyAttachment('survey_cuff_r', 'SurveyBootCuff', 'calf_r', [-0.114, 0, 0]),
+    surveyAttachment('survey_strap_l', 'SurveyLegStrap', 'thigh_l', [0.114, 0, 0]),
+    surveyAttachment('survey_strap_r', 'SurveyLegStrap', 'thigh_r', [-0.114, 0, 0]),
     ...['Helmet1', 'Helmet2', 'Helmet3'].map((h) => helm(h.toLowerCase(), `${Q}/${h}.glb`)),
-    weapon('sword', `${Q}/Sword.glb`),
-    weapon('shortsword', `${Q}/ShortSword.glb`),
+    weapon('sword', `${Q}/Sword.glb`, 0.0021, 0.22),
+    weapon('shortsword', `${Q}/ShortSword.glb`, 0.0024, 0.22),
     // Sisi lebar Katana ada di sumbu lokal lain dari pedang Quaternius lainnya.
-    weapon('katana', `${Q}/Katana.glb`, 90),
-    weapon('club', `${Q}/Club.glb`),
-    { ...weapon('axe', `${W}/Axe.glb`, 90), scale: 0.18 },
-    { ...weapon('hammer', `${W}/Hammer_Double.glb`), scale: 0.18 },
-    { ...weapon('scythe', `${W}/Scythe.glb`, 90), scale: 0.18 },
-    // Tombak dipegang tegak (seperti penjaga), ujung ke atas: grid tidak melebar 2 m ke depan.
-    { ...weapon('spear', `${W}/Spear.glb`), rotation: [0, 0, 180], scale: 0.18 },
-    // Senjata tambahan Modular Weapons Pack. `grip` = tengah gagang (origin mesh ada di pangkal/tengah senjata).
-    { ...weapon('claymore', `${W}/Claymore.glb`), scale: 0.18, grip: 0.0085 },
-    { ...weapon('sword_big', `${W}/Sword_Big.glb`), scale: 0.18, grip: 0.005 },
-    { ...weapon('sword_golden', `${W}/Sword_Golden.glb`), scale: 0.18 },
-    { ...weapon('dagger', `${W}/Dagger.glb`), scale: 0.18, grip: -0.0008 },
-    { ...weapon('axe_double', `${W}/Axe_Double.glb`, 90), scale: 0.18, grip: [-0.02, 0.0035] },
-    { ...weapon('hammer_small', `${W}/Hammer_Small.glb`), scale: 0.18 },
+    { ...weapon('katana', `${Q}/Katana.glb`, -0.0008, 0.22), spin: WEAPON_SPIN - 90 },
+    weapon('club', `${Q}/Club.glb`, 0, 0.22),
+    { ...weapon('axe', `${W}/Axe.glb`, -0.009), spin: WEAPON_SPIN + 180 },
+    weapon('hammer', `${W}/Hammer_Double.glb`, [-0.009, 0.00017]),
+    { ...weapon('scythe', `${W}/Scythe.glb`, [-0.006, -0.00015]), spin: WEAPON_SPIN + 180 },
+    // Tombak dipegang tegak dengan ujung sedikit menjauh dari lengan.
+    { ...weapon('spear', `${W}/Spear.glb`, 0.024), rotation: [9, 0, 12], spin: 0 },
+    weapon('claymore', `${W}/Claymore.glb`, 0.0115),
+    weapon('sword_big', `${W}/Sword_Big.glb`, 0.005),
+    weapon('sword_golden', `${W}/Sword_Golden.glb`, 0.0003),
+    { ...weapon('dagger', `${W}/Dagger.glb`, -0.0008), spin: WEAPON_SPIN + 180 },
+    weapon('axe_double', `${W}/Axe_Double.glb`, [-0.021, 0.006]),
+    { ...weapon('hammer_small', `${W}/Hammer_Small.glb`, -0.003), spin: WEAPON_SPIN + 180 },
     // Flail buatan sendiri (assets/models/flail/make_flail.py), konvensi node sama dengan pack Quaternius.
-    { ...weapon('flail', '/assets/models/flail/Flail.glb'), scale: 0.18 },
+    weapon('flail', '/assets/models/flail/Flail.glb', 0),
     // Perisai di lengan bawah kiri, muka menghadap ke luar badan.
     ...['Heater', 'Heater_2', 'Round', 'Round_2', 'Celtic_Golden'].map((f) => shield(`shield_${f.toLowerCase()}`, `${W}/Shield_${f}.glb`)),
     // Mahkota duduk di atas rambut, lebih besar dan lebih tinggi: pita setinggi 2 baris hanya jadi glyph tepi di ASCII.
@@ -395,6 +479,8 @@ export const DEFAULT_PARAMS: BakeParams = {
     hair_parted: { label: 'Rambut Belah', slot: 'hair', parts: { hair: ['Hair_SimpleParted'] } },
     hair_buzzed: { label: 'Rambut Cepak', slot: 'hair', bias: 0.01, parts: { hair: ['Hair_Buzzed'] } },
     hair_long: { label: 'Rambut Panjang', slot: 'hair', parts: { hair: ['Hair_Long'] } },
+    eren_hair: { label: 'Eren Hair', slot: 'hair', bias: 0.022, parts: { hair: ['eren_hair:Hair'] } },
+    armin_hair: { label: 'Armin Hair', slot: 'hair', bias: 0.022, parts: { hair: ['armin_hair:Hair'] } },
     beard: { label: 'Janggut', slot: 'beard', parts: { hair: ['Hair_Beard'] } },
     // Janggut panjang: janggut UBC (kumis + rahang) + helai panjang yang disimulasikan sebagai kain (lihat `cloth`).
     beard_long: { label: 'Janggut Panjang', slot: 'beard', bias: 0.06, parts: { hair: ['Hair_Beard', 'beard_long:Hair'] } },
@@ -418,10 +504,21 @@ export const DEFAULT_PARAMS: BakeParams = {
     // Robe: tunik Peasant + rok kain yang disimulasikan (lihat `cloth`). Robe gelap memakai kain jubah (arang).
     robe: { bias: 0.07, label: 'Jubah Pengembara', slot: 'torso', parts: { wool: ['Male_Peasant_Body', 'Male_Peasant_Arms_1', 'robe:Cloth'] } },
     robe_dark: { bias: 0.07, label: 'Jubah Compang-camping', slot: 'torso', parts: { cloak: ['Male_Peasant_Body', 'Male_Peasant_Arms_1', 'robe_tattered:Cloth'] } },
+    survey_jacket: regimentJacket('Survey Corps Jacket', 'survey_crest', 'Blue', 'feather'),
+    military_police_jacket: regimentJacket('Military Police Jacket', 'military_police_crest', 'Green', 'cloth'),
+    garrison_jacket: regimentJacket('Garrison Jacket', 'garrison_crest', 'Red', 'gem'),
     ranger_legs: { label: 'Celana Ranger', slot: 'legs', bias: 0.04, parts: { cloth: ['Male_Ranger_Legs'] } },
     peasant_legs: { label: 'Celana Petani', slot: 'legs', bias: 0.04, parts: { wool: ['Male_Peasant_Legs'] } },
+    odm_gear: {
+      label: 'ODM Gear', slot: 'legs', bias: 0.045,
+      parts: { linen: ['odm_gear:Trousers'], armor: ['odm_gear:Steel'], helmet: ['odm_gear:Canisters'], wool: ['odm_gear:Panels', 'survey_strap_l:Strap', 'survey_strap_r:Strap'] },
+    },
     ranger_feet: { label: 'Sepatu Ranger', slot: 'feet', bias: 0.04, parts: { leather: ['Male_Ranger_Feet_Boots'] } },
     peasant_feet: { label: 'Sepatu Petani', slot: 'feet', bias: 0.04, parts: { wool: ['Male_Peasant_Feet'] } },
+    survey_boots: {
+      label: 'Survey Corps Boots', slot: 'feet', bias: 0.05,
+      parts: { leather: ['Male_Ranger_Feet_Boots', 'survey_cuff_l:Leather', 'survey_cuff_r:Leather'], wool: ['survey_cuff_l:Cuff', 'survey_cuff_r:Cuff'] },
+    },
     // Celana Ranger tetap di bawah pelat supaya celah antar pelat tidak menampakkan kulit.
     plate_legs: { label: 'Pelat Kaki', slot: 'legs', bias: 0.04, parts: { cloth: ['Male_Ranger_Legs'], armor: ['thigh_l:Plate', 'thigh_r:Plate', 'greave_l:Plate', 'greave_r:Plate'] } },
     plate_feet: { label: 'Sepatu Besi', slot: 'feet', bias: 0.04, parts: { armor: ['sabaton_l:Plate', 'sabaton_r:Plate', 'sabatontoe_l:Plate', 'sabatontoe_r:Plate', 'ankle_l:Plate', 'ankle_r:Plate'] } },
@@ -439,6 +536,11 @@ export const DEFAULT_PARAMS: BakeParams = {
     // Bias sedikit di atas baju (0,04): jubah menempel di punggung. Lebih besar = jubah menutupi lengan dari samping.
     // Rompi yang dipas ke badan Superhero menembus item punggung; item punggung menang atas slot torso saja (`over`).
     cloak: { label: 'Cloak', slot: 'back', bias: 0.05, over: { torso: 0.15 }, parts: { cloak: ['cloak:Cloth'] } },
+    survey_cloak: {
+      label: 'Survey Corps Cloak', slot: 'back', bias: 0.04, over: { torso: 0.1 },
+      parts: { cloak: ['survey_cloak:Cloth', 'survey_cloak:Hood'] },
+      painted: { mesh: 'survey_cloak:Cloth', red: 'plume', blue: 'feather' },
+    },
     quiver_bow: {
       label: 'Busur & Tabung Panah',
       slot: 'back',
@@ -538,6 +640,11 @@ export const DEFAULT_PARAMS: BakeParams = {
       parts: { blade: ['dagger:Steel', 'dagger:LightSteel'], hilt: ['dagger:DarkSteel', 'dagger:DarkWood', 'dagger:LightWood'] },
       blade: { mesh: 'dagger:Steel', axis: 'z', at: 0.0031, below: 'blade', above: 'blade' },
     },
+    odm_blades: {
+      label: 'ODM Dual Blades', slot: 'weapon', hides: ['offhand'], fx: ['blade'],
+      parts: { blade: ['odm_blade_r:Blade', 'odm_blade_l:Blade'], hilt: ['odm_blade_r:Grip', 'odm_blade_l:Grip', 'odm_blade_r:Guard', 'odm_blade_l:Guard'] },
+      blade: { mesh: 'odm_blade_r:Blade', axis: 'z', at: 0.10, below: 'blade', above: 'blade' },
+    },
     axe_double: {
       label: 'Kapak Ganda',
       slot: 'weapon',
@@ -586,6 +693,17 @@ export const DEFAULT_PARAMS: BakeParams = {
       slot: 'offhand',
       parts: { trim: ['shield_celtic_golden:Gold', 'shield_celtic_golden:LightGold'], cloth: ['shield_celtic_golden:LightBlue'], gem: ['shield_celtic_golden:Green'] },
     },
+    mikasa_short_hair: { label: 'Mikasa Hair (Short)', slot: 'hair', bias: 0.022, parts: { hair: ['mikasa_short_hair:Hair'] } },
+    mikasa_long_hair: { label: 'Mikasa Hair (Long)', slot: 'hair', bias: 0.022, parts: { hair: ['mikasa_long_hair:Hair', 'mikasa_long_hair:LeftLock', 'mikasa_long_hair:RightLock'] } },
+    levi_hair: { label: 'Levi Hair', slot: 'hair', bias: 0.022, parts: { hair: ['Hair_Buzzed', 'levi_hair:Hair'] } },
+    mikasa_scarf: { label: 'Mikasa Red Scarf', slot: 'shoulder', bias: 0.035, parts: { gem: ['mikasa_scarf:Cloth', 'mikasa_scarf:Tail'] } },
+    levi_cravat: { label: 'Levi White Cravat', slot: 'shoulder', bias: 0.035, parts: { plume: ['levi_cravat:Cloth', 'levi_cravat:Tail'] } },
+    cadet_jacket: regimentJacket('Cadet Corps Jacket', 'cadet_crest'),
+    ...Object.fromEntries(longCloaks.map(({ key, label, accent }) => [key, {
+      label, slot: 'back', hides: ['helmet', 'hair'], bias: 0.03, over: { torso: 0.11, legs: 0.045 },
+      parts: { cloak: [`${key}:Cloth`, 'hood:Cloth'] },
+      painted: { mesh: `${key}:Cloth`, red: 'plume', blue: accent },
+    } satisfies LayerDef])),
   },
   // Mesh outfit yang tidak dipakai (lengan Ranger bertumpuk dengan lengan badan, hood diganti helm).
   hidden: ['Male_Ranger_Arms_1', 'Male_Ranger_Arms_2', 'Male_Ranger_Head_Hood', 'Male_Peasant_Arms_2'],
@@ -667,10 +785,16 @@ const idVert = /* glsl */ `
 #include <skinning_pars_vertex>
 uniform vec3 uAxis;
 varying float vT;
+#ifdef PAINTED_PART
+varying vec2 vPaint;
+#endif
 void main() {
   #include <skinbase_vertex>
   #include <begin_vertex>
   vT = dot(position, uAxis);
+  #ifdef PAINTED_PART
+  vPaint = color.rb;
+  #endif
   #include <skinning_vertex>
   #include <project_vertex>
 }`;
@@ -679,16 +803,26 @@ uniform float uBelow;
 uniform float uAbove;
 uniform float uAt;
 varying float vT;
+#ifdef PAINTED_PART
+uniform vec2 uPainted;
+varying vec2 vPaint;
+#endif
 void main() {
   float id = vT < uAt ? uBelow : uAbove;
+  #ifdef PAINTED_PART
+  if (vPaint.x > 0.5) id = uPainted.x;
+  else if (vPaint.y > 0.5) id = uPainted.y;
+  #endif
   gl_FragColor = vec4((id + 1.0) / 255.0, 0.0, 0.0, 1.0);
 }`;
 
-function makeIdMaterial(below: number, above = below, axis = new THREE.Vector3(0, 1, 0), at = 0) {
+function makeIdMaterial(below: number, above = below, axis = new THREE.Vector3(0, 1, 0), at = 0, painted?: [number, number]) {
   return new THREE.ShaderMaterial({
     vertexShader: idVert,
     fragmentShader: idFrag,
-    uniforms: { uAxis: { value: axis }, uAt: { value: at }, uBelow: { value: below }, uAbove: { value: above } },
+    defines: painted === undefined ? {} : { PAINTED_PART: 1 },
+    vertexColors: painted !== undefined,
+    uniforms: { uAxis: { value: axis }, uAt: { value: at }, uBelow: { value: below }, uAbove: { value: above }, uPainted: { value: painted ?? [0, 0] } },
     side: THREE.DoubleSide,
   });
 }
@@ -843,14 +977,17 @@ export async function loadModel(p: BakeParams, renderer: THREE.WebGLRenderer): P
   }
 
   const animations = [...model.animations];
+  const animationRigs = new Map<string, THREE.Object3D>();
   for (const [name, ref] of Object.entries(p.animations ?? {})) {
     // `url#NamaClip` memilih clip tertentu; tanpa `#` = clip pertama di file.
     const [url, want] = ref.split('#');
-    const all = (await loadAny(url)).animations;
+    const source = await loadAny(url);
+    const all = source.animations;
     const clip = (want ? all.find((c) => c.name === want) : all[0])?.clone();
     if (!clip) throw new Error(`Animasi ${ref} tidak ada`);
     clip.name = name;
     animations.push(clip);
+    if (p.attachmentRig) animationRigs.set(name, source.scene);
   }
   for (const [name, o] of Object.entries(p.overlays ?? {})) {
     const clip = animations.find((c) => c.name === name);
@@ -870,6 +1007,7 @@ export async function loadModel(p: BakeParams, renderer: THREE.WebGLRenderer): P
     }
   }
 
+  const attachmentRoot = p.attachmentRig ? (await loadAny(p.attachmentRig)).scene : root;
   for (const a of p.attachments ?? []) {
     let bone: THREE.Object3D | undefined;
     root.traverse((o) => {
@@ -881,30 +1019,42 @@ export async function loadModel(p: BakeParams, renderer: THREE.WebGLRenderer): P
     holder.name = a.name;
     holder.add(acc);
     acc.rotation.y = THREE.MathUtils.degToRad(a.spin ?? 0);
-    // Node pack Quaternius: rotasi -90° X + skala 100, jadi sumbu z mesh = sumbu y scene.
-    if (a.grip) {
+    if (a.grip !== undefined) {
       const [gz, gx = 0] = typeof a.grip === 'number' ? [a.grip] : a.grip;
-      acc.position.set(-gx * 100, -gz * 100, 0).applyEuler(acc.rotation);
+      // Mesh senjata berbagi ruang lokal. Transform node juga memuat offset bawaan Gada.
+      const mesh = acc.getObjectByProperty('isMesh', true);
+      if (!mesh) throw new Error(`Attachment ${a.name}: mesh grip tidak ada`);
+      acc.position.sub(mesh.localToWorld(new THREE.Vector3(gx, 0, gz)));
     }
     if (a.rest) {
       // holder = ruang model (rest pose, atau frame 0 `restClip`) → ruang tulang.
       // Mixer sementara; stopAllAction mengembalikan tulang ke rest pose untuk attachment berikutnya.
-      const mixer = new THREE.AnimationMixer(root);
+      const mixer = new THREE.AnimationMixer(attachmentRoot);
       if (a.restClip) {
         const clip = animations.find((c) => c.name === a.restClip);
         if (!clip) throw new Error(`Attachment ${a.name}: clip "${a.restClip}" tidak ada`);
         mixer.clipAction(clip).play();
         mixer.setTime(0);
       }
-      root.updateMatrixWorld(true);
+      attachmentRoot.updateMatrixWorld(true);
+      const anchor = attachmentRoot === root ? bone : attachmentRoot.getObjectByName(a.bone);
+      if (!anchor) throw new Error(`Attachment ${a.name}: reference bone ${a.bone} missing`);
       holder.matrixAutoUpdate = false;
-      holder.matrix.copy(bone.matrixWorld).invert().multiply(root.matrixWorld);
+      holder.matrix.copy(anchor.matrixWorld).invert().multiply(attachmentRoot.matrixWorld);
       // position/rotation/scale di ruang model (pose itu): mis. perisai dirancang di lengan yang tergantung saat idle.
       const s = typeof a.scale === 'number' ? new THREE.Vector3().setScalar(a.scale) : new THREE.Vector3(...a.scale);
       const q = new THREE.Quaternion().setFromEuler(new THREE.Euler(...(a.rotation.map(THREE.MathUtils.degToRad) as [number, number, number])));
-      holder.matrix.multiply(new THREE.Matrix4().compose(new THREE.Vector3(...a.position), q, s));
+      const position = new THREE.Vector3(...a.position);
+      const transform = new THREE.Matrix4().compose(position, q, s);
+      if (a.restFit) {
+        const center = attachmentRoot.worldToLocal(anchor.getWorldPosition(new THREE.Vector3()));
+        const fit = new THREE.Vector3(...a.restFit);
+        position.sub(center).multiply(fit).add(center);
+        transform.premultiply(new THREE.Matrix4().makeScale(...a.restFit)).setPosition(position);
+      }
+      holder.matrix.multiply(transform);
       mixer.stopAllAction();
-      mixer.uncacheRoot(root);
+      mixer.uncacheRoot(attachmentRoot);
     } else {
       holder.position.fromArray(a.position);
       holder.rotation.set(...(a.rotation.map(THREE.MathUtils.degToRad) as [number, number, number]));
@@ -919,6 +1069,25 @@ export async function loadModel(p: BakeParams, renderer: THREE.WebGLRenderer): P
       m.name = `${a.name}:${(m.material as THREE.Material).name}`;
       meshes.set(m.name, m);
     });
+  }
+
+  // Authored translations include the source rig's bone lengths. Keep only their motion around its rest pose.
+  for (const clip of animations) {
+    const source = animationRigs.get(clip.name);
+    if (!source) continue;
+    for (const track of clip.tracks) {
+      if (!track.name.endsWith('.position')) continue;
+      const name = track.name.slice(0, -9);
+      const sourceBone = source.getObjectByName(name);
+      const targetBone = boneByName.get(norm(name));
+      if (!sourceBone || !targetBone) continue;
+      const delta = targetBone.position.clone().sub(sourceBone.position);
+      for (let i = 0; i < track.values.length; i += 3) {
+        track.values[i] += delta.x;
+        track.values[i + 1] += delta.y;
+        track.values[i + 2] += delta.z;
+      }
+    }
   }
 
   const ctx: BakeContext = {
@@ -1183,6 +1352,10 @@ export async function bake(ctx: BakeContext, p: BakeParams, onProgress: Progress
   const splits = new Map<string, BladeSplit>();
   for (const l of Object.values(p.layers)) if (l.blade && ctx.meshes.has(l.blade.mesh)) splits.set(l.blade.mesh, l.blade);
   for (const s of splits.values()) addPart(s.below), addPart(s.above);
+  const paintedParts = new Map<string, [number, number]>();
+  for (const { painted } of Object.values(p.layers)) {
+    if (painted) paintedParts.set(painted.mesh, [addPart(painted.red), addPart(painted.blue)]);
+  }
   if (parts.length > MAX_PARTS) throw new Error(`part maksimal ${MAX_PARTS}`);
 
   // Material pass id per mesh. Mesh di luar layer tetap dapat id (tidak terlihat juga).
@@ -1190,7 +1363,9 @@ export async function bake(ctx: BakeContext, p: BakeParams, onProgress: Progress
   for (const [name, m] of ctx.meshes) {
     const id = partOf.get(name) ?? 0;
     const split = splits.get(name);
-    idMats.set(m, split ? makeIdMaterial(parts.indexOf(split.below), parts.indexOf(split.above), AXES[split.axis], split.at) : makeIdMaterial(id));
+    idMats.set(m, split
+      ? makeIdMaterial(parts.indexOf(split.below), parts.indexOf(split.above), AXES[split.axis], split.at)
+      : makeIdMaterial(id, undefined, undefined, undefined, paintedParts.get(name)));
   }
 
   // Socket blade di ruang lokal mesh: pangkal = titik potong, ujung = ujung sumbu sisi `above`.

@@ -65,6 +65,7 @@ export const DEFAULT_LOOK: Record<string, MaterialKey> = {
  */
 export const DYES = {
   moss: { label: 'Moss', colors: ['#34402a', '#6f8a4c', '#b4cc8a'] },
+  forest: { label: 'Forest', colors: ['#203b30', '#486e58', '#96bba6'] },
   crimson: { label: 'Crimson', colors: ['#4a1410', '#a83a2a', '#f08a6c'] },
   indigo: { label: 'Indigo', colors: ['#1e2440', '#4a5a98', '#a8b4e0'] },
   royal: { label: 'Royal purple', colors: ['#2e1a3a', '#6e4a8a', '#c8a8e0'] },
@@ -80,7 +81,9 @@ export const DYES = {
 /** Warna rambut: hitam bawaan. Stop terang dijaga cukup terang supaya helai tetap terbaca di latar gelap. */
 export const HAIR_DYES = {
   black: { label: 'Black', colors: ['#141210', '#3a332c', '#7a6e60'] },
+  raven: { label: 'Raven', colors: ['#202128', '#494b59', '#989aa9'] },
   brown: { label: 'Brown', colors: ['#2a1a10', '#5e3c22', '#a8784a'] },
+  chestnut: { label: 'Chestnut', colors: ['#463026', '#8f6748', '#d5ab80'] },
   auburn: { label: 'Auburn', colors: ['#2e120a', '#7a3018', '#c8643a'] },
   blond: { label: 'Blond', colors: ['#4a3a1a', '#a88a4a', '#ecd49a'] },
   grey: { label: 'Grey', colors: ['#34322e', '#7a7670', '#d0ccc4'] },

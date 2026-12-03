@@ -74,6 +74,8 @@ ASCII**; hasilnya nanti dipindah ke repo portfolio baru (belum dibuat).
   yang tenggelam di kulit didorong keluar sepanjang normal via raycast pose rest, dirambatkan ke tetangga). Jubah menang
   atas slot torso lewat field layer baru `over` (bias per slot, compose dua arah); physics jubah tidak diubah (user
   minta, sudah bagus). Sayap dan busur + tabung panah juga diberi `over: { torso: 0.15 }` (user setuju).
+- Codex (2026-12-02, branch codex/*): equipment AoT, grip senjata, idle 12 frame di 16 arah, avatar perempuan. Item AoT
+  hanya di bake `-aot` (`AOT_LAYERS` di `src/bake/presets.ts`), dipakai portfolio `/tavern/aot` (di luar nav, dipilih user).
 - Belum ada repo portfolio. Konten pribadi masih placeholder.
 
 ## Langkah berikutnya (tunggu user bilang siap)

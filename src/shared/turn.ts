@@ -1,6 +1,6 @@
 // Putar karakter: pilih sprite per arah dan compose dengan perataan origin. Dipakai Tavern dan Home.
 import type { BakeFile, Planes, TurnFile } from './format';
-import { activeLayers, composeFrame, decodeSprite, type Equipment, type Grid, type Sprite } from './compose';
+import { activeLayers, composeFrame, decodeSprite, edgeCells, type Equipment, type Grid, type Sprite } from './compose';
 
 export const STEP = 22.5;
 
@@ -38,6 +38,25 @@ export function composeTurn(grid: Grid, hero: Sprite, views: Map<number, Sprite>
   const dy = Math.round((file.origin?.[1] ?? file.rows) - oy);
   const [c, fr] = src === hero ? [clip, frame] : ['idle', Math.floor((frame * f.fps) / file.fps)];
   composeFrame(src, grid, c, fr, activeLayers(f, equip), mirror, dx, dy);
+}
+
+/** Geser kanvas Tavern seperlunya agar ujung senjata yang terlihat tetap di dalam panel. */
+export function keepWeaponInView(canvas: HTMLCanvasElement, grid: Grid, weapon: string | null) {
+  const width = canvas.offsetWidth;
+  const viewport = canvas.parentElement!.clientWidth;
+  let shift = 0;
+  if (weapon && width > viewport) {
+    let left = grid.cols, right = 0;
+    for (const i of edgeCells(grid, weapon)) {
+      const col = i % grid.cols;
+      left = Math.min(left, col);
+      right = Math.max(right, col + 1);
+    }
+    const cell = width / grid.cols;
+    const inset = (width - viewport) / 2 + cell;
+    shift = Math.ceil(Math.max(0, inset - left * cell)) - Math.ceil(Math.max(0, right * cell - (width - inset)));
+  }
+  canvas.style.translate = shift ? `${shift}px` : '';
 }
 
 /** Drag horizontal di elemen = putar per STEP (24 px per langkah). `rotate(+1)` = putar ke kiri. */

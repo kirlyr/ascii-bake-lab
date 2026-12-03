@@ -15,6 +15,8 @@ export const SLOTS = [
 ] as const;
 
 export interface ItemText {
+  /** Yaw for the icon when the relevant details are on the front or back. */
+  iconYaw?: number;
   name: string;
   /** satu baris jenis/asal, tampil abu-abu di bawah nama. */
   kind: string;
@@ -22,6 +24,24 @@ export interface ItemText {
 }
 
 export const ITEMS: Record<string, ItemText> = {
+  eren_hair: { name: 'Eren Hair', iconYaw: 0, kind: 'Hair', desc: 'Short, tousled hair with a jagged fringe.' },
+  armin_hair: { name: 'Armin Hair', iconYaw: 0, kind: 'Hair', desc: 'Rounded blond hair with a low fringe and longer sides.' },
+  mikasa_short_hair: { name: 'Mikasa Hair (Short)', iconYaw: 0, kind: 'Hair', desc: 'A black bob with a swept fringe.' },
+  mikasa_long_hair: { name: 'Mikasa Hair (Long)', iconYaw: 0, kind: 'Hair', desc: 'Straight black hair worn loose over the shoulders.' },
+  levi_hair: { name: 'Levi Hair', iconYaw: 0, kind: 'Hair', desc: 'A dark, centre-parted undercut with close-cropped sides.' },
+  mikasa_scarf: { name: 'Mikasa Red Scarf', iconYaw: 0, kind: 'Scarf', desc: 'A deep-red scarf wrapped around the neck.' },
+  levi_cravat: { name: 'Levi White Cravat', iconYaw: 0, kind: 'Cravat', desc: 'A white cravat with soft overlapping folds.' },
+  survey_cloak: { name: 'Survey Corps Cloak', iconYaw: 180, kind: 'Cloak', desc: 'A moss-green field cloak with a folded hood and wings on the back.' },
+  survey_jacket: { name: 'Survey Corps Jacket', iconYaw: 180, kind: 'Jacket', desc: 'A cropped leather jacket marked with the Wings of Freedom.' },
+  military_police_jacket: { name: 'Military Police Jacket', iconYaw: 180, kind: 'Jacket', desc: 'A cropped leather jacket marked with a green unicorn.' },
+  garrison_jacket: { name: 'Garrison Jacket', iconYaw: 180, kind: 'Jacket', desc: 'A cropped leather jacket marked with two red roses.' },
+  cadet_jacket: { name: 'Cadet Corps Jacket', iconYaw: 180, kind: 'Jacket', desc: 'A cropped training jacket marked with crossed swords.' },
+  survey_long_cloak: { name: 'Survey Corps Long Cloak', iconYaw: 180, kind: 'Hooded cloak', desc: 'A calf-length green cloak with the hood raised and wings on the back.' },
+  police_long_cloak: { name: 'Military Police Long Cloak', iconYaw: 180, kind: 'Hooded cloak', desc: 'A calf-length green cloak with the hood raised and a unicorn on the back.' },
+  garrison_long_cloak: { name: 'Garrison Long Cloak', iconYaw: 180, kind: 'Hooded cloak', desc: 'A calf-length green cloak with the hood raised and red roses on the back.' },
+  odm_gear: { name: 'ODM Gear', kind: 'Maneuver gear', desc: 'Paired hip cases, canisters and thigh straps over light trousers.' },
+  odm_blades: { name: 'ODM Dual Blades', kind: 'Dual blades', desc: 'One straight blade in each hand. This pair occupies both hands.' },
+  survey_boots: { name: 'Survey Corps Boots', kind: 'Boots', desc: 'Tall riding boots with reinforced cuffs.' },
   ranger_torso: { name: 'Ranger Jerkin', kind: 'chest · cloth & leather', desc: 'Moss-green wool over a stitched leather vest. Quiet in the brush, warm at the watch fire.' },
   peasant_torso: { name: 'Peasant Tunic', kind: 'chest · linen', desc: 'Plain linen, patched at both elbows. Every hero starts in one of these.' },
   cuirass_leather: { name: 'Leather Cuirass', kind: 'chest · boiled leather', desc: 'Hardened in wax and oil. Light enough to run in, stiff enough to matter.' },
@@ -81,6 +101,26 @@ export const ITEMS: Record<string, ItemText> = {
   shield_round_2: { name: 'Painted Round Shield', kind: 'off-hand · oak & linen', desc: 'Linen glued over oak and painted pale. The paint chips, the shield does not.' },
   shield_celtic_golden: { name: 'Celtic Shield', kind: 'off-hand · gold & enamel', desc: 'Gold knotwork around a green stone. Made for a chieftain who never planned to stand at the back.' },
   scythe: { name: 'Reaper Scythe', kind: 'weapon · heavy', desc: 'It was a farm tool once. Nobody asks what it harvests now.' },
+};
+
+// Start these items in their source colors; the shared dye controls still work after equipping.
+export const ITEM_DYES: Record<string, Record<string, string>> = {
+  eren_hair: { hair: 'chestnut' },
+  armin_hair: { hair: 'blond' },
+  mikasa_short_hair: { hair: 'raven' },
+  mikasa_long_hair: { hair: 'raven' },
+  levi_hair: { hair: 'raven' },
+  levi_cravat: { plume: 'snow' },
+  survey_cloak: { cloak: 'moss', plume: 'snow', feather: 'indigo' },
+  survey_jacket: { leather: 'tan', wool: 'charcoal', plume: 'snow', feather: 'indigo' },
+  military_police_jacket: { leather: 'tan', wool: 'charcoal', cloth: 'forest', plume: 'snow' },
+  garrison_jacket: { leather: 'tan', wool: 'charcoal', plume: 'snow' },
+  cadet_jacket: { leather: 'tan', wool: 'charcoal', plume: 'snow' },
+  survey_long_cloak: { cloak: 'moss', plume: 'snow', feather: 'indigo' },
+  police_long_cloak: { cloak: 'moss', plume: 'snow', cloth: 'forest' },
+  garrison_long_cloak: { cloak: 'moss', plume: 'snow' },
+  odm_gear: { linen: 'snow', armor: 'steel', helmet: 'steel', wool: 'charcoal' },
+  survey_boots: { leather: 'tan' },
 };
 
 /** Fallback untuk layer baru yang belum punya teks. */

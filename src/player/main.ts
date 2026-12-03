@@ -1,11 +1,11 @@
 // Player produksi: memutar hasil bake (.bake) sebagai teks di canvas. Tanpa Three.js.
 import { loadBake, type BakeFile, type TurnFile } from '../shared/format';
 import { createGrid, decodeSprite } from '../shared/compose';
-import { STEP, composeTurn, dragToRotate, normYaw, sideYaw, turnCols, turnSprites } from '../shared/turn';
+import { STEP, composeTurn, dragToRotate, keepWeaponInView, normYaw, sideYaw, turnCols, turnSprites } from '../shared/turn';
 import { AsciiCanvas, type ColorMode } from '../shared/ascii-canvas';
 import { AURAS, LEVELS, RUNES, RuneEmitter, auraSpawn, runeSpawn, type AuraKey, type EffectLevel, type RuneKey, type Spawn } from '../shared/runes';
 import { BLADE_MATERIALS, DYEABLE, DYES, MATERIALS, type MaterialKey } from '../shared/materials';
-import { SLOTS, itemText } from '../shared/items';
+import { ITEM_DYES, SLOTS, itemText } from '../shared/items';
 import { drawIcon, layerParts } from '../shared/icons';
 import { levelOf, loadLoadout, materialsFor, saveLoadout } from '../shared/loadout';
 
@@ -15,7 +15,7 @@ const URL_BAKE = `${import.meta.env.BASE_URL}baked/${MODEL}.bake`;
 const $ = <T extends HTMLElement>(sel: string) => document.querySelector(sel) as T;
 const info = $<HTMLElement>('#info');
 
-// `<model>-turn.bake` (opsional) = 16 arah idle napas (4 frame) untuk memutar karakter. Di portfolio cukup dimuat di Tavern.
+// `<model>-turn.bake` (opsional) = idle napas di 16 arah untuk memutar karakter.
 const [main, turnBake] = await Promise.all([loadBake<BakeFile>(URL_BAKE), loadBake<TurnFile>(URL_BAKE.replace(/\.bake$/, '-turn.bake'))]);
 if (!main) throw new Error(`${URL_BAKE} tidak ada. Bake dulu lewat /bake.html.`);
 const file = main.data;
@@ -69,15 +69,20 @@ const applyLook = () => {
   view.setLook(look());
   document.querySelectorAll<HTMLCanvasElement>('canvas[data-icon]').forEach((c) => drawIcon(c, iconSprite(c.dataset.icon!), c.dataset.icon!, look(), +c.dataset.box!));
 };
-// Perisai dipakai di lengan kiri, yang di sudut bake menghadap ke belakang (yang terlihat sisi dalamnya).
-// Ikonnya diambil dari arah sebaliknya di file putar supaya muka perisai yang tampil.
-const iconSprite = (key: string) => (file.layers[key].slot === 'offhand' && turnViews?.get(-SIDE)) || sprite;
+const iconSprite = (key: string) => {
+  const yaw = text(key).iconYaw ?? (file.layers[key].slot === 'offhand' ? -SIDE : SIDE);
+  return (yaw !== SIDE ? turnViews?.get(yaw) : undefined) ?? sprite;
+};
 const icon = (key: string, box: number) => `<canvas data-icon="${key}" data-box="${box}" aria-hidden="true"></canvas>`;
 const paintIcons = (root: HTMLElement) =>
   root.querySelectorAll<HTMLCanvasElement>('canvas[data-icon]').forEach((c) => drawIcon(c, iconSprite(c.dataset.icon!), c.dataset.icon!, look(), +c.dataset.box!));
 
 function equip(key: string) {
   state.equip[slotOf(key)] = key;
+  if (ITEM_DYES[key]) {
+    Object.assign(lo.dye, ITEM_DYES[key]);
+    view.setLook(look());
+  }
   changed();
 }
 function unequip(slot: string) {
@@ -154,7 +159,7 @@ function renderDetail() {
   const t = text(k);
   const slot = slotOf(k);
   const worn = state.equip[slot] === k;
-  const parts = layerParts(sprite, k);
+  const parts = layerParts(iconSprite(k), k);
   let html = `<div class="detail-icon">${icon(k, 180)}</div>
     <h2 class="item-name">${t.name}</h2>
     <p class="muted">${t.kind || slotLabel(slot)}</p>
@@ -365,7 +370,7 @@ addEventListener('keyup', (e) => {
 });
 
 // Putar: drag di canvas atau tombol ⟲ ⟳, per 22,5°. Animasi hanya di arah samping (hero.json);
-// arah lain = idle napas 4 frame dari hero-turn.json.
+// arah lain = idle napas dari hero-turn.bake.
 const isSide = () => Math.abs(state.yaw) === 90;
 const yawEl = $<HTMLElement>('#yaw');
 function setYaw(y: number) {
@@ -390,6 +395,7 @@ function paint() {
 }
 function compose() {
   composeTurn(grid, sprite, turnViews, state.yaw, state.clip, state.frame, state.equip);
+  keepWeaponInView(view.canvas, grid, state.equip.weapon);
   for (const slot of Object.keys(state.auras)) {
     const layer = state.equip[slot];
     auraAt[slot] = layer ? auraSpawn(grid, file, layer) : null;
@@ -425,6 +431,7 @@ function tick(now: number) {
   }
   requestAnimationFrame(tick);
 }
+window.addEventListener('resize', () => keepWeaponInView(view.canvas, grid, state.equip.weapon));
 draw();
 requestAnimationFrame(tick);
 

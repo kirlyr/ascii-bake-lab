@@ -16,7 +16,11 @@ npm run dev
 
 - `http://localhost:5173/bake.html` → **bake tool** (dev only, uses Three.js). Tune the parameters, click **Bake**, then
   save to `public/baked/hero.bake` (a dev endpoint in `vite.config.ts`, gzip level 9) or download JSON for debugging.
-  `/bake.html?model=hero-turn` bakes the 16-direction file.
+  `/bake.html?model=hero-turn` bakes the 16-direction file. Use `hero-female` and `hero-female-turn` for the
+  female avatar, then run `node scripts/check-female.mjs` to check both files and their equipment catalogue.
+  The Attack on Titan fan items are only in the `-aot` presets (`hero-aot`, `hero-aot-turn`, `hero-female-aot`,
+  `hero-female-aot-turn`); the main bakes leave them out (`AOT_LAYERS` in `src/bake/presets.ts`). Run
+  `node scripts/check-aot.mjs` after baking. The player shows them with `/?model=hero-aot`.
 - `http://localhost:5173/` → **Tavern player** (production, no Three.js): an inventory-style wardrobe with idle/walk,
   16-direction turning, equipment per slot, dyes, blade materials, runes and auras. Hold ← / → to walk.
 - `http://localhost:5173/home.html` → **Home prototype**: the same character with the visitor's saved loadout.
@@ -61,20 +65,28 @@ one layer per slot (`activeLayers` / `defaultEquipment` in `compose.ts`); swappi
 are composed, with no re-decoding. Every weapon layer has its own blade split and socket, so blade materials and runes
 work on all weapons. Metal parts of blunt weapons count as `blade` (forgeable, rune source); wood stays `wood`.
 
-The current bake has **61 items in 10 slots**:
+The current bake has **77 items in 10 slots**:
 
 | Slot | Items |
 |---|---|
 | Head | Iron Helm, Knight Helm, Noble Helm, Gold Crown, Ruby Crown, Halo, Shadow Hood |
-| Hair | Buzzed Hair, Long Hair, Parted Hair |
+| Hair | Buzzed Hair, Long Hair, Parted Hair, Eren Hair, Armin Hair, Mikasa Hair (Short), Mikasa Hair (Long), Levi Hair |
 | Beard | Beard, Sage Beard |
-| Shoulders | Ranger Pauldron, Knight Pauldrons, Fur Mantle |
-| Chest | Ranger Jerkin, Peasant Tunic, Leather Cuirass, Iron Cuirass, Steel Cuirass, Blackguard Cuirass, Golden Cuirass, Duelist Cuirass, Chainmail Hauberk, Wayfarer Robe, Tattered Shroud |
-| Back | Wanderer Cloak, Fallen Wings, Angel Wings, Broken Wings, Longbow & Quiver |
-| Weapon | Longsword, Shortsword, Katana, Mace, Bearded Axe, Spear, War Hammer, Reaper Scythe, Claymore, Bastard Sword, Gilded Sword, Dagger, Double Axe, Smith Hammer, Flail |
+| Shoulders | Ranger Pauldron, Knight Pauldrons, Fur Mantle, Mikasa Red Scarf, Levi White Cravat |
+| Chest | Ranger Jerkin, Peasant Tunic, Leather Cuirass, Iron Cuirass, Steel Cuirass, Blackguard Cuirass, Golden Cuirass, Duelist Cuirass, Chainmail Hauberk, Wayfarer Robe, Tattered Shroud, Survey Corps Jacket, Military Police Jacket, Garrison Jacket, Cadet Corps Jacket |
+| Back | Wanderer Cloak, Fallen Wings, Angel Wings, Broken Wings, Longbow & Quiver, Survey Corps Cloak, Survey Corps Long Cloak, Military Police Long Cloak, Garrison Long Cloak |
+| Weapon | Longsword, Shortsword, Katana, Mace, Bearded Axe, Spear, War Hammer, Reaper Scythe, Claymore, Bastard Sword, Gilded Sword, Dagger, Double Axe, Smith Hammer, Flail, ODM Dual Blades |
 | Off-hand | Heater Shield, Banded Heater, Round Shield, Painted Round Shield, Celtic Shield |
-| Legs | Ranger Trousers, Woolen Breeches, Iron Greaves, Duelist Cuisses |
-| Feet | Ranger Boots, Wrapped Shoes, Iron Sabatons, Duelist Boots |
+| Legs | Ranger Trousers, Woolen Breeches, Iron Greaves, Duelist Cuisses, ODM Gear |
+| Feet | Ranger Boots, Wrapped Shoes, Iron Sabatons, Duelist Boots, Survey Corps Boots |
+
+The [Survey Corps equipment](assets/models/survey-corps/SOURCE.md) shares the existing hero rig. ODM Gear occupies Legs so
+it can be equipped with the cloak, and the blade pair hides the off-hand shield while equipped.
+The green cloak carries the blue and white Wings of Freedom on its back. The three jacket variants share the
+same fit. Their emblems depict crossed wings for the Survey Corps, a green unicorn with a pale mane and horn for the
+Military Police, and two diagonally placed red roses for the Garrison. Hooded long cloaks for these three regiments use
+the same emblems and hide hair and headgear while equipped. The Cadet Corps jacket has crossed swords.
+Run `node scripts/check-aot.mjs` to check the Survey Corps layers after baking both files.
 
 ![wardrobe](docs/media/wardrobe.png)
 
@@ -82,8 +94,8 @@ The current bake has **61 items in 10 slots**:
 
 Cloth, leather, linen, wool, plate, helmets, trim, cloaks, feathers, plumage and hair can be dyed from the player (`DYEABLE` in `materials.ts`).
 A dye only swaps the material's colour stops (glyphs still come from the baked ramp), so no re-bake is needed. Fabrics
-use 11 `DYES` (Moss, Crimson, Indigo, Royal purple, Ochre, Tan, Umber, Parchment, Snow, Raven, Charcoal), metal uses
-5 `FINISHES` (Iron, Steel, Bronze, Gold, Blackened), and hair has its own five colours. Dyes apply per part, so every
+use 12 `DYES` (Moss, Forest, Crimson, Indigo, Royal purple, Ochre, Tan, Umber, Parchment, Snow, Raven, Charcoal), metal uses
+5 `FINISHES` (Iron, Steel, Bronze, Gold, Blackened), and hair has its own seven colours. Dyes apply per part, so every
 item sharing that part changes together.
 
 Blades have four forge materials with their own glyph pairs: Iron `#%`, Steel `@%`, Gold `0o`, Bloodiron `B8`.
@@ -135,14 +147,14 @@ bake defaults. Each visitor has their own loadout; without one, the default outf
 
 ## Turning (16 directions, breathing idle)
 
-The `hero-turn` preset bakes **4 idle frames** (`stillFrames: 4`) from **16 full directions** (`views`: 0°, −22.5° …
+The `hero-turn` preset bakes **12 idle frames** (`stillFrames: 12`) from **16 full directions** (`views`: 0°, −22.5° …
 −337.5°) for every layer into `public/baked/hero-turn.bake` (`TurnFile`). There is no mirroring: the character is not
 symmetric (one-sided pauldron, weapon in the right hand), and mirroring made items jump sides while turning. All
 directions share framing, depth range and auto-levels, and the grid is centred on the model origin so the character
 does not shift while turning.
 
 In the player, drag the character or use ⟲ ⟳ (22.5° steps). The baked side view (−90°) uses the animated `hero.bake`
-(idle and walk); walking the other way mirrors `hero.bake`, as in a 2D game. Every other direction cycles the four idle
+(idle and walk); walking the other way mirrors `hero.bake`, as in a 2D game. Every other direction cycles 12 idle
 frames (one breath every 2.5 s). Both files are aligned through `origin` (the point between the feet, stored in every
 BakeFile).
 
@@ -203,9 +215,9 @@ Character fixes worth knowing about:
 
 | | |
 |---|---|
-| Grid | 107 × 90 (`hero-turn`: 162 × 90, symmetric around the origin, wide enough for open wings) |
-| `hero.bake` | 60 layers × 2 clips (idle, walk) @ 12 fps = **555 KB** |
-| `hero-turn.bake` | 16 directions × 60 layers × 4 frames = **1.0 MB** |
+| Grid | 140 × 90 (`hero-turn`: 162 × 90, centered on the origin) |
+| `hero.bake` | 78 layers × 2 clips (idle, walk) @ 12 fps = **804 KB** |
+| `hero-turn.bake` | 16 directions × 78 layers × 12 frames = **3.75 MB** |
 | Player + Home JS | ~37 KB (~15.5 KB gzip), no Three.js |
 
 The portfolio loads `hero.bake` for the character and only fetches `hero-turn.bake` where turning is needed. Ideas not
