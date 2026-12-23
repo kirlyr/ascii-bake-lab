@@ -26,6 +26,11 @@ npm run dev
 - `http://localhost:5173/home.html` → **Home prototype**: the same character with the visitor's saved loadout.
 - `npm run build` type-checks and builds only the player and `home.html`. Three.js is not included.
 
+### World map prototype (dev only)
+
+The explorable Castle Courtyard is at `/prototypes/courtyard/index.html`. See the
+[development log and verification steps](prototypes/courtyard/README.md) for the current decisions and follow-up work.
+
 ## How baking works
 
 1. Load the body (`.gltf`/`.glb`/`.fbx`), animations from separate files (`animations: { idle: 'file.glb#Clip' }`),
