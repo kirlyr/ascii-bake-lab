@@ -23,7 +23,7 @@ Kontrol: klik tanah atau WASD/arrow untuk bergerak, klik label lokasi untuk berj
 
 1. Pilih Castle Courtyard dari tiga mockup (Kingdom Map, Courtyard, Travel Map), kamera orthographic dari belakang dan sedikit di atas, dapat follow dan zoom.
 2. Karakter memakai rig, equipment, material dan depth compositor asli Bake Lab. Bake baru 90 rows, pitch 34°, 8 arah, masing-masing 5 frame idle dan 5 frame walk. Loadout demo knight berjubah merah. Skala karakter diperkecil agar proporsional dengan rumah; kecepatan jalan 4,4 unit/detik, walk 8,5 fps. Kamera awal zoom 28, rentang 7–38.
-3. Click-to-walk memakai raycast ke bidang tanah, marker tujuan dan batas area jalan sederhana. Keyboard dapat membatalkan tujuan klik.
+3. Click-to-walk memakai raycast ke bidang tanah dan marker tujuan. Klik tanah, keyboard, dan tombol arah memakai batas jalan yang sama. Kamera dibatasi ke dalam terrain. Zoom-out maksimum menyesuaikan lebar viewport.
 4. Eksperimen menyamakan glyph karakter dengan environment tersedia di `unified.html`. Detail equipment dan warna menurun pada zoom jauh; user memilih renderer karakter asli untuk versi utama.
 5. Mulai dari Castle Approach dengan campfire di kiri, Sword in the Stone di kanan, Castle Gate di depan. Gerbang menuju courtyard dalam yang berisi:
    - Great Hall (Home)
@@ -32,7 +32,7 @@ Kontrol: klik tanah atau WASD/arrow untuk bergerak, klik label lokasi untuk berj
    - Library (About)
    - Raven Tower (Contact)
    - Castle Gate (Exit)
-6. Transisi gate mengikuti konsep referensi pengguna: portcullis terangkat, karakter melangkah melewati posisi gerbang, fade gelap singkat menyembunyikan pertukaran scene, lalu karakter terus berjalan ke titik kedatangan. Berlaku dua arah, lewat klik, E atau berjalan langsung melewati threshold. Reduced motion memakai perpindahan langsung.
+6. Portcullis terangkat dan karakter berjalan melewati gerbang dengan kecepatan normal. Layar meredup singkat di ambang saat scene berganti. Kedua sisi memakai koordinat relatif gerbang yang sama supaya kamera dan karakter tetap searah. Zoom dipertahankan saat masuk dan keluar. Klik label, E, dan berjalan langsung tetap memicu perpindahan. Reduced motion langsung mengganti scene dengan zoom yang sama.
 
 ## Peta kode
 

@@ -1,6 +1,6 @@
 import '@fontsource/jetbrains-mono/700.css';
 import * as THREE from 'three';
-import { createWorld, locations, exteriorLocations } from './world.mjs';
+import { createWorld, locations, exteriorLocations, gateZ, terrain } from './world.mjs';
 import { cellPart, cellShade, EMPTY_DEPTH, loadBake } from '/src/shared/format.ts';
 import { activeLayers, composeFrame, createGrid, decodeSprite } from '/src/shared/compose.ts';
 import { AsciiCanvas } from '/src/shared/ascii-canvas.ts';
@@ -26,8 +26,12 @@ const point = new THREE.Vector3();
 const ray = new THREE.Raycaster();
 const groundPlane = new THREE.Plane(new THREE.Vector3(0,1,0),0);
 const defaultZoom=28;
+const walkSpeed=4.4;
+const cameraRise=15,cameraRun=22;
+const groundDepthPerUnit=Math.hypot(cameraRise,cameraRun)/cameraRise;
+const terrainMargin=2;
 let width=0,height=0,cols=0,rows=0,canvasScale=1;
-let zoom=defaultZoom,targetZoom=defaultZoom;
+let zoom=defaultZoom,targetZoom=defaultZoom,maxZoom=38;
 const player = {x:0,z:3,yaw:180};
 const follow = {x:player.x,z:player.z};
 const keys = new Set();
@@ -36,6 +40,9 @@ let weather=!matchMedia('(prefers-reduced-motion: reduce)').matches;
 let reduced=matchMedia('(prefers-reduced-motion: reduce)').matches;
 $('rain').setAttribute('aria-pressed',String(weather));
 const clamp = (v,a,b) => Math.max(a,Math.min(b,v));
+function walkPoint(x,z){
+  return {x:clamp(x,-6.15,6.15),z:clamp(z,zone==='outside'?-10.6:-15.4,12.2)};
+}
 
 let labels=[];
 function mountLabels(){
@@ -53,20 +60,25 @@ function mountLabels(){
 mountLabels();
 function switchZone(next,walkingThrough=false){
   if(next===zone)return;
+  const gateOffset=gateZ[next]-gateZ[zone];
   zone=next;
   if(!worlds.has(zone))worlds.set(zone,createWorld(zone,renderer));
   ({scene,camera,lights,gateDoor}=worlds.get(zone));
   renderer.shadowMap.needsUpdate=true;
   activeLocations=zone==='outside'?exteriorLocations:locations;
-  Object.assign(player,{x:0,z:zone==='inside'?(walkingThrough?14.2:8):(walkingThrough?-13.2:-8),yaw:zone==='inside'?180:0});
-  Object.assign(follow,{x:player.x,z:player.z});
+  if(walkingThrough){
+    // Both gate openings share the same local coordinates at the scene cut.
+    player.z+=gateOffset;
+    follow.z+=gateOffset;
+  }else{
+    Object.assign(player,{x:0,z:zone==='inside'?8:-8,yaw:zone==='inside'?180:0});
+    Object.assign(follow,{x:player.x,z:player.z});
+  }
   destination=null;near=null;visiting=false;moving=false;keys.clear();
-  targetZoom=defaultZoom;
-  if(!walkingThrough)zoom=defaultZoom;
   $('visit').hidden=true;
   mountLabels();cameraFrame();
 }
-function passageOpacity(value){$('passage').style.opacity=String(clamp(value,0,1));}
+function passageOpacity(value){$('passage').style.opacity=String(THREE.MathUtils.smoothstep(value,0,1));}
 function gateOpen(amount){
   if(!gateDoor)return;
   gateDoor.position.y=4.2*amount;
@@ -76,33 +88,37 @@ function beginPassage(next){
   if(crossing||next===zone)return;
   if(reduced){switchZone(next);return;}
   destination=null;near=null;keys.clear();moving=true;
-  crossing={next,phase:'depart',time:0,startX:player.x,startZ:player.z};
+  const seam=gateZ[zone]+(next==='inside'?-1.1:1.1);
+  const gateDelay=zone==='outside'?.26:0;
+  const duration=gateDelay+Math.hypot(player.x,player.z-seam)/walkSpeed;
+  crossing={next,phase:'depart',time:0,startX:player.x,startZ:player.z,seam,gateDelay,duration};
 }
 function advancePassage(dt){
   const c=crossing;
   c.time+=dt;
-  moving=true;
   const north=c.next==='inside';
   player.yaw=north?180:0;
   if(c.phase==='depart'){
-    const duration=1.16;
-    const p=clamp((c.time-.18)/(duration-.18),0,1);
+    const p=clamp((c.time-c.gateDelay)/(c.duration-c.gateDelay),0,1);
+    moving=p>0;
     player.x=c.startX*(1-p);
-    player.z=c.startZ+((north?-13.1:15.2)-c.startZ)*p;
+    player.z=THREE.MathUtils.lerp(c.startZ,c.seam,p);
     gateOpen(clamp(c.time/.52,0,1));
-    passageOpacity((c.time-.68)/.48);
-    if(c.time>=duration){
+    passageOpacity(1-(c.duration-c.time)/.24);
+    if(c.time>=c.duration){
       switchZone(c.next,true);
       c.phase='arrive';c.time=0;c.startZ=player.z;
       gateOpen(1);
       moving=true;
     }
   }else{
-    const duration=1.4;
+    const endZ=north?8:-8;
+    const duration=Math.abs(c.startZ-endZ)/walkSpeed;
     const p=clamp(c.time/duration,0,1);
-    player.z=c.startZ+((north?8:-8)-c.startZ)*p;
-    passageOpacity(1-c.time/.58);
-    gateOpen(1-clamp((c.time-.65)/.75,0,1));
+    moving=p<1;
+    player.z=THREE.MathUtils.lerp(c.startZ,endZ,p);
+    passageOpacity(1-c.time/.28);
+    gateOpen(1-THREE.MathUtils.smoothstep(p,.48,1));
     if(c.time>=duration){crossing=null;moving=false;passageOpacity(0);}
   }
 }
@@ -121,10 +137,10 @@ function enter(location=near){
 $('return').addEventListener('click',()=>{visiting=false;$('visit').hidden=true;});
 $('enter').addEventListener('click',()=>enter());
 $('rain').addEventListener('click',()=>{weather=!weather;$('rain').setAttribute('aria-pressed',String(weather));});
-function changeZoom(delta){if(!crossing)targetZoom=clamp(targetZoom+delta,7,38);}
+function changeZoom(delta){if(!crossing)targetZoom=clamp(targetZoom+delta,Math.min(7,maxZoom),maxZoom);}
 $('zoom-in').addEventListener('click',()=>changeZoom(-3));
 $('zoom-out').addEventListener('click',()=>changeZoom(3));
-$('reset').addEventListener('click',()=>{cancelPassage();switchZone(unified?'inside':'outside');cancelPassage();Object.assign(player,{x:0,z:3,yaw:180});Object.assign(follow,{x:0,z:3});targetZoom=zoom=defaultZoom;destination=null;keys.clear();});
+$('reset').addEventListener('click',()=>{cancelPassage();switchZone(unified?'inside':'outside');cancelPassage();Object.assign(player,{x:0,z:3,yaw:180});Object.assign(follow,{x:0,z:3});targetZoom=zoom=Math.min(defaultZoom,maxZoom);destination=null;keys.clear();});
 stage.addEventListener('wheel',e=>{e.preventDefault();changeZoom(Math.sign(e.deltaY)*2);},{passive:false});
 stage.addEventListener('click',e=>{
   if(visiting||crossing||e.target!==stage||!sprite)return;
@@ -133,7 +149,7 @@ stage.addEventListener('click',e=>{
   const hit=ray.ray.intersectPlane(groundPlane,new THREE.Vector3());
   if(!hit)return;
   keys.clear();
-  destination={x:clamp(hit.x,-6.15,6.15),z:clamp(hit.z,zone==='outside'?-10.6:-15.4,12.2)};
+  destination=walkPoint(hit.x,hit.z);
 });
 const directions={arrowup:'w',arrowdown:'s',arrowleft:'a',arrowright:'d',w:'w',a:'a',s:'s',d:'d'};
 window.addEventListener('keydown',e=>{
@@ -170,6 +186,9 @@ function buildAtlas(){
 }
 function resize(){
   width=stage.clientWidth;height=stage.clientHeight;
+  maxZoom=Math.min(38,2*(terrain.halfWidth-terrainMargin)*height/width);
+  targetZoom=Math.min(targetZoom,maxZoom);
+  zoom=Math.min(zoom,maxZoom);
   canvasScale=Math.min(devicePixelRatio||1,1.6);
   for(const canvas of [worldCanvas,heroCanvas]){canvas.width=Math.round(width*canvasScale);canvas.height=Math.round(height*canvasScale);}
   ctx.setTransform(canvasScale,0,0,canvasScale,0,0);overlay.setTransform(canvasScale,0,0,canvasScale,0,0);
@@ -186,10 +205,13 @@ function project(x,y,z){
 }
 function cameraFrame(){
   const aspect=width/height;
-  camera.left=-zoom*aspect/2;camera.right=zoom*aspect/2;camera.top=zoom/2;camera.bottom=-zoom/2;
-  const focusZ=follow.z-Math.min(zoom*.46,zone==='outside'?11:8);
-  camera.position.set(follow.x,15,focusZ+22);
-  camera.lookAt(follow.x,0,focusZ);
+  const halfWidth=zoom*aspect/2,halfDepth=zoom*groundDepthPerUnit/2;
+  const xLimit=terrain.halfWidth-terrainMargin-halfWidth;
+  const focusX=clamp(follow.x,-xLimit,xLimit);
+  const focusZ=clamp(follow.z-Math.min(zoom*.46,10),terrain.north+terrainMargin+halfDepth,terrain.south-terrainMargin-halfDepth);
+  camera.left=-halfWidth;camera.right=halfWidth;camera.top=zoom/2;camera.bottom=-zoom/2;
+  camera.position.set(focusX,cameraRise,focusZ+cameraRun);
+  camera.lookAt(focusX,0,focusZ);
   camera.updateProjectionMatrix();camera.updateMatrixWorld();
 }
 function paintGlyph(target,x,y,r,g,b){
@@ -313,9 +335,10 @@ function update(dt){
   moving=!!(dx||dz)||!!crossing;
   if(moving&&!crossing){
     const d=Math.hypot(dx,dz);
-    const step=Math.min(4.4*dt,d);
-    player.x=clamp(player.x+dx/d*step,-6.15,6.15);
-    player.z=clamp(player.z+dz/d*step,zone==='outside'?-10.6:-15.4,12.2);
+    const step=Math.min(walkSpeed*dt,d);
+    const next=walkPoint(player.x+dx/d*step,player.z+dz/d*step);
+    moving=player.x!==next.x||player.z!==next.z;
+    Object.assign(player,next);
     player.yaw=normYaw(Math.round(Math.atan2(-dx,dz)*180/Math.PI/22.5)*22.5);
     if(Math.abs(player.x)<1.1){
       if(zone==='outside'&&dz<0&&player.z<=-10.4)beginPassage('inside');

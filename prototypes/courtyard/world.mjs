@@ -1,5 +1,8 @@
 import * as THREE from 'three';
 
+export const terrain = { halfWidth: 64, north: -64, south: 42 };
+export const gateZ = { outside: -12, inside: 13.5 };
+
 export const locations = [
   { name: 'Guild Hall', section: 'Work', x: -6, z: 1, labelX: -7.2, labelZ: 1 },
   { name: 'Tavern', section: 'Customize', x: 6, z: 1, labelX: 7.2, labelZ: 1 },
@@ -45,7 +48,7 @@ export function createWorld(zone='inside',sharedRenderer) {
     object.position.set(x,y,z); object.scale.set(w,h,d);object.castShadow=h>.3;object.receiveShadow=true;parent.add(object);
     return object;
   }
-  const ground = box(scene,0,-.28,-2,76,.4,76,grass);
+  const ground = box(scene,0,-.28,(terrain.north+terrain.south)/2,terrain.halfWidth*2,.4,terrain.south-terrain.north,grass);
   ground.material = mat('#355945');
   let seed = 1264;
   function random() { seed = (Math.imul(seed,1664525)+1013904223)>>>0; return seed/4294967296; }
@@ -157,7 +160,7 @@ export function createWorld(zone='inside',sharedRenderer) {
     return door;
   }
   if(outside){
-    gateDoor=gateAt(-12,0,true);
+    gateDoor=gateAt(gateZ.outside,0,true);
     // A real campfire clearing and a stone-mounted blade, both visible before the gate.
     const camp=new THREE.Group();camp.position.set(-4.9,0,1.8);scene.add(camp);
     const coal=new THREE.Mesh(new THREE.CylinderGeometry(.83,.85,.1,12),dark);camp.add(coal);
@@ -190,8 +193,8 @@ export function createWorld(zone='inside',sharedRenderer) {
     house(locations[3],9.7,-8,-Math.PI/3);
     gateAt(-19);
     // Cut away the near wall so that the following camera can see into the courtyard.
-    box(scene,0,.04,13.5,5.4,.08,1.15,trim);
-    for(const side of [-1,1])box(scene,side*3.2,.8,13.5,1.0,1.6,1.0,stone);
+    box(scene,0,.04,gateZ.inside,5.4,.08,1.15,trim);
+    for(const side of [-1,1])box(scene,side*3.2,.8,gateZ.inside,1.0,1.6,1.0,stone);
     for(const side of [-1,1])for(let z=-15;z<=13;z+=2.3)box(scene,side*13.9,.9,z,1,1.8,2.35,stone);
   }
   // Low-poly trees with irregular silhouettes, rendered through the glyph grid like the terrain.

@@ -38,6 +38,15 @@ async function waitFor(expression,message,attempts=170){
 async function travel(name){
   await evaluate('Array.from(document.querySelectorAll(".destination")).find(e=>e.firstChild.textContent==='+JSON.stringify(name)+').click()');
 }
+async function assertTerrainFillsViewport(){
+  assert.equal(await evaluate(`(()=>{
+    const sample=window.__courtyard.sample, ctx=sample.getContext('2d');
+    return [0,sample.width-1].every(x=>[0,sample.height-1].every(y=>{
+      const [r,g,b]=ctx.getImageData(x,y,1,1).data;
+      return r!==11||g!==16||b!==20;
+    }));
+  })()`),true,'terrain covers all four corners at maximum zoom-out');
+}
 try{
   await cdp('Runtime.enable');await cdp('Page.enable');
   await cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
@@ -111,11 +120,33 @@ try{
     await travel('Sword in the Stone');await waitFor('window.__courtyard.visiting','Sword not reached');
     assert.equal(await evaluate('document.getElementById("visit-name").textContent'),'Sword in the Stone');
     await evaluate('document.getElementById("return").click()');await screenshot('approach-sword.png');
+    await cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:500,deviceScaleFactor:1,mobile:false});
+    await evaluate('for(let i=0;i<16;i++)document.getElementById("zoom-out").click()');
+    await waitFor('window.__courtyard.zoom>25&&window.__courtyard.zoom<38','Wide viewport did not limit zoom-out');
+    await evaluate('dispatchEvent(new KeyboardEvent("keydown",{key:"d"}))');
+    await waitFor('window.__courtyard.player.x===6.15&&!window.__courtyard.moving','Character did not stop at the walk boundary');
+    await evaluate('dispatchEvent(new KeyboardEvent("keyup",{key:"d"}))');
+    await wait(700);
+    await assertTerrainFillsViewport();
+    await screenshot('approach-boundary-wide.png');
+    const wideZoom=await evaluate('window.__courtyard.zoom');
+    assert.ok(wideZoom<37.95,'ultrawide viewport limits the maximum zoom-out');
+    await evaluate(`window.sawGateThreshold=new Promise(resolve=>{
+      function observe(){
+        const state=window.__courtyard;
+        if(state.zone==='inside'){resolve(false);return;}
+        if(state.player.z<-12&&Number(document.getElementById('passage').style.opacity)>0){resolve(true);return;}
+        requestAnimationFrame(observe);
+      }
+      requestAnimationFrame(observe);
+    });void 0`);
     await travel('Castle Gate');
     await waitFor('window.__courtyard.crossing==="depart"','Gate crossing animation did not start');
     await screenshot('gate-crossing.png');
-    await waitFor('window.__courtyard.zone==="outside"&&window.__courtyard.player.z<-12&&Number(document.getElementById("passage").style.opacity)>0','Hero did not physically pass through the opening',30);
     await waitFor('window.__courtyard.zone==="inside"&&window.__courtyard.crossing===null','Castle gate did not finish opening');
+    assert.equal(await evaluate('window.sawGateThreshold'),true,'hero physically passes through the gate during the fade');
+    assert.ok(Math.abs(await evaluate('window.__courtyard.zoom')-wideZoom)<.05,'entering preserves wide zoom');
+    await assertTerrainFillsViewport();
     assert.equal(await evaluate('document.querySelectorAll(".destination").length'),6,'interior destinations');
     await wait(800);await screenshot('castle-interior.png');
   }
@@ -124,13 +155,18 @@ try{
   await evaluate('document.getElementById("return").click()');
   assert.equal(await evaluate('window.__courtyard.visiting'),false);
   if(!unified){
+    await evaluate('for(let i=0;i<16;i++)document.getElementById("zoom-in").click()');
+    await waitFor('window.__courtyard.zoom<7.05','Camera did not reach close zoom');
     await travel('Castle Gate');await waitFor('window.__courtyard.crossing==="depart"','Exit crossing animation did not start');
     await waitFor('window.__courtyard.zone==="outside"&&window.__courtyard.crossing===null','Exit did not return outside');
+    assert.ok(await evaluate('window.__courtyard.zoom')<7.05,'exiting preserves close zoom');
     assert.equal(await evaluate('document.querySelectorAll(".destination").length'),3);
     await evaluate('dispatchEvent(new KeyboardEvent("keydown",{key:"w"}))');
     await waitFor('window.__courtyard.crossing==="depart"','Walking through the gate directly did not trigger passage');
     await evaluate('dispatchEvent(new KeyboardEvent("keyup",{key:"w"}))');
     await waitFor('window.__courtyard.zone==="inside"&&window.__courtyard.crossing===null','Direct walk passage did not finish');
+    assert.ok(await evaluate('window.__courtyard.zoom')<7.05,'entering preserves close zoom');
+    await screenshot('castle-interior-close.png');
   }else{
     await travel('Great Hall');await waitFor('window.__courtyard.visiting','Great Hall not reached');
     await evaluate('document.getElementById("return").click()');
@@ -142,7 +178,8 @@ try{
   await screenshot('courtyard-mobile.png');
   await cdp('Emulation.setDeviceMetricsOverride',{width:1440,height:900,deviceScaleFactor:1,mobile:false});
   assert.deepEqual(errors,[]);
-  console.log('Courtyard: click-to-walk and arrival, keyboard movement, zoom, rain, destination travel and return passed.');
+  console.log('Courtyard: movement, zoom, rain, destinations and mobile layout passed.');
+  if(!unified)console.log('Courtyard gate: terrain coverage, walking boundary, and wide/close zoom continuity passed.');
   }
   }
 }finally{ws.close();}
