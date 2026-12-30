@@ -1,0 +1,30 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Castle Gate · baked ASCII world</title>
+<style>
+:root{color-scheme:dark;--gold:#d4a64a;--text:#ead9b5;--muted:#b0a083;--border:#4a3b2a}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:#05060a;color:var(--text);font:13px "JetBrains Mono",monospace;overflow:hidden}
+#stage{position:fixed;inset:0;touch-action:none;cursor:crosshair}
+#view{width:100%;height:100%;display:block}
+button{font:inherit;color:var(--text);background:#120e0ad9;border:1px solid var(--border);min-width:44px;min-height:44px;padding:0 14px;cursor:pointer}
+button:hover,button[aria-pressed=true]{color:var(--gold);border-color:var(--gold)}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+#tools{position:fixed;top:16px;right:16px;display:flex;gap:6px}
+#help{position:fixed;left:16px;bottom:16px;margin:0;color:var(--muted);text-shadow:0 1px 4px #000;pointer-events:none}
+#place{position:fixed;left:50%;bottom:72px;translate:-50%;margin:0;font:600 22px Cinzel,Georgia,serif;color:var(--gold);text-shadow:0 2px 10px #000;opacity:0;transition:opacity .35s;pointer-events:none}
+#place.on{opacity:1}
+#loading{position:fixed;inset:0;display:grid;place-items:center;background:#05060a;color:var(--gold);font:20px Cinzel,Georgia,serif;padding:24px;text-align:center}
+#loading[hidden]{display:none}
+@media (prefers-reduced-motion:reduce){#place{transition:none}}
+</style>
+<main id="stage" aria-label="Castle gate at night, drawn in text. Walk with the arrow keys or by clicking the ground."><canvas id="view"></canvas></main>
+<div id="tools"><button id="rain" aria-pressed="true">Rain</button><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button></div>
+<p id="help">WASD or click to walk · scroll to zoom</p>
+<p id="place" role="status"></p>
+<div id="loading" role="status">Lighting the torches…</div>
+<script type="module" src="./main.mjs"></script>
+</html>
