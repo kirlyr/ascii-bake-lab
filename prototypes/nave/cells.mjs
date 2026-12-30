@@ -6,7 +6,7 @@ import { SHAPES } from './shaders.mjs';
 export const SIZES = [0.0608, 0.0725, 0.098, 0.1098]; // logam + batu halus, kayu + kain + batu, tembok, jalan
 export const RATIO = 1.62;
 const CLASSES = [2, -1, 3, 2, 0, 1, -1, 0, 1, 2, 2, 0, 2, 1, 0, 1]; // urut id material di scene.mjs
-const GROUND = CLASSES.map((c, m) => (m === 2 || m === 8 ? 2 : c)); // salju, batu, dan jalan satu grid: sambungannya tanpa celah
+const GROUND = CLASSES.map((c, m) => (m === 2 || m === 8 ? 2 : c)); // `soft`: tanah, batu, dan jalan satu grid, sambungannya tanpa celah
 const NEED = { 2: 9, 7: 3, 8: 5, 9: 4, 13: 5, 15: 5, 11: 4, 14: 10 }; // jumlah titik minimum (dari 15) supaya sel menjadi huruf
 // Garis luar hanya untuk benda yang bentuknya perlu dikenali. Jalan, batu, abu, kulit kayu, dan kain memudar lewat gradasi huruf.
 const OUTLINE = new Set([3, 4, 5, 7, 11, 12, 14]);

@@ -1,4 +1,4 @@
-// Wilayah utara, tanpa Three.js: bentuk medan dan jalur yang bisa diinjak. Dipakai scene-north.mjs (bake) dan runtime. Koordinat = milik tiap peta.
+// Wilayah utara, tanpa Three.js: bentuk medan dan jalur yang bisa diinjak. Dipakai north.scene.mjs (bake) dan north.region.mjs (runtime). Koordinat = milik tiap peta.
 const h2 = (x, y) => { const n = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return n - Math.floor(n); };
 export const vn = (x, y) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g); return (h2(i, j) * (1 - u) + h2(i + 1, j) * u) * (1 - v) + (h2(i, j + 1) * (1 - u) + h2(i + 1, j + 1) * u) * v; };
 export const ridge = (x, z) => { let s = 0, a = 0.5; for (let i = 0, k = 1; i < 5; i++, k *= 2.07, a *= 0.5) s += a * (1 - Math.abs(vn(x * k + i * 17, z * k + 5) * 2 - 1)); return s; };

@@ -7,21 +7,18 @@ WASD/klik/analog, zoom scroll/tombol/cubit, kamera mundur sendiri di jalan luar,
 - Bake (dev server jalan): `node prototypes/nave/cli.mjs` (aula), `cli.mjs tunnel`, `cli.mjs road` lalu `cli.mjs front`. Hasil `*.world` tidak di-commit, `*.cells` di-commit:
   huruf, warna, dan depth tiap sel yang sudah diterangi. Tambahkan `cells` untuk hanya mengulang langkah huruf dan cahaya.
 - `scene.mjs` = aula, `scene-front.mjs` = luar + lorong. `main.mjs` = runtime WebGL2 tanpa Three.js. `hero.mjs` = tokoh dari `../gate/layers`.
-- `node prototypes/nave/check.mjs [url] [hall|touch|path|west|still]` = uji gerak, tangga, tabrakan, perjalanan penuh, zoom, dan sentuhan.
+- `node prototypes/nave/check.mjs [url] [hall|touch|path|west|hold|still]` = uji gerak, tangga, tabrakan, perjalanan penuh, zoom, dan sentuhan.
 
 ## Jalan ke Rainhold
 - Bercabang ke kiri dari jalan luar (antara dua pilon, z 79,5). Area `west` (1,2 MB): `cli.mjs lane`, lalu `cli.mjs west`. Bangunan The Glass Nave di ujung kanannya
   diambil dari `front()`, jadi kedua area menampilkan bangunan yang sama di letak yang sama.
-- Di mulut terowongan layar menggelap, lalu Castle Gate + desa (`../gate/world.mjs`, fungsi `createGate`) dilanjutkan di dalam shadow root (`rainhold.mjs`).
-  Kedua runtime tetap terpisah karena sudut kameranya tertanam di bake (14° dan 34°); yang tidak tampil dijeda. Rainhold disiapkan saat pemain berjalan ke barat.
-- Kembali: berjalan ke selatan melewati tepi jalan di depan gerbang.
+- Dua peta sebelum Rainhold: `west` (±36 detik berjalan) lalu `marsh`, "The Drowned Road" (±34 detik). Tidak ada layar hitam: di tepi peta kabut huruf (`MIST_FRAG`)
+  menebal menurut letak tokoh, dan peta diganti saat kabut menutup penuh (`EDGE`, `thick`, `cross`). Pola kabut, arah jalan, dan kamera menyambung.
+- Rawa: `cli.mjs marshnear`, `cli.mjs marsh`, lalu `blades-cli.mjs` (rumput goresan → `marsh.blades`). Genangan = lubang di tanah, pantulannya = scene yang dicerminkan.
+  Rawa (1,1 MB) baru dimuat saat pemain melewati separuh jalan barat, Rainhold saat pemain di tengah rawa.
+- Di tepi barat rawa, Castle Gate + desa (`../gate/world.mjs`, fungsi `createGate`) dilanjutkan di dalam shadow root (`rainhold.mjs`) dan muncul dari balik kabut.
+  Kedua runtime tetap terpisah karena sudut kameranya tertanam di bake (14° dan 34°); yang tidak tampil dijeda. Kembali: berjalan ke timur di jalan batu.
 
-Gambar contoh Rainhold yang menyatu dengan jalan (DITOLAK user 31 Des: kastil terlalu dekat dengan The Glass Nave): `cli.mjs holdnear`, `cli.mjs hold`, buka `/prototypes/nave/?peek=hold`, lalu
-`__nave.peek({ wide: 1, h: 70, lod: 2, cam: [-12, 26], p: { x: 14, z: 11, yaw: 90 } })` atau `{ h: 24, lod: 0, cam: [-36, 10], p: { x: -35.6, z: 5.4, yaw: 180 } }`.
-Gambar contoh peta 2, rawa berkabut di antara jalan saluran air dan Rainhold (belum bisa dijalani): `cli.mjs marshnear`, `cli.mjs marsh`, buka `/prototypes/nave/?peek=marsh`, lalu
-`__nave.peek({ h: 47, lod: 1, cam: [0, 12.5] })` atau `{ h: 21, lod: 0, cam: [-13, 5.6] }`.
-
-## Jalan ke Stillbell Peak (gambar contoh, belum bisa dijalani)
-`scene-north.mjs`: The Frost Steps (`steps`), The Broken Span (`span`), Stillbell Peak (`peak`). Salju di permukaan ditambahkan `bake.mjs` (`north`).
-Contoh: `cli.mjs peaknear`, `cli.mjs peak`, buka `/prototypes/nave/?peek=peak`, lalu `__nave.peek({ wide: 1, h: 120, lod: 1, cam: [0, 48], p: { x: -7, y: 0.2, z: 8, yaw: 180 } })`.
-`steps`: `{ h: 68, cam: [0, 26] }`. `span`: `{ h: 54, cam: [0, 6] }`. Jarak dekat memakai `wide: 0, lod: 0`.
+## Jalan ke Stillbell Peak
+Tiga peta di `regions/north.*`: The Frost Steps (`steps`), The Broken Span (`span`), Stillbell Peak (`peak`). `north.land.mjs` = bentuk medan dan jalur yang bisa diinjak, dipakai bake dan runtime.
+Bake: `cli.mjs stepsnear`, `cli.mjs steps`, begitu juga `span` dan `peak`. Kalau `north.land.mjs` berubah, bake ulang petanya.

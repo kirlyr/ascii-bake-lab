@@ -1,7 +1,7 @@
-// Jalan ke utara (gambar contoh): undakan raksasa → jembatan patah → Stillbell Peak. Salju ditambahkan otomatis di bake.mjs (`north`).
+// Jalan ke utara (hanya untuk bake): undakan raksasa → jembatan patah → Stillbell Peak. Salju di permukaan ditambahkan `surface` di north.region.mjs.
 import * as THREE from 'three';
-import { M } from './scene.mjs';
-import { vn, ridge, ss, meadow, terrace, gorgeGround as ground, plateau, sag, ROPE, ledge, lane, TZ, STOOP, WALK, floorAt, RISE, DEEP, FACE, TOP, RUN, STAIRS } from './region-north.mjs';
+import { M } from '../scene.mjs';
+import { vn, ridge, ss, meadow, terrace, gorgeGround as ground, plateau, sag, ROPE, ledge, lane, TZ, STOOP, WALK, floorAt, RISE, DEEP, FACE, TOP, RUN, STAIRS } from './north.land.mjs';
 
 const kit = (seed) => {
   const scene = new THREE.Scene(), cube = new THREE.BoxGeometry(1, 1, 1), rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -75,7 +75,7 @@ export function span() {
   for (let i = 0; i < 16; i++) box(M.path, -42 - Math.max(0, i - 2) * 0.5 + rnd() * 0.3, 0.05, 1 + i * 2.1, 5, 0.3, 2, { rot: [0, rnd() * 0.1, 0] });
   for (let i = 0; i < 27; i++) { const z = -4.2 - i * 2, x = ledge(z); box(M.path, x, ground(x, z) + 0.05, z, 3.4, 0.3, 1.94, { rot: [0.17, rnd() * 0.12, 0] }); }
   for (const [x, z, h, r] of [[-33, -9, 14, 0.03], [31, -9, 19, -0.02], [-50, -13, 9, 0.05], [52, -8, 11, 0.02], [-36, 13, 7, -0.06]]) { const y = ground(x, z); boxes.push([x - 2.5, z - 2.5, x + 2.5, z + 2.5]); box(M.trim, x, y + 0.4, z, 5, 1.4, 5); box(M.wall, x, y + h / 2, z, 3.4, h, 3.4, { rot: [0, 0.1, r] }); }
-  rubble(60, (r) => { const x = (r() < 0.5 ? -1 : 1) * (31 + r() * 34), z = r() < 0.6 ? -7 - r() * 26 : 7 + r() * 16; return [x, ground(x, z), z]; }, W, true);
+  rubble(60, (r) => { let x = (r() < 0.5 ? -1 : 1) * (31 + r() * 34); const z = r() < 0.6 ? -7 - r() * 26 : 7 + r() * 16; if (z > 0 && x < -40 && x > -52) x -= 12; /* jalur masuk tetap lapang */ return [x, ground(x, z), z]; }, W, true);
   return done();
 }
 /** Stillbell Peak: menara polos yang terbelah lonceng terbesarnya. Cahaya bulan lewat celahnya jatuh tepat di jalan. */
@@ -112,15 +112,15 @@ export function peak() {
   return done();
 }
 const lamp = (x, y, z) => [x, y + 3.05, z + 0.22], OFF = [0, -120, 0];
-const area = (build, id, o) => ({ near: -115, far: 118, sun: 130, build, area: id, slab: [5, 2.6], north: true, ...o });
+const area = (build, id, o) => ({ near: -115, far: 118, sun: 130, build, area: id, slab: [5, 2.6], soft: true, ...o });
 const S = area(steps, 9, { lights: [OFF, lamp(-17.6, 0, 8.2), lamp(15.8, 12, -18.6)], slab: [4.6, 2] });
 const P = area(span, 11, { lights: [OFF, lamp(-13.4, 0, -2.2), lamp(17.6, 0, -2.2)] });
 const T = area(peak, 13, { lights: [OFF, lamp(-21, 0.2, 0.6), OFF], slab: [6.2, 3.4] });
-export const NORTH = {
-  steps: { ...S, map: { u0: -56, v0: -16, u1: 56, v1: 66 }, ppu: 24, parts: [{ world: 'stepsnear', lods: [1] }, { world: 'steps', lods: [1.7] }] },
+export const AREAS = {
+  steps: { ...S, map: { u0: -64, v0: -16, u1: 64, v1: 66 }, ppu: 24, parts: [{ world: 'stepsnear', lods: [1] }, { world: 'steps', lods: [1.7] }] },
   stepsnear: { ...S, map: { u0: -42, v0: -16, u1: 38, v1: 58 }, ppu: 30 },
   span: { ...P, map: { u0: -72, v0: -28, u1: 64, v1: 42 }, ppu: 23, parts: [{ world: 'spannear', lods: [1] }, { world: 'span', lods: [1.7] }] },
   spannear: { ...P, map: { u0: -72, v0: -18, u1: 64, v1: 36 }, ppu: 28 },
-  peak: { ...T, map: { u0: -98, v0: -20, u1: 98, v1: 112 }, ppu: 16, parts: [{ world: 'peaknear', lods: [1.1] }, { world: 'peak', lods: [1.9, 3.3] }] },
+  peak: { ...T, map: { u0: -112, v0: -20, u1: 112, v1: 112 }, ppu: 16, parts: [{ world: 'peaknear', lods: [1.1] }, { world: 'peak', lods: [1.9, 3.3] }] },
   peaknear: { ...T, map: { u0: -66, v0: -20, u1: 74, v1: 28 }, ppu: 26 },
 };

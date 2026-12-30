@@ -18,6 +18,7 @@ const NEAR = -40, FAR = 40; // rentang depth sepanjang arah kamera
 const PATH_GATE = `float pathMask(vec2 p){ // jalan utama berkelok, cabang ke api unggun dan pedang
   float d=abs(p.x-sin(p.y*.42)*.55)-1.25;
   d=min(d,seg(p,vec2(0.,1.6),vec2(-4.,1.1))-.62);d=min(d,seg(p,vec2(0.,1.6),vec2(4.2,1.3))-.62);
+  d=min(d,seg(p,vec2(1.,2.1),vec2(9.,2.9))-.85);d=min(d,seg(p,vec2(9.,2.9),vec2(21.,5.2))-1.05); // jalan timur, dari arah The Glass Nave
   d=min(d,length((p-vec2(0.,-6.2))/vec2(1.5,1.))-1.9);`;
 const PATH_VILLAGE = `float pathMask(vec2 p){ // alun-alun, lalu cabang ke tiap tempat
   float d=length((p-vec2(0.,.8))/vec2(1.25,1.))-3.;
