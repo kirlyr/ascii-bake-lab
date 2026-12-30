@@ -56,26 +56,29 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-
 
 // Dunia: tiap sel glyph menempel ke peta, ukuran sel dan kumpulan glyph berbeda per material.
 export const WORLD_FRAG = `${COMMON}
-uniform sampler2D uAtlas;out vec4 o;
+uniform sampler2D uAtlas,uCell0,uCell1,uCell2,uCell3;uniform vec4 uGrid[4];out vec4 o; // uGrid: asal sel x, y, lebar huruf
 const vec3 BASE[16]=vec3[16](vec3(0),vec3(.30,.46,.38),vec3(.92,.92,.98),vec3(1.02,.98,1.0),vec3(1.22,1.16,1.12),vec3(.70,.54,.40),vec3(.26,.42,.35),vec3(1.3,1.35,1.5),vec3(.86,.88,.96),vec3(.5,.4,.36),vec3(1),vec3(1.7,1.85,2.1),vec3(.5),vec3(.62,.52,.46),vec3(1.7,1.2,.45),vec3(2.0,.16,.13));
 void main(){
   vec2 m=uView.xy+(gl_FragCoord.xy-uRes*.5)/uView.z;
-  S px=fetchS(m);gl_FragDepth=px.d;
-  float cw=.098;int own=px.mat;
-  if(own==4||own==11||own==14||own==7)cw*=.62;else if(own==5||own==15||own==8||own==13)cw*=.74;else if(own==2)cw*=1.12;
-  vec2 cs=vec2(cw,cw*1.62);
-  vec2 cell=floor(m/cs),mid=(cell+.5)*cs,uv=m/cs-cell;
-  S s=fetchS(mid);if(s.mat!=own)s=px;
+  S px=fetchS(m),s=px;float near=9.;int own=px.mat,edge=255;bool has=false;
+  vec2 cs=vec2(uGrid[2].z,uGrid[2].z*1.62),cell=floor(m/cs),mid=m,uv=vec2(0.);
+  // Pilih sel terdepan yang menutupi piksel ini. Hurufnya digambar utuh walau pikselnya sudah di luar benda.
+  for(int i=0;i<4;i++){
+    vec2 z=vec2(uGrid[i].z,uGrid[i].z*1.62),k=floor(m/z);ivec2 t=ivec2(k-uGrid[i].xy);
+    vec4 e=i==0?texelFetch(uCell0,t,0):i==1?texelFetch(uCell1,t,0):i==2?texelFetch(uCell2,t,0):texelFetch(uCell3,t,0);
+    int em=int(e.r*255.+.5);if(em==0)continue;
+    float q=floor(e.b*255.+.5);vec2 c=(k+(vec2(mod(q,3.),floor(q/3.))+.5)/vec2(3.,5.))*z;S f=fetchS(c);
+    float d=f.d+float(i)*.003;if(d<near){near=d;s=f;own=em;edge=int(e.g*255.+.5);cs=z;cell=k;mid=c;uv=m/z-k;has=true;}
+  }
+  gl_FragDepth=px.d;bool same=px.mat==own||(!has);
   vec3 p=world(mid,s.d);
   vec3 light=shade(p,s.n,s.sky,s.moon,s.vis,0.,false);
-  if(own==1||own==6){ // tanah di bawah rumput: hampir hitam, goresan rumput yang membawa bentuk
+  if(!has&&(own==1||own==6)){ // tanah di bawah rumput: hampir hitam, goresan rumput yang membawa bentuk
     o=vec4(BASE[own]*light*.16*s.detail+vec3(.004,.006,.012)*s.sky,1.);return;
   }
   vec3 c=BASE[own]*light*(own==2?.1+1.45*s.detail*s.detail+.25*s.detail:.25+1.05*s.detail);
   if(own==2)c*=.45+.95*vn(p.xz*.9+20.);
-  float t=uView.w,r=h21(cell+float(own)*17.),whole=1.;
-  // Jalan: huruf hanya digambar kalau hampir seluruh selnya batu, jadi tidak ada huruf terpotong di tepi rumput.
-  if(own==2)for(int i=0;i<4;i++)if(fetchS(mid+cs*vec2(i%2==0?-.34:.34,i<2?-.3:.3)).mat!=2)whole=0.;
+  float t=uView.w,r=h21(cell+float(own)*17.);
   if(own==2){ // batu basah: genangan memantulkan cahaya api
     float w=smoothstep(.52,.72,vn(p.xz*.8+3.))*uBack.y;
     float rip=vn(p.xz*vec2(5.,9.)+vec2(0.,t*1.3));
@@ -88,19 +91,19 @@ void main(){
   float lv=clamp(pow(lum*1.55,.5),0.,1.);
   // Garis tepi: siluet benda keras digambar dengan glyph garis.
   float row=own==2?1.:own==5||own==13?2.:own==15?3.:own==4||own==8?4.:own==11||own==14?5.:own==7?6.:0.;
-  float level=floor(clamp(lv*8.+(r-.5)*.9,0.,7.99)),var=floor(h21(cell+3.7)*4.);
-  if(own==3||own==4||own==5){
-    float dl=fetchS(mid-vec2(cs.x,0.)).d-s.d,dr=fetchS(mid+vec2(cs.x,0.)).d-s.d,du=fetchS(mid+vec2(0.,cs.y)).d-s.d;
-    float e=.55/(uProj.w-uProj.z);
+  float level=floor(clamp(lv*8.+(r-.5)*.4,0.,7.99)),var=own==2||own==3?floor(h21(cell+3.7)*4.):mod(cell.x+cell.y,2.);
+  if(edge<255){row=15.;level=0.;var=float(edge);c=c*1.3+vec3(.018,.022,.034);lum=dot(c,vec3(.3,.55,.15));lv=clamp(pow(lum*1.55,.5),0.,1.);}
+  else if(own==4||own==5||own==13){ // benda di depan benda lain dari bahan yang sama
+    float dl=fetchS(mid-vec2(cs.x,0.)).d-s.d,dr=fetchS(mid+vec2(cs.x,0.)).d-s.d,e=.55/(uProj.w-uProj.z);
     if(dl>e||dr>e){row=7.;level=0.;var=dl>e?0.:1.;c=c*1.35+vec3(.018,.022,.034);}
-    else if(du>e){row=7.;level=0.;var=2.;c=c*1.35+vec3(.018,.022,.034);}
   }
   vec2 tile=vec2(level*4.+var,row);
   vec2 g=(tile+vec2(uv.x,1.-uv.y))/vec2(32.,16.);
   float ink=textureGrad(uAtlas,g,dFdx(m)/cs/vec2(32.,16.),dFdy(m)/cs/vec2(32.,16.)).r;
   vec3 col=c/(lum+.05)*mix(.05,1.,lv)*(.55+.45*lv);
-  o=vec4(col*ink*1.12*whole+c*.20,1.);
-  if(own==10)o.rgb+=vec3(.5,.22,.05);
+  if(!has)ink=0.;
+  o=vec4(col*ink*1.12+(same?c*.20:vec3(.003,.004,.007)),1.);if(!same&&ink>.3)gl_FragDepth=min(px.d,s.d);
+  if(own==10&&same)o.rgb+=vec3(.5,.22,.05);
 }`;
 
 // Rumput dan daun: goresan per titik tumbuh.
@@ -137,47 +140,55 @@ void main(){
 export const BLADE_FRAG = `#version 300 es
 precision highp float;in vec3 vC;in float vX;out vec4 o;void main(){o=vec4(vC,1.);}`;
 
-// Hujan: goresan jatuh menuju titik nyata di peta, lalu glyph percikan di titik itu.
+// Hujan dari huruf: tiap tetes = 4 huruf sepanjang arah jatuh. Saat menyentuh permukaan, tetes yang sama pecah jadi percikan.
 export const RAIN_VERT = `${COMMON}
 uniform vec2 uKind;out vec2 vUv;out float vA;flat out float vG;
 void main(){
-  float id=float(gl_InstanceID),sp=.8+.5*h11(id+.5),t=uView.w*sp+h11(id*1.7)*9.,k=floor(t),f=fract(t);
+  bool fall=uKind.x<.5;int parts=fall?4:7,part=gl_InstanceID%parts;
+  float id=float(gl_InstanceID/parts),pt=float(part),sp=.75+.35*h11(id+.5),t=uView.w*sp+h11(id*1.7)*9.,k=floor(t),f=fract(t);
   vec2 half_=uRes/uView.z*.5+1.;
   vec2 m=uView.xy+(vec2(h21(vec2(id,k)),h21(vec2(k+3.,id)))*2.-1.)*half_;
   S s=fetchS(m);vec3 p=world(m,s.d);
-  vec2 c=vec2(float(gl_VertexID&1),float(gl_VertexID>>1));vUv=c;vG=-1.;vA=0.;
+  vec2 c=vec2(float(gl_VertexID&1),float(gl_VertexID>>1)),q=c-.5;vUv=c;vG=0.;vA=0.;
   gl_Position=vec4(2.,2.,2.,1.);
   if(abs(m.x-uMap.x-uMap.z*.5)>uMap.z*.5||p.z<-9.6)return;
-  if(uKind.x<.5){ // goresan
-    if(f>.62)return;
-    float h=(1.-f/.62)*9.;vec3 b=p+vec3(h*.26,h,0.);float L=.55+.3*h11(id);
-    vec2 a0=toMap(b),dir=normalize(vec2(.26,uProj.y));
-    vec2 w=vec2(dir.y,-dir.x)*max(.011,.9/uView.z);
-    gl_Position=clip(a0+dir*L*c.y+w*(c.x-.5),depth01(b)-.002);
-    vA=(.24+.42*h11(id*3.1))*c.y;
-  }else{ // percikan
-    if(f<.62||f>.8)return;float a=(f-.62)/.18;if(s.n.y<.35&&s.mat!=6)return;
-    float z=.17*(.7+.5*a);vec2 q=(c-.5)*vec2(z,z*1.6)+vec2((h11(id+k)-.5)*.1,.06+a*.09);
-    gl_Position=clip(m+q,s.d-.0022);vG=floor(a*2.99);vA=(1.-a)*.62*(.3+.7*s.sky);
+  if(fall){
+    if(f>.6)return;
+    float h=(1.-f/.6)*8.+pt*.16;vec3 b=p+vec3(h*.26,h,0.);vec2 dir=normalize(vec2(.26,uProj.y)),sd=vec2(dir.y,-dir.x);
+    gl_Position=clip(toMap(b)+sd*q.x*.09+dir*q.y*.146,depth01(b)-.002);
+    vG=part<2?0.:part==2?2.:3.;vA=(.5+.45*h11(id*3.1))*(1.-pt*.2);
+  }else{
+    if(f<.6||f>.86)return;float a=(f-.6)/.26;
+    bool soft=s.mat==1||s.mat==6;if(s.n.y<.35&&!soft)return;
+    vec2 at=vec2(0.),z=vec2(.078,.126);float dim=1.;
+    if(part<5){ // tetes kecil yang terpental lalu jatuh lagi
+      float side=(pt-2.)*.5+(h11(id*7.+k+pt)-.5)*.35,up=.75+.6*h11(id+pt*3.+k);
+      at=vec2(side*(.1+.42*a),(up*a-1.25*a*a)*.9+.03);if(at.y<-.02)return;
+      vG=a<.3?(side<-.12?12.:side>.12?1.:0.):a<.65?4.:3.;z*=.95;if(soft&&(part==0||part==4))return;
+    }else{ // riak ( ) di batu dan jalan
+      if(soft)return;at=vec2((part==5?-1.:1.)*(.05+.2*a),.0);vG=part==5?7.:8.;dim=.8;z*=1.05;
+    }
+    gl_Position=clip(m+at+q*z,s.d-.004);vA=(1.-a*a*a)*dim*(soft?.6:1.15)*(.4+.6*s.sky);
   }
 }`;
 export const RAIN_FRAG = `#version 300 es
 precision highp float;uniform sampler2D uAtlas;in vec2 vUv;in float vA;flat in float vG;out vec4 o;
-void main(){float a=vA;if(vG>=0.)a*=texture(uAtlas,(vec2(28.+vG,7.)+vec2(vUv.x,1.-vUv.y))/vec2(32.,16.)).r;o=vec4(vec3(.72,.82,.95)*a,a);}`;
+void main(){vec2 g=vG>11.5?vec2(1.,11.):vec2(4.+vG,7.);float a=vA*texture(uAtlas,(g+vec2(vUv.x,1.-vUv.y))/vec2(32.,16.)).r;o=vec4(vec3(.72,.82,.95)*a,a);}`;
+export const RAIN_GLYPHS = "|/:.',*()_`o";
 
 // Tetesan dari tepi atap.
 export const DRIP_VERT = `${COMMON}
-layout(location=0) in vec3 aDrip;out float vA;out float vY;
+layout(location=0) in vec3 aDrip;out float vA;out float vY;out float vX;
 void main(){
   float id=float(gl_InstanceID);vec2 c=vec2(float(gl_VertexID&1),float(gl_VertexID>>1));
   vec3 p=vec3(aDrip.x+sin(c.y*7.+id)*.012,aDrip.y*(1.-c.y),aDrip.z);
-  vec2 m=toMap(p);m.x+=(c.x-.5)*max(.02,1.3/uView.z);
+  vec2 m=toMap(p);m.x+=(c.x-.5)*.06;vX=c.x;
   gl_Position=clip(m,depth01(p)-.003);vY=c.y*aDrip.y;vA=id;
 }`;
 export const DRIP_FRAG = `#version 300 es
-precision highp float;uniform vec4 uView;in float vA;in float vY;out vec4 o;
+precision highp float;uniform sampler2D uAtlas;uniform vec4 uView;in float vA,vY,vX;out vec4 o;
 float h(float p){p=fract(p*.1031);p*=p+33.33;p*=p+p;return fract(p);}
-void main(){float y=vY*2.6-uView.w*9.-sqrt(max(vY,0.))*1.5;float k=floor(y);float a=step(.42,h(k+vA*31.))*(.25+.75*fract(y))*.42;o=vec4(vec3(.75,.84,.96)*a,a);}`;
+void main(){float y=vY*8.-uView.w*22.,k=floor(y),n=h(k+vA*31.);if(n<.72)discard;float a=texture(uAtlas,(vec2(n<.86?4.:6.,7.)+vec2(vX,fract(y)))/vec2(32.,16.)).r*.5;o=vec4(vec3(.75,.84,.96)*a,a);}`;
 
 // Lidah api, bara, dan pendar.
 export const FIRE_VERT = `${COMMON}

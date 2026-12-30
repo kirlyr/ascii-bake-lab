@@ -2,6 +2,7 @@
 import '@fontsource/jetbrains-mono/700.css';
 import { unpackFrames, unpackWorld } from './format.mjs';
 import * as SH from './shaders.mjs';
+import { SIZES, buildCells } from './cells.mjs';
 import { EMPTY_DEPTH, loadBake } from '/src/shared/format.ts';
 import { activeLayers, composeFrame, createGrid } from '/src/shared/compose.ts';
 import { AsciiCanvas } from '/src/shared/ascii-canvas.ts';
@@ -70,6 +71,7 @@ function buildAtlas() {
   [...'||‾‾'].forEach((g, i) => put(g, i, 7));
   [...'^*"\'A^&*'].forEach((g, i) => put(g, 16 + i, 7));
   [...'*o°.'].forEach((g, i) => put(g, 28 + i, 7));
+  [...SH.RAIN_GLYPHS].forEach((g, i) => put(g, 4 + i, 7));
   [...'/\\'].forEach((g, i) => put(g, i, 11));
   SH.SHAPE_ROW.forEach((g, i) => put(g, i, 15));
   for (const def of [...Object.values(RUNES), ...Object.values(AURAS)]) for (const g of def.glyphs) if (!motes.glyphs.includes(g)) motes.glyphs.push(g);
@@ -299,7 +301,7 @@ function update(dt) {
   label.classList.toggle('on', !!near); if (near && label.textContent !== near.name) label.textContent = near.name;
 }
 
-let progs, blades, dripVao, empty;
+let progs, blades, dripVao, empty, cells;
 function resize() {
   const dpr = Math.min(devicePixelRatio || 1, 2);
   const w = Math.round(stage.clientWidth * dpr), h = Math.round(stage.clientHeight * dpr);
@@ -335,7 +337,8 @@ function render() {
   gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND);
   gl.clear(gl.DEPTH_BUFFER_BIT);
   gl.bindVertexArray(empty);
-  use(progs.world); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  { const u = use(progs.world); for (let i = 0; i < 4; i++) gl.uniform1i(u['uCell' + i], 5 + i); gl.uniform4fv(u.uGrid, cells.flatMap((g, i) => [g.x0, g.y0, SIZES[i], 0])); }
+  gl.drawArrays(gl.TRIANGLES, 0, 3);
   gl.bindVertexArray(blades.vao); use(progs.blade); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 6, blades.n);
   gl.bindVertexArray(empty);
   if (figure) {
@@ -366,8 +369,8 @@ function render() {
   }
   if (raining && !reduced) {
     const area = clamp((w / ppu) * zoom, 60, 420);
-    use(progs.rain, 0); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.round(area * 2.1));
-    use(progs.rain, 1); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.round(area * 9));
+    use(progs.rain, 0); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.round(area * 1.6) * 4);
+    use(progs.rain, 1); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.round(area * 1.6) * 7);
     gl.bindVertexArray(dripVao); use(progs.drip); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, H.drips.length);
   }
   gl.bindVertexArray(null);
@@ -413,6 +416,7 @@ async function start() {
   if (!res.ok) throw new Error('gate.world is missing.');
   world = unpackWorld(new Uint8Array(await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()));
   const { width, height, drips } = world.header;
+  cells = buildCells(world); cells.forEach((g, i) => { texture(5 + i, g.cols, g.rows, g.data); });
   texture(0, width, height, world.a); texture(1, width, height, world.b);
   buildAtlas(); initMotes(); await choose(current);
   progs = { world: program(SH.FULL_VERT, SH.WORLD_FRAG), blade: program(SH.BLADE_VERT, SH.BLADE_FRAG), hero: program(SH.HERO_VERT, SH.HERO_FRAG), fig: program(SH.FIG_VERT, SH.FIG_FRAG), mote: program(SH.MOTE_VERT, SH.MOTE_FRAG), fire: program(SH.FIRE_VERT, SH.FIRE_FRAG), rain: program(SH.RAIN_VERT, SH.RAIN_FRAG), drip: program(SH.DRIP_VERT, SH.DRIP_FRAG) };

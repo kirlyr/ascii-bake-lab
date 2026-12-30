@@ -15,11 +15,14 @@ Contoh satu area (gerbang, api unggun, pedang, rumput saat hujan) untuk menguji 
 | `sets.mjs` | Susunan equipment, warna, rune, dan aura tiap karakter |
 | `hero-bake.mjs` | Bake karakter: part, normal, AO, depth; 8 arah, idle 6 + jalan 8 frame |
 | `format.mjs` | Baca/tulis `.world` (gzip, 8 byte per piksel, 24 piksel per unit) dan `.hero` |
+| `cells.mjs` | Pembagian huruf dunia (dihitung saat peta dimuat): satu sel = satu benda = satu huruf utuh, huruf tepi dari bentuk isi sel |
 | `shaders.mjs` | Glyph per material, cahaya, rumput/daun, hujan, api, karakter, partikel rune/aura |
 | `main.mjs` | Input, collision lingkaran, kamera, render loop |
 
 Batasan: susunan karakter dipilih saat bake (item belum bisa diganti di runtime seperti Tavern), belum ada pathfinding, gerbang belum menuju area lain, label lokasi belum membuka halaman, FPS di perangkat nyata
 belum diukur. Prototype ini tidak masuk build produksi.
+
+Huruf dunia juga utuh, tetapi ukurannya sengaja lebih besar dari karakter. Garis luar (`OUTLINE` di `cells.mjs`) hanya untuk benda yang bentuknya perlu dikenali; jalan, abu, bara, dan rumput tidak. Hujan = huruf, dan tetes yang sama memercik di titik jatuhnya.
 
 Huruf karakter selalu utuh: tiap sel dihitung sekali (15 sampel), tanpa garis luar; tepi yang tipis atau gelap memakai huruf sesuai bentuk isi sel (`SHAPES`), dan pedang
 lurus digambar dalam arahnya sendiri: dua mata bilah, alur tengah, ujung, pelindung tangan, gagang (`bladeAxis`). Zoom sampai 0,8 unit;
