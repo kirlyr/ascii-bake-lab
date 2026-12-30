@@ -64,11 +64,13 @@ ${AREA?.water ? '  if(mat==8&&abs(vP.y)<.001){float w=pool(vP.xz);detail=.3+.6*f
     float e=min(min(r.x,1.-r.x)*s.x,min(r.y,1.-r.y)*s.y);
     float brick=.72+.28*h21(id);
     float moss=smoothstep(1.2,0.,vP.y)*fbm(vP*1.7);
+    ${AREA?.sand ? 'if(mat==12){vec2 g=vec2(q.x*2.1,q.y*1.55),c=floor(g),r2=fract(g);float k=h21(c),a=step(abs(r2.x-.5),.13)*step(abs(r2.y-.5),.36),b=step(abs(r2.y-.5),.14)*step(abs(r2.x-.5),.34),d2=step(abs(length(r2-.5)-.26),.1);float gl=k<.3?a:k<.5?b:k<.7?max(a,b):k<.88?d2:0.;detail=mix(.95,.10,gl);n=normalize(vN);if(!gl_FrontFacing)n=-n;return;}moss=0.;' : ''}
     detail=brick*mix(.22,1.,smoothstep(.02,.075,e))*(.7+.5*f)*(1.-moss*.55);
     if(abs(n.y)<.6)detail*=.78+.22*vn(vec3(q.x*3.,vP.y*.35,1.)); // bekas aliran air
     n=normalize(n+(vec3(h21(id),h21(id+4.),h21(id+8.))-.5)*.22);
   }else if(mat==5||mat==13)detail=.4+.6*vn(vP*vec3(9.,2.2,9.));
   else if(mat==6){detail=.35+.65*fbm(vP*2.);n=normalize(n+(vec3(vn(vP*4.),vn(vP*4.+7.),vn(vP*4.+13.))-.5)*1.1);}
+  else if(mat==9){${AREA?.sand ? 'float rp=sin(vP.x*.55+vP.z*2.1+5.*fbm(vec3(vP.xz*vec2(.10,.2),2.)));detail=.52+.22*f+.20*rp*smoothstep(-40.,0.,vP.z);' : ''}}
   else if(mat==15)detail=.6+.4*vn(vP*vec3(7.,1.,7.));
   detail=clamp(detail*tone,0.,1.);
 }`;
@@ -124,7 +126,7 @@ async function run() {
     light(new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r), sky, 1 / SKY);
     if (i % 12 === 0) { status.textContent = `Sky ${i}/${SKY}`; await new Promise((f) => setTimeout(f)); }
   }
-  const moonDir = new THREE.Vector3(0.13, 0.66, -0.74).normalize();
+  const moonDir = new THREE.Vector3(...(AREA?.moon ?? [0.13, 0.66, -0.74])).normalize();
   for (let i = 0; i < 10; i++) light(moonDir.clone().add(new THREE.Vector3(Math.cos(i * 2.4), Math.sin(i * 1.7), Math.sin(i * 2.4)).multiplyScalar(0.018 * Math.sqrt(i))).normalize(), moon, 0.1);
 
   const cube = new THREE.WebGLCubeRenderTarget(512, floatTarget);

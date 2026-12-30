@@ -20,3 +20,9 @@ Gambar contoh Rainhold yang menyatu dengan jalan (DITOLAK user 31 Des: kastil te
 `__nave.peek({ wide: 1, h: 70, lod: 2, cam: [-12, 26], p: { x: 14, z: 11, yaw: 90 } })` atau `{ h: 24, lod: 0, cam: [-36, 10], p: { x: -35.6, z: 5.4, yaw: 180 } }`.
 Gambar contoh peta 2, rawa berkabut di antara jalan saluran air dan Rainhold (belum bisa dijalani): `cli.mjs marshnear`, `cli.mjs marsh`, buka `/prototypes/nave/?peek=marsh`, lalu
 `__nave.peek({ h: 47, lod: 1, cam: [0, 12.5] })` atau `{ h: 21, lod: 0, cam: [-13, 5.6] }`.
+
+## Rute timur ke The Buried Reach (gambar contoh, belum bisa dijalani)
+- Tiga adegan di `scene-east.mjs`: `chronicle` (peta 1), `drift` (peta 2), `reach` (tujuan). Untuk tiap nama: `cli.mjs <nama>near`, `cli.mjs <nama>`, buka `/prototypes/nave/?peek=<nama>`, lalu misalnya
+  `__nave.peek({ wide: 1, h: 47, lod: 1, cam: [7, 13], p: { x: -10, z: 10.5, y: 0.2, yaw: -90 } })`. `p.y` = tinggi pasir di titik itu (`build().height(x, z)`). `*.cells` rute ini tidak di-commit.
+- Denah dari atas: `/prototypes/nave/plan-east.html`, digambar dari scene yang sama.
+- Cabang timur keluar dari jalan luar di z 105,5 (koordinat aula); peta 1 mulai di sekitar x 96.

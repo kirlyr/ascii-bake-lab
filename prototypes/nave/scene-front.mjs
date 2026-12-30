@@ -1,6 +1,7 @@
 // Jalan masuk The Glass Nave: `front` = bangunan dan jalan di luar, `tunnel` = lorong menuju aula. Letaknya di dunia ada di main.mjs.
 import * as THREE from 'three';
 import { M, buildScene } from './scene.mjs';
+import { EAST } from './scene-east.mjs';
 import { buildScene as buildGate } from '../gate/scene.mjs';
 
 const kit = (scene) => {
@@ -18,6 +19,7 @@ const HOLD = { near: -85, far: 95, sun: 150, lights: [[-41.2, 0.75, -3.4], [-38.
 // Rawa berkabut di antara jalan saluran air dan Rainhold (gambar contoh).
 const MARSH = { near: -85, far: 95, sun: 120, lights: [[0, -120, 0], [-17, 3.05, 8.2], [31, 3.05, 8.2]], build: marsh, area: 7, slab: [3.6, 1.8], water: true };
 export const AREAS = {
+  ...EAST,
   marsh: { ...MARSH, map: { u0: -70, v0: -20, u1: 70, v1: 52 }, ppu: 24, parts: [{ world: 'marshnear', lods: [1] }, { world: 'marsh', lods: [1.7, 2.6] }] },
   marshnear: { ...MARSH, map: { u0: -36, v0: -10, u1: 20, v1: 26 }, ppu: 36 },
   hold: { ...HOLD, map: { u0: -100, v0: -18, u1: 60, v1: 68 }, ppu: 22, parts: [{ world: 'holdnear', lods: [1] }, { world: 'hold', lods: [2, 3] }] },

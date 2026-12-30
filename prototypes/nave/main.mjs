@@ -27,7 +27,7 @@ const AREAS = {
 const LANE = [73.9, 85.5], MOUTH = -132; // jalan barat: batas z, dan x mulut terowongan
 // Gambar contoh wilayah yang belum tersambung: ?peek=marsh atau ?peek=hold (dev saja), kamera lewat __nave.peek.
 const PEEK = import.meta.env.DEV && new URLSearchParams(location.search).get('peek'); let peek = null, grass = [];
-if (PEEK) Object.assign(AREAS.front, { url: `./${PEEK}.cells`, id: PEEK === 'marsh' ? 7 : 5, off: [0, 0, 0], edges: [30] });
+if (PEEK) Object.assign(AREAS.front, { url: `./${PEEK}.cells`, id: { marsh: 7, chronicle: 9, drift: 11, reach: 13 }[PEEK] ?? 5, off: [0, 0, 0], edges: [30] });
 const FIG = [20, 36, 66], FIG_CELL = [0.024, 0.045, 0.09, 0.16];
 const FADE = 1.1, LETTERS = 0.7; // detik: pindah area, ganti ukuran huruf
 const D0 = -155, D1 = 65; // rentang depth bersama
@@ -226,7 +226,7 @@ function render() {
     gl.uniform1fv(u.uSide, sets.map(({ area: a }) => a.off[0])); gl.uniform1f(u.uFade, +fading); gl.uniform1f(u.uSwap, swap); gl.uniform1f(u.uCalm, smooth(START, 30, shown)); gl.uniform2f(u.uFlick, flick(0) * 2, flick(1) * 2); gl.drawArrays(gl.TRIANGLES, 0, 3); }
   { const u = use(progs.fig), F = hero.header;
     gl.uniform4fv(u.uBox, F.box); gl.uniform1f(u.uFrame, frameNo()); gl.uniform1f(u.uRange, F.range); gl.uniform3fv(u.uTint, hero.tint); gl.uniform1fv(u.uRow, hero.row);
-    gl.uniform4f(u.uEnv, [1, 0.6, 0.8, 0.6, 0, 0.6, 0, 0.7][on.id], [1, 0, smooth(38, 31, player.z), 0, 0, 0, 0, 0][on.id], 0, hero.blade); gl.uniform3f(u.uEnvVis, 1, 1, 1); gl.uniform3fv(u.uBladeGlow, hero.glow.map((v) => v * 0.5)); gl.uniform2f(u.uLook, FIG_CELL[size], on.gain[size]);
+    gl.uniform4f(u.uEnv, ([1, 0.6, 0.8, 0.6, 0, 0.6, 0, 0.7][on.id] ?? 0.7), ([1, 0, smooth(38, 31, player.z), 0, 0, 0, 0, 0][on.id] ?? 0.55), 0, hero.blade); gl.uniform3f(u.uEnvVis, 1, 1, 1); gl.uniform3fv(u.uBladeGlow, hero.glow.map((v) => v * 0.5)); gl.uniform2f(u.uLook, FIG_CELL[size], on.gain[size]);
     gl.uniform3f(u.uHilt, -1, 0, 0); gl.uniform4f(u.uBlade, 0, 0, 1, 0); gl.uniform4f(u.uBladeSize, 0, 0, 1, 1);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
   if (PEEK && grass[+(peek?.wide ?? 0)]) { const g = grass[+(peek?.wide ?? 0)], u = use(progs.blade); gl.uniform3f(u.uBack, 0, 0, reduced ? 0 : 1); gl.disable(gl.BLEND); gl.depthMask(true); gl.bindVertexArray(g.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 6, g.n); gl.bindVertexArray(empty); gl.enable(gl.BLEND); }
@@ -237,8 +237,8 @@ function render() {
     hero.fill(D0, D1, [1, 1.3, 2, 3][size]); gl.bindVertexArray(moteVao); gl.bindBuffer(gl.ARRAY_BUFFER, moteBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, hero.floats, 0, hero.list.length * 8);
     for (const k of [0, 1]) { use(progs.mote, k, true); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, hero.list.length); } gl.bindVertexArray(empty);
   }
-  use(progs.dust, 0.1 * Math.max(1, shown / 18)); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 260);
-  if (on.id >= 3 && !reduced) for (const [k, n] of [[0, 1400 * 4], [1, 500 * 5]]) { const u = use(progs.rain, k); gl.uniform2f(u.uKind, k, 26); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n); }
+  if (on.id >= 9) { const u = use(progs.sand, 0); gl.uniform2f(u.uKind, Math.max(1, shown / 18), 0); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 3200 * 4); } else use(progs.dust, 0.1 * Math.max(1, shown / 18)); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 260);
+  if (on.id >= 3 && on.id < 9 && !reduced) for (const [k, n] of [[0, 1400 * 4], [1, 500 * 5]]) { const u = use(progs.rain, k); gl.uniform2f(u.uKind, k, 26); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n); }
   // Penanda kecil di atas kepala saat karakter tinggal beberapa huruf.
   const [mu, mv] = toMap(player.x, player.y + 2.9, player.z), k = canvas.clientHeight / shown;
   $('mark').style.opacity = smooth(24, 30, shown); $('mark').style.transform = `translate(${canvas.clientWidth / 2 + (mu - cam[0]) * k}px,${canvas.clientHeight / 2 - (mv - cam[1]) * k}px) translate(-50%,-100%)`;
@@ -272,7 +272,7 @@ const wait = (ms) => new Promise((f) => setTimeout(f, reduced ? 0 : ms)), DARK =
 const prepare = () => (rainhold ??= mountRainhold($('rainhold'), { figure: hero.source, onLeave: () => travel(false) }));
 function named(name) { if (name === place) return; place = name; $('place').textContent = document.title = name; }
 function journey() {
-  if (PEEK) return;
+  if (PEEK) { named({ chronicle: 'The Chronicle Road', drift: 'The Long Drift', reach: 'The Buried Reach' }[PEEK] ?? 'The Glass Nave'); return; }
   named(area === AREAS.west ? 'Road to Rainhold' : 'The Glass Nave');
   $('sign').hidden = !(area === AREAS.front && AREAS.west.lods && Math.hypot(player.x + 6, player.z - 79.5) < 9);
   if (area === AREAS.west && player.x < -70) prepare();
@@ -325,7 +325,7 @@ stage.addEventListener('pointerup', letGo); stage.addEventListener('pointercance
 async function start() {
   if (!gl) throw new Error('WebGL 2 is not available.');
   [hero] = await Promise.all([loadHero(gl, gunzip), loadArea(AREAS.front, false), document.fonts.load('700 40px "JetBrains Mono"')]);
-  buildAtlas(); progs = { hall: program(SH.FULL_VERT, SH.HALL_FRAG), fig: program(SH.FIG_VERT, SH.FIG_FRAG), fire: program(SH.FIRE_VERT, SH.FIRE_FRAG), mote: program(SH.MOTE_VERT, SH.MOTE_FRAG), dust: program(SH.DUST_VERT, SH.MOTE_FRAG), rain: program(SH.RAIN_VERT, SH.RAIN_FRAG) };
+  buildAtlas(); progs = { hall: program(SH.FULL_VERT, SH.HALL_FRAG), fig: program(SH.FIG_VERT, SH.FIG_FRAG), fire: program(SH.FIRE_VERT, SH.FIRE_FRAG), mote: program(SH.MOTE_VERT, SH.MOTE_FRAG), dust: program(SH.DUST_VERT, SH.MOTE_FRAG), rain: program(SH.RAIN_VERT, SH.RAIN_FRAG), sand: program(SH.SAND_VERT, SH.MOTE_FRAG) };
   empty = gl.createVertexArray(); drawGlass(); moteVao = gl.createVertexArray(); moteBuf = gl.createBuffer(); gl.bindVertexArray(moteVao); gl.bindBuffer(gl.ARRAY_BUFFER, moteBuf); gl.bufferData(gl.ARRAY_BUFFER, hero.floats.byteLength, gl.DYNAMIC_DRAW);
   for (const i of [0, 1]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, i * 16); gl.vertexAttribDivisor(i, 1); }
   requestAnimationFrame((t) => { last = t; frame(t); $('loading').classList.add('done'); });
