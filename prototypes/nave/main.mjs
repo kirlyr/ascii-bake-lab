@@ -6,6 +6,8 @@ import { normYaw } from '/src/shared/turn.ts';
 import * as SH from './shaders.mjs';
 import { RAIN_GLYPHS, SHAPE_ROW } from '../gate/shaders.mjs';
 import { loadHero } from './hero.mjs';
+import { growBlades } from './grass.mjs';
+import { unpackWorld } from './format.mjs';
 import { mountRainhold } from './rainhold.mjs';
 
 const $ = (id) => document.getElementById(id);
@@ -23,6 +25,9 @@ const AREAS = {
   west: { url: new URL('./west.cells', import.meta.url), id: 3, off: [-96, -2, 68.5], edges: [21, 40], gain: [1.6, 2, 2.6, 2.6], far: { h: 54, v: 18.5, up: 0.3, roam: [-34, 60] }, max: () => (portrait() ? 76 : 60), vista: { x: -88, z: 79.5, r: 8 } },
 };
 const LANE = [73.9, 85.5], MOUTH = -132; // jalan barat: batas z, dan x mulut terowongan
+// Gambar contoh wilayah yang belum tersambung: ?peek=hold (dev saja), kamera lewat __nave.peek.
+const PEEK = import.meta.env.DEV && new URLSearchParams(location.search).get('peek'); let peek = null, grass = [];
+if (PEEK) Object.assign(AREAS.front, { url: `./${PEEK}.cells`, id: 5, off: [0, 0, 0], edges: [30] });
 const FIG = [20, 36, 66], FIG_CELL = [0.024, 0.045, 0.09, 0.16];
 const FADE = 1.1, LETTERS = 0.7; // detik: pindah area, ganti ukuran huruf
 const D0 = -155, D1 = 65; // rentang depth bersama
@@ -106,6 +111,7 @@ function buildAtlas() {
 
 // Tinggi lantai dunia: tangga luar (5 anak, scene-front.mjs) dan tangga di kaki jendela (4 anak, scene.mjs).
 function ground(x, z) {
+  if (PEEK) return 0;
   if (z > 58.9) { for (let i = 0; i < 5; i++) if (z - 59 < 1.3 + i * 1.1 && Math.abs(x) < 11 + i * 1.2) return -0.4 * i; return -2; }
   for (let i = 0; i < 4; i++) if (z < -14.1 + i * 0.9 && Math.abs(x) < 15 + i * 0.8) return (4 - i) * 0.3;
   return 0;
@@ -192,6 +198,7 @@ function camera(w, h, dt) {
   const max = widest(); target = Math.min(target, max);
   // Campuran logaritmik: mundurnya terasa rata dari dekat sampai jauh.
   shown = Math.exp(mix(Math.log(zoom), Math.log(Math.max(max, zoom)), vista * vista * (3 - 2 * vista))); ppu = h / shown;
+  if (peek) { shown = peek.h; ppu = h / shown; cam = peek.cam; now = old = { area, lod: peek.lod }; swap = 1; return; }
   shift = shift.map((v) => v * Math.exp(-dt * 2.2)); cam = aim(shown).map((v, i) => v + shift[i]);
   // Pergantian ukuran huruf, dengan jeda di sekitar batas supaya tidak bolak-balik.
   if (swap < 1) swap = Math.min(1, swap + dt / (fading ? FADE : LETTERS));
@@ -202,7 +209,7 @@ function render() {
   // Selama pindah area, tokoh dan api ikut area lama sampai setengah jalan.
   const on = fading && swap < 0.5 ? old.area : area, m = on.map, [ox, dy, dz] = on.off, here = [player.x - ox, player.y - dy, player.z - dz], size = FIG.filter((e) => shown > e).length;
   const c = hero.center, glow = c ? [here[0] + c[0], here[1] + c[1] * map.cos - c[2] * map.sin, here[2] - c[1] * map.sin - c[2] * map.cos] : [0, -50, 0];
-  const at = [...m.lights.flat(), ...glow, 0, -50, 0], pow = [1 + flick(0), 1 + flick(1), 1, c ? 0.9 : 0, 0], col = [1.75, 0.72, 0.2, 2.1, 0.92, 0.28, 2.1, 0.92, 0.28, ...hero.glow, 0, 0, 0];
+  const at = [...m.lights.flat(), ...glow, 0, -50, 0], pow = [(PEEK ? 1.5 : 1) + flick(0), (PEEK ? 1.7 : 1) + flick(1), PEEK ? 1.7 : 1, c ? 0.9 : 0, 0], col = [1.75, 0.72, 0.2, 2.1, 0.92, 0.28, 2.1, 0.92, 0.28, ...hero.glow, 0, 0, 0];
   const use = ({ p, u }, kind, world = false) => {
     gl.useProgram(p); gl.uniform1i(u.uAtlas, 0); gl.uniform1i(u.uFig, 1); gl.uniform1i(u.uGlass, 10); const du = world ? 0 : ox, dv = world ? 0 : on.dv, dd = world ? 0 : on.dd;
     gl.uniform4f(u.uProj, map.sin, map.cos, D0 - dd, D1 - dd); gl.uniform4f(u.uView, cam[0] - du, cam[1] - dv, ppu, reduced ? 3 : time); gl.uniform2f(u.uRes, w, h);
@@ -219,17 +226,19 @@ function render() {
     gl.uniform1fv(u.uSide, sets.map(({ area: a }) => a.off[0])); gl.uniform1f(u.uFade, +fading); gl.uniform1f(u.uSwap, swap); gl.uniform1f(u.uCalm, smooth(START, 30, shown)); gl.uniform2f(u.uFlick, flick(0) * 2, flick(1) * 2); gl.drawArrays(gl.TRIANGLES, 0, 3); }
   { const u = use(progs.fig), F = hero.header;
     gl.uniform4fv(u.uBox, F.box); gl.uniform1f(u.uFrame, frameNo()); gl.uniform1f(u.uRange, F.range); gl.uniform3fv(u.uTint, hero.tint); gl.uniform1fv(u.uRow, hero.row);
-    gl.uniform4f(u.uEnv, [1, 0.6, 0.8, 0.6][on.id], [1, 0, smooth(38, 31, player.z), 0][on.id], 0, hero.blade); gl.uniform3f(u.uEnvVis, 1, 1, 1); gl.uniform3fv(u.uBladeGlow, hero.glow.map((v) => v * 0.5)); gl.uniform2f(u.uLook, FIG_CELL[size], on.gain[size]);
+    gl.uniform4f(u.uEnv, [1, 0.6, 0.8, 0.6, 0, 0.6][on.id], [1, 0, smooth(38, 31, player.z), 0, 0, 0][on.id], 0, hero.blade); gl.uniform3f(u.uEnvVis, 1, 1, 1); gl.uniform3fv(u.uBladeGlow, hero.glow.map((v) => v * 0.5)); gl.uniform2f(u.uLook, FIG_CELL[size], on.gain[size]);
     gl.uniform3f(u.uHilt, -1, 0, 0); gl.uniform4f(u.uBlade, 0, 0, 1, 0); gl.uniform4f(u.uBladeSize, 0, 0, 1, 1);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+  if (PEEK && grass[+(peek?.wide ?? 0)]) { const g = grass[+(peek?.wide ?? 0)], u = use(progs.blade); gl.uniform3f(u.uBack, 0, 0, reduced ? 0 : 1); gl.disable(gl.BLEND); gl.depthMask(true); gl.bindVertexArray(g.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 6, g.n); gl.bindVertexArray(empty); gl.enable(gl.BLEND); }
   gl.depthMask(false); { const k = fading ? Math.abs(swap * 2 - 1) : 1; gl.blendColor(k, k, k, k); gl.blendFunc(gl.CONSTANT_COLOR, gl.ONE_MINUS_SRC_ALPHA); }
-  use(progs.fire, 1); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 170); use(progs.fire, 0); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 3);
+  if (PEEK) { use(progs.camp, 1); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 170); use(progs.camp, 0); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 3); } else {
+  use(progs.fire, 1); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 170); use(progs.fire, 0); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 3); }
   if (hero.list.length) {
     hero.fill(D0, D1, [1, 1.3, 2, 3][size]); gl.bindVertexArray(moteVao); gl.bindBuffer(gl.ARRAY_BUFFER, moteBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, hero.floats, 0, hero.list.length * 8);
     for (const k of [0, 1]) { use(progs.mote, k, true); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, hero.list.length); } gl.bindVertexArray(empty);
   }
   use(progs.dust, 0.1 * Math.max(1, shown / 18)); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 260);
-  if (on.id === 3 && !reduced) for (const [k, n] of [[0, 1400 * 4], [1, 500 * 5]]) { const u = use(progs.rain, k); gl.uniform2f(u.uKind, k, 26); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n); }
+  if (on.id >= 3 && !reduced) for (const [k, n] of [[0, 1400 * 4], [1, 500 * 5]]) { const u = use(progs.rain, k); gl.uniform2f(u.uKind, k, 26); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n); }
   // Penanda kecil di atas kepala saat karakter tinggal beberapa huruf.
   const [mu, mv] = toMap(player.x, player.y + 2.9, player.z), k = canvas.clientHeight / shown;
   $('mark').style.opacity = smooth(24, 30, shown); $('mark').style.transform = `translate(${canvas.clientWidth / 2 + (mu - cam[0]) * k}px,${canvas.clientHeight / 2 - (mv - cam[1]) * k}px) translate(-50%,-100%)`;
@@ -263,6 +272,7 @@ const wait = (ms) => new Promise((f) => setTimeout(f, reduced ? 0 : ms)), DARK =
 const prepare = () => (rainhold ??= mountRainhold($('rainhold'), { figure: hero.source, onLeave: () => travel(false) }));
 function named(name) { if (name === place) return; place = name; $('place').textContent = document.title = name; }
 function journey() {
+  if (PEEK) return;
   named(area === AREAS.west ? 'Road to Rainhold' : 'The Glass Nave');
   $('sign').hidden = !(area === AREAS.front && AREAS.west.lods && Math.hypot(player.x + 6, player.z - 79.5) < 9);
   if (area === AREAS.west && player.x < -70) prepare();
@@ -319,10 +329,11 @@ async function start() {
   empty = gl.createVertexArray(); drawGlass(); moteVao = gl.createVertexArray(); moteBuf = gl.createBuffer(); gl.bindVertexArray(moteVao); gl.bindBuffer(gl.ARRAY_BUFFER, moteBuf); gl.bufferData(gl.ARRAY_BUFFER, hero.floats.byteLength, gl.DYNAMIC_DRAW);
   for (const i of [0, 1]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, i * 16); gl.vertexAttribDivisor(i, 1); }
   requestAnimationFrame((t) => { last = t; frame(t); $('loading').classList.add('done'); });
+  if (PEEK) { Object.assign(progs, { blade: program(SH.BLADE_VERT, SH.BLADE_FRAG), camp: program(SH.CAMP_VERT, SH.FIRE_FRAG) }); grass = await Promise.all([['holdnear', 420000], ['hold', 420000]].map(async ([k, n]) => growBlades(gl, unpackWorld(await gunzip(`./${k}.world`)), n))); return; }
   // Lorong dan aula dimuat diam-diam. Sampai selesai, karakter tertahan di pintu.
   loadArea(AREAS.tunnel).then(() => loadArea(AREAS.nave)).then(() => loadArea(AREAS.west)).catch((e) => console.error(e));
 }
 canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); fail('context lost'); });
 // Untuk pemeriksaan otomatis (check.mjs).
-window.__nave = { get away() { return away; }, get passing() { return passing; }, draw: render, pace, player, get ready() { return !!AREAS.west.lods; }, get state() { return { cam: [...cam], area: area.id, fading, shown, target, lod: now.lod, swap, vista, moving, y: player.y, x: player.x, z: player.z, error: gl.getError() }; }, set(o) { Object.assign(player, o); follow.x = player.x; follow.z = player.z; destination = null; area = player.x < -23.2 && player.z > 58.4 ? AREAS.west : AREAS.front; area = areaAt(player.z, player.x); area = areaAt(player.z, player.x); now = old = { area, lod: 0 }; swap = 1; fading = false; shift = [0, 0]; vista = 0; player.y = ground(player.x, player.z); }, step(n, dt = 0.05) { for (let i = 0; i < n; i++) { time += dt; update(dt); camera(canvas.width, canvas.height, dt); } return this.state; }, keys, zoom(h) { vistaOff = true; vista = 0; zoom = target = h; } };
+window.__nave = { get grown() { return grass.map((g) => g.n); }, peek(o) { peek = o; Object.assign(player, o.p); follow.x = player.x; follow.z = player.z; player.y = 0; }, get away() { return away; }, get passing() { return passing; }, draw: render, pace, player, get ready() { return !!AREAS.west.lods; }, get state() { return { cam: [...cam], area: area.id, fading, shown, target, lod: now.lod, swap, vista, moving, y: player.y, x: player.x, z: player.z, error: gl.getError() }; }, set(o) { Object.assign(player, o); follow.x = player.x; follow.z = player.z; destination = null; area = player.x < -23.2 && player.z > 58.4 ? AREAS.west : AREAS.front; area = areaAt(player.z, player.x); area = areaAt(player.z, player.x); now = old = { area, lod: 0 }; swap = 1; fading = false; shift = [0, 0]; vista = 0; player.y = ground(player.x, player.z); }, step(n, dt = 0.05) { for (let i = 0; i < n; i++) { time += dt; update(dt); camera(canvas.width, canvas.height, dt); } return this.state; }, keys, zoom(h) { vistaOff = true; vista = 0; zoom = target = h; } };
 start().catch(fail);

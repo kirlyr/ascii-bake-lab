@@ -1,6 +1,7 @@
 // Jalan masuk The Glass Nave: `front` = bangunan dan jalan di luar, `tunnel` = lorong menuju aula. Letaknya di dunia ada di main.mjs.
 import * as THREE from 'three';
 import { M, buildScene } from './scene.mjs';
+import { buildScene as buildGate } from '../gate/scene.mjs';
 
 const kit = (scene) => {
   const cube = new THREE.BoxGeometry(1, 1, 1);
@@ -11,7 +12,12 @@ const kit = (scene) => {
 // parts: peta sumber untuk tiap ukuran huruf. Jarak dekat di luar cukup sekitar jalan (road), jarak jauh seluruh bangunan (front).
 const OUT = { near: -95, far: 95, sun: 130, lights: [[-6.5, 2.6, 8], [6.5, 2.6, 8], [0, -120, 0]], build: front, area: 1, slab: [9, 5.2] };
 const WEST = { near: -85, far: 95, sun: 150, lights: [[-41.6, 3.2, -5], [-30.4, 3.2, -5], [0, -120, 0]], build: west, area: 3, slab: [6.4, 3] };
+// Rainhold dari sudut kamera jalan (gambar contoh). Lampu: api unggun, dua obor gerbang. `castle` = letak peta gerbang di area ini.
+export const CASTLE = [-36, -4];
+const HOLD = { near: -85, far: 95, sun: 150, lights: [[-41.2, 0.75, -3.4], [-38.75, 2.75, -10.45], [-33.25, 2.75, -10.45]], build: hold, area: 5, slab: [4.2, 2.1], castle: CASTLE };
 export const AREAS = {
+  hold: { ...HOLD, map: { u0: -100, v0: -18, u1: 60, v1: 68 }, ppu: 22, parts: [{ world: 'holdnear', lods: [1] }, { world: 'hold', lods: [2, 3] }] },
+  holdnear: { ...HOLD, map: { u0: -66, v0: -8, u1: -6, v1: 32 }, ppu: 34 },
   front: { ...OUT, map: { u0: -96, v0: -22, u1: 96, v1: 122 }, ppu: 14, parts: [{ world: 'road', lods: [1, 1.9] }, { world: 'front', lods: [3.6, 6.2] }] },
   road: { ...OUT, map: { u0: -46, v0: -22, u1: 46, v1: 32 }, ppu: 24 },
   west: { ...WEST, map: { u0: -78, v0: -18, u1: 112, v1: 66 }, ppu: 18, parts: [{ world: 'lane', lods: [1.15] }, { world: 'west', lods: [2, 3.5] }] },
@@ -59,6 +65,37 @@ function tunnel() {
   for (const q of [-1, 1]) { box(M.trim, q * 6.4, 0.5, 44, 1.2, 1, 1.2); add(new THREE.CylinderGeometry(0.6, 0.35, 0.7, 8), M.iron, q * 6.4, 1.3, 44, { shadow: false }); }
   for (let i = 0; i < 46; i++) { const a = 0.15 + rnd() ** 2 * 0.95, q = rnd() < 0.72 ? 1 : -1, x = q * (3.6 + rnd() * 4.6), z = 36 + rnd() * 16; if (a > 0.45) colliders.push([x, z, a * 0.6]); box(i % 3 ? M.wall : M.trim, x, a * 0.3, z, a * 1.3, a * 0.8, a, { rot: [rnd() - 0.5, rnd() * 3, rnd() - 0.5] }); }
   scene.updateMatrixWorld(true); return { scene, colliders, drips: [[0, 0, -90]], boxes: [] };
+}
+/** Rainhold menyatu dengan jalan: gerbang yang sama (../gate/scene.mjs), di belakangnya benteng raksasa yang terlihat dari jauh. */
+function hold() {
+  const scene = new THREE.Scene(), { add, box, rnd } = kit(scene), [cx, cz] = CASTLE;
+  add(new THREE.PlaneGeometry(500, 240).rotateX(-Math.PI / 2), M.rock, 0, 0, 30, { tone: 0.8 }); add(new THREE.PlaneGeometry(500, 300), M.glow, 0, 60, -78, { shadow: false });
+  const g = buildGate().scene; g.position.set(cx, 0.02, cz); scene.add(g);
+  const nave = front().scene; nave.children.filter((m) => m.position.z === -55 || (m.geometry.type === 'PlaneGeometry' && m.geometry.parameters.width > 100)).forEach((m) => nave.remove(m)); nave.position.set(96, 0, -9.5); scene.add(nave);
+  box(M.path, 7, 0.05, 11, 94, 0.12, 8.8); box(M.path, cx, 0.05, 6.4, 3.4, 0.13, 2.4);
+  // Saluran air: dari benteng ke The Glass Nave.
+  for (const x of [-6, 9, 24]) { box(M.wall, x, 13.5, -24, 5, 27, 7, { tone: 0.9 }); box(M.trim, x, 0.8, -24, 6.4, 1.6, 8.4); box(M.trim, x, 26, -24, 6, 1.2, 8); }
+  box(M.wall, -7, 30, -24, 34, 6, 8, { tone: 0.95 }); box(M.wall, 12.5, 29.4, -24, 7, 4.8, 7.4, { rot: [0, 0, -0.03] }); box(M.wall, 41, 30, -24, 20, 6, 8, { tone: 0.95 });
+  box(M.wall, 19, 2.6, -13, 13, 5, 7, { rot: [0.1, 0.4, 0.22] }); box(M.wall, 28.5, 1.8, -9, 6, 3.6, 5, { rot: [0.2, -0.5, -0.1] });
+  // Benteng: [x, lebar, tinggi, z, dalam, runtuh]. Merlon besar supaya siluetnya terbaca sebagai kastil.
+  const keep = (x, w, h, z, d, broken = 0, tone = 1) => {
+    box(M.wall, x, h / 2, z, w, h, d, { tone }); box(M.trim, x, h - 2.4, z + 0.2, w + 0.9, 0.9, d + 0.5);
+    const n = Math.max(3, Math.round(w / 3)); for (let i = 0; i < n; i++) { const q = (i + 0.5) / n; if (broken && q > 1 - broken) continue; box(M.wall, x - w / 2 + q * w, h + 0.9, z + d / 2 - 0.7, (w / n) * 0.58, 1.9, 1.4, { tone }); }
+    if (broken) for (let i = 0; i < 4; i++) box(M.wall, x + w / 2 - broken * w * (i / 4 + 0.12), h + 1.2 - i * 0.2 + rnd(), z, broken * w * 0.2, 2.4 + i * 0.7, d * 0.8, { tone, rot: [0, 0, (rnd() - 0.5) * 0.2] });
+  };
+  const lit = (x, y, z, w = 0.7, h = 2.6) => { box(M.trim, x, y, z, w + 0.8, h + 0.8, 0.3); box(M.glow, x, y, z + 0.2, w, h, 0.1, { shadow: false }); };
+  keep(-36, 24, 34, -34, 12); keep(-40, 11, 47, -37, 10, 0.35); keep(-51, 9, 40, -32, 9); keep(-22, 9, 37, -31, 10); keep(-63, 14, 24, -30, 10, 0.4); keep(-74, 9, 31, -34, 9, 0, 0.95); keep(-86, 14, 16, -30, 9, 0.5, 0.9);
+  keep(-30, 6, 41, -36, 7); keep(-58, 7, 13, -20, 6, 0.3); keep(-14, 7, 15, -20, 6);
+  for (const [x, y, z] of [[-45.6, 28, -27.8], [-40.8, 28, -27.8], [-31.2, 28, -27.8], [-26.4, 28, -27.8], [-36, 20, -27.8], [-41.5, 41, -31.8], [-38, 41, -31.8], [-51, 33, -27.3], [-51, 24, -27.3], [-22, 30, -25.8], [-22, 21, -25.8], [-64, 17, -24.8], [-74, 25, -29.3], [-40.8, 9.5, -27.8], [-36, 9.5, -27.8], [-31.2, 9.5, -27.8], [-51, 13, -27.3], [-22, 11, -25.8]]) lit(x, y, z);
+  for (let i = 0; i < 6; i++) { box(M.wall, -48 + i * 4.8, 15, -27.4, 1.5, 30, 1.6); box(M.trim, -48 + i * 4.8, 24.6, -27.3, 2, 0.7, 2); } // penopang tegak di muka benteng
+  for (let x = -37.35; x < -34.6; x += 0.45) box(M.iron, x, 2.2, -11.6, 0.09, 4.4, 0.09); for (const y of [0.9, 1.9, 2.9, 3.8]) box(M.iron, -36, y, -11.55, 3, 0.09, 0.09); // jeruji
+  // Atap desa mengintip di atas tembok
+  for (const [x, z, w, h] of [[-47, -20, 6, 5.4], [-41, -23, 7, 7], [-31.5, -22, 6, 6.2], [-25, -19.5, 5.5, 5]]) { box(M.wall, x, h / 2, z, w, h, 5, { tone: 1.1 }); add(new THREE.CylinderGeometry(0.01, w * 0.62, 3.2, 4).rotateY(Math.PI / 4), M.roof, x, h + 1.6, z, { scale: [1.15, 1, 0.9] }); box(M.glow, x + 0.9, h - 1, z + 2.56, 0.6, 0.8, 0.1, { shadow: false }); }
+  // Pilon di sepanjang jalan
+  [[62, 9], [38, 13], [3, 4], [-14, 11]].forEach(([x, h]) => { box(M.trim, x, 0.4, 3.4, 3.4, 0.8, 3.4); box(M.wall, x, h / 2 + 0.8, 3.4, 2.2, h, 2.2, { rot: [0, 0, h < 8 ? 0.05 : 0] }); });
+  box(M.wall, 13, 1.1, 3.8, 7.6, 2.2, 2.2, { rot: [0.04, 0.22, 0.03] });
+  for (let i = 0; i < 90; i++) { const a = 0.25 + rnd() ** 2 * 1.7, x = -96 + rnd() * 156, z = i % 4 ? -17 + rnd() * 16 : 18 + rnd() * 13; if (x > -60 && x < -12) continue; box(i % 3 ? M.wall : M.trim, x, a * 0.3, z, a * 1.3, a * 0.8, a, { rot: [rnd() - 0.5, rnd() * 3, rnd() - 0.5] }); }
+  scene.updateMatrixWorld(true); return { scene, colliders: [], drips: [[0, 0, -90]], boxes: [] };
 }
 /** Jalan ke barat: iklim berganti dari malam terang (kanan) ke kabut dan hujan (kiri), lalu mulut terowongan menuju Rainhold. */
 function west() {

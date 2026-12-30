@@ -15,3 +15,6 @@ WASD/klik/analog, zoom scroll/tombol/cubit, kamera mundur sendiri di jalan luar,
 - Di mulut terowongan layar menggelap, lalu Castle Gate + desa (`../gate/world.mjs`, fungsi `createGate`) dilanjutkan di dalam shadow root (`rainhold.mjs`).
   Kedua runtime tetap terpisah karena sudut kameranya tertanam di bake (14° dan 34°); yang tidak tampil dijeda. Rainhold disiapkan saat pemain berjalan ke barat.
 - Kembali: berjalan ke selatan melewati tepi jalan di depan gerbang.
+
+Gambar contoh Rainhold yang menyatu dengan jalan (belum tersambung, menggantikan terowongan): `cli.mjs holdnear`, `cli.mjs hold`, buka `/prototypes/nave/?peek=hold`, lalu
+`__nave.peek({ wide: 1, h: 70, lod: 2, cam: [-12, 26], p: { x: 14, z: 11, yaw: 90 } })` atau `{ h: 24, lod: 0, cam: [-36, 10], p: { x: -35.6, z: 5.4, yaw: 180 } }`.

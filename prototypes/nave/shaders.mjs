@@ -68,12 +68,12 @@ vec3 beam(vec3 p){if(mod(uArea,2.)==1.)return vec3(0.); // cahaya di udara antar
   return s/float(BEAM);
 }
 vec3 shade(vec3 p,vec3 n,float sky,float moon,vec3 vis,float wrap,bool self){
-  if(uArea==3.){ // jalan ke barat: makin ke kiri makin berkabut
+  if(uArea>=3.){ // jalan ke barat: makin ke kiri makin berkabut
     float f=smoothstep(56.,-22.,p.x),low=step(p.y,1.),road=low*max(smoothstep(5.4,3.6,abs(p.z-11.))*smoothstep(-40.,-38.,p.x),smoothstep(4.4,2.8,abs(p.x+36.))*step(p.z,12.));
     vec3 c=vec3(.15,.17,.21)*(.2+.8*sky)*(.5+.5*n.y)+vec3(.27,.30,.35)*max(0.,n.z)*(.2+.8*sky)*mix(.30,1.15,exp(-max(0.,p.y)*.05))+vec3(.16,.17,.20)*max(0.,n.x)*(1.-f*.6);
     c+=vec3(.92,.96,1.08)*moon*max(0.,dot(n,uMoon))*mix(.9,.12,f)*mix(1.,.2,step(.7,n.y)*(1.-low));c+=vec3(.15,.155,.17)*road*(.6+.8*vn(p.xz*.4));if(self)c+=vec3(.45,.47,.52);
-    for(int i=0;i<3;i++){vec3 q=uLight[i]-p;float r2=dot(q,q);c+=uCol[i]*uPower[i]*(self?1.:vis[i])*max(0.,mix(dot(n,q)/sqrt(r2),.6,wrap))*1.9/(1.+r2*.10);}
-    if(self)return c;float hz=low*smoothstep(-22.,-70.,p.z);float bank=vn(vec2(p.x*.035,p.z*.09+p.y*.06)+6.);float d=clamp(smoothstep(-6.,-60.,p.z)*mix(.5,1.,f)+f*(.15+.75*bank)*exp(-p.y*.05)*smoothstep(8.,-20.,p.z),0.,.95);
+    for(int i=0;i<3;i++){vec3 q=uLight[i]-p;float r2=dot(q,q);c+=uCol[i]*uPower[i]*(self?1.:vis[i])*max(0.,mix(dot(n,q)/sqrt(r2),.6,wrap))*1.9/(1.+r2*(uArea==5.?(i==0?.16:.2):.10));}
+    if(uArea==5.)c*=1.3;if(self)return c;float hz=low*smoothstep(-22.,-70.,p.z);float bank=vn(vec2(p.x*.035,p.z*.09+p.y*.06)+6.);float d=clamp(smoothstep(-6.,-60.,p.z)*mix(.5,1.,f)+f*(.15+.75*bank)*exp(-p.y*.05)*smoothstep(8.,-20.,p.z),0.,.95);if(uArea==5.)d=clamp(smoothstep(-22.,-60.,p.z)*.75+smoothstep(-22.,-29.,p.z)*(.36+.6*bank*exp(-p.y*.04))+.05,0.,.95);
     return mix(c,mix(vec3(.13,.145,.18),vec3(.25,.285,.34),f)*(.55+.9*vn(p.xy*vec2(.035,.11)+2.))*mix(1.15,.5,smoothstep(2.,45.,p.y)),d)*(1.-hz)+westSky(vec3(p.x,-p.z*.05-3.5,0.))*hz;
   }
   if(uArea==1.){
@@ -121,20 +121,21 @@ void main(){ // satu piksel target = satu sel huruf
     c=mix(c,c*.55+vec3(.045,.065,.12)*(.4+rip),w);
     for(int i=0;i<3;i++){vec3 q=uLight[i]-p;c+=vec3(1.,.42,.12)*uPower[i]*s.vis[i]*w*exp(-abs(q.x)*1.6)*exp(-abs(q.z)*.32)*rip*.55;}
   }
-  if(own==10&&uArea==3.)c=westSky(p);
+  if(own==10&&uArea==5.&&p.z>-50.)c=vec3(1.5,.86,.30)*(.75+.5*vn(p.xy*2.));
+  else if(own==10&&uArea>=3.)c=westSky(p);
   else if(own==10&&uArea==1.)c=p.z>-40.?doorAt(p):skyAt(p);
   else if(own==10){c=glass(p.xy)*.8+.01;if(sky_>.5){float cl=vn(p.xy*vec2(.5,.9)+uView.w*.05);c=mix(vec3(.035,.05,.085),vec3(.13,.17,.25),cl*cl)*step(.02,c.b);}}
   else if(own>0)c+=beam(p)*.95*smoothstep(66.,34.,p.z+16.)*(.45+.55*s.detail);
   float lum=dot(c,vec3(.3,.55,.15));
   if(own==7)lum=max(lum,.02);
   float lv=clamp(pow(lum*1.55,.5),0.,1.);
-  if(has&&(own==2||own==8||own==15)&&!(uArea==3.&&own==8&&p.z<-12.)){float f=smoothstep(-.3,.62,inner+(r-.5)*.2);lv*=mix(.16,1.,f);c*=mix(.4,1.,f);lum*=mix(.4,1.,f);}
+  if(has&&(own==2||own==8||own==15)&&!(uArea>=3.&&own==8&&p.z<-12.)){float f=smoothstep(-.3,.62,inner+(r-.5)*.2);lv*=mix(.16,1.,f);c*=mix(.4,1.,f);lum*=mix(.4,1.,f);}
   float row=own==2?1.:own==5||own==13?2.:own==15?3.:own==4||own==8||(own==10&&mod(uArea,2.)==1.)?4.:own==11||own==14?5.:own==7?6.:0.;
   float level=floor(clamp(lv*8.+(r-.5)*.4,0.,7.99)),var=own==2||own==3?floor(h21(cell+3.7)*4.):mod(cell.x+cell.y,2.);
   if(edge<255){row=15.;level=0.;var=float(edge);c=c*1.3+vec3(.018,.022,.034);lum=dot(c,vec3(.3,.55,.15));lv=clamp(pow(lum*1.55,.5),0.,1.);}
   else if(own==4||own==5||own==13||(own==3&&mod(uArea,2.)==1.)){ // benda di depan benda lain dari bahan yang sama
     float dl=fetchS(mid-vec2(cs.x,0.)).d-s.d,dr=fetchS(mid+vec2(cs.x,0.)).d-s.d,e=.55/(uProj.w-uProj.z);
-    if(dl>e||dr>e){row=7.;level=0.;var=dl>e?0.:1.;c=c*1.35+vec3(.018,.022,.034);if(mod(uArea,2.)==1.){c+=vec3(.07,.075,.09)*(uArea==3.?.4:1.);lum=dot(c,vec3(.3,.55,.15));lv=clamp(pow(lum*1.55,.5),0.,1.);}}
+    if(dl>e||dr>e){row=7.;level=0.;var=dl>e?0.:1.;c=c*1.35+vec3(.018,.022,.034);if(mod(uArea,2.)==1.){c+=vec3(.07,.075,.09)*(uArea>=3.?.4:1.);lum=dot(c,vec3(.3,.55,.15));lv=clamp(pow(lum*1.55,.5),0.,1.);}}
   }
   vec3 col=c/(lum+.05)*mix(.05,1.,lv)*(.55+.45*lv)*1.12,bg=c*.09*smoothstep(.3,1.,inner)+(own==10?c*.1:vec3(0.))+beam(p)*.05;
   vec3 sum=col+bg;sum/=max(1.,max(sum.r,max(sum.g,sum.b)));o=vec4(sum,1.);o2=vec4((level*4.+var)/255.,row/255.,s.d,clamp(dot(bg,vec3(1.))/max(dot(col+bg,vec3(1.)),.001),0.,1.));float dd=floor(s.d*4095.+.5);o3=vec4(floor(dd/16.)/255.,mod(dd,16.)*16./255.,float(own==10),1.);
@@ -170,6 +171,7 @@ export const FIG_FRAG = port(GATE.FIG_FRAG).replace('in vec2 vQ;', 'uniform vec2
 // Dua anglo sama besar (0 dan 1) + api unggun kecil di kemah (2).
 export const FIRE_VERT = port(GATE.FIRE_VERT).replace('id<110.?0:id<140.?1:2', 'id<72.?0:id<144.?1:2').replace('i==0?1.:.34', 'i==2?.34:1.25').replaceAll('(i==0?', '(i!=2?').replace('step(.5,float(i))', 'step(1.5,float(i))').replace('id<16.', 'mod(id,72.)<9.');
 export const { MOTE_FRAG, FIRE_FRAG } = GATE;
+export const CAMP_VERT = port(GATE.FIRE_VERT), BLADE_VERT = port(GATE.BLADE_VERT).replace('vX=side;','vX=side;vC*=leaf>.5?2.2:1.6;'), { BLADE_FRAG } = GATE; // api unggun + obor dan rumput Castle Gate
 // Debu di jalur cahaya: huruf kecil yang diwarnai kaca di tempatnya melayang.
 export const DUST_VERT = `${LIT}
 uniform vec2 uKind;out vec2 vUv;out vec4 vC;flat out vec2 vG;
