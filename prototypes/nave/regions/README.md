@@ -28,6 +28,7 @@ export default {
       mist: [0.5, 0.42, 0.36],      // warna kabut tepi
       fire: 'camp', power: [0, 1.7, 1.7], fires: 1, // 'camp' (kecil) | 'brazier' (bawaan) | 'none'; power tiap lampu; fires = lampu pertama yang berkedip
       env: [0.7, 0.5],              // opsional: langit dan bulan untuk tokoh
+      dim: 1,                       // opsional: tanah berpola huruf jenis 9 (pasir, salju) lebih gelap di sekitar tokoh, mis. 0.45
       blades: undefined,            // opsional: rumput goresan (blades-cli.mjs)
       signs: [[0, 0, 8, '↑ The Cinderworks']],
     },

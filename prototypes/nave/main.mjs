@@ -137,6 +137,7 @@ function buildAtlas() {
 function ground(x, z) {
   if (area.region) return area.ground(x - area.off[0], z - area.off[2], player.y - area.off[1]) + area.off[1];
   if (area === AREAS.marsh) return -1.65; // lempeng jalan di rawa
+  if (area === AREAS.side) return -2;
   if (z > 58.9) { for (let i = 0; i < 5; i++) if (z - 59 < 1.3 + i * 1.1 && Math.abs(x) < 11 + i * 1.2) return -0.4 * i; return -2; }
   for (let i = 0; i < 4; i++) if (z < -14.1 + i * 0.9 && Math.abs(x) < 15 + i * 0.8) return (4 - i) * 0.3;
   return 0;
@@ -253,7 +254,7 @@ function render() {
     gl.uniform4fv(u.uGrid, grids.flatMap((set) => set.flatMap((g) => g.grid))); gl.uniform4fv(u.uBox, grids.flatMap((set) => set[0].box));
     gl.uniform4fv(u.uSet, sets.flatMap(({ area: a }) => [a.map.near, a.map.far, a.dv, a.id])); gl.uniform2fv(u.uDepth, sets.flatMap(({ area: a }) => [(a.map.far - a.map.near) / (D1 - D0), (a.map.near + a.dd - D0) / (D1 - D0)]));
     gl.uniform3fv(u.uHero, sets.flatMap(({ area: a }) => [player.x - a.off[0], player.y - a.off[1], player.z - a.off[2]])); gl.uniform3fv(u.uFires, sets.flatMap(({ area: a }) => a.map.lights.slice(a.fires ?? 0, 2 + (a.fires ?? 0)).flat()));
-    gl.uniform1fv(u.uSide, sets.map(({ area: a }) => a.off[0])); gl.uniform1f(u.uFade, +fading); gl.uniform1f(u.uSwap, swap); gl.uniform1f(u.uCalm, smooth(START, 30, shown)); gl.uniform2f(u.uFlick, flick(0) * 2, flick(1) * 2); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+    gl.uniform1fv(u.uSide, sets.map(({ area: a }) => a.off[0])); gl.uniform1fv(u.uDim, sets.map(({ area: a }) => a.dim ?? 1)); gl.uniform1f(u.uFade, +fading); gl.uniform1f(u.uSwap, swap); gl.uniform1f(u.uCalm, smooth(START, 30, shown)); gl.uniform2f(u.uFlick, flick(0) * 2, flick(1) * 2); gl.drawArrays(gl.TRIANGLES, 0, 3); }
   if (on.reeds) { const u = use(G.blade), half = w / ppu / 2 + 2; gl.uniform3f(u.uBack, 0, 0, reduced ? 0 : 1); for (const g of on.reeds) if (Math.abs(g.x + ox - cam[0]) < half + g.r) { gl.bindVertexArray(g.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 6, g.n); } gl.bindVertexArray(empty); }
   { // kabut di tepi peta, di belakang tokoh supaya ia tetap terlihat berjalan
     const k = thick(), hw = w / ppu / 2 + 16, hh = shown / 2 + 5, rects = on.exits.map((e) => curtain(on, e)).filter(([x0, v0, x1, v1]) => x0 < cam[0] + hw && x1 > cam[0] - hw && v0 < cam[1] + hh && v1 > cam[1] - hh).slice(0, 3);
