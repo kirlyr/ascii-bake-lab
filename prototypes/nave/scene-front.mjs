@@ -11,13 +11,17 @@ const kit = (scene) => {
 // parts: peta sumber untuk tiap ukuran huruf. Jarak dekat di luar cukup sekitar jalan (road), jarak jauh seluruh bangunan (front).
 const OUT = { near: -95, far: 95, sun: 130, lights: [[-6.5, 2.6, 8], [6.5, 2.6, 8], [0, -120, 0]], build: front, area: 1, slab: [9, 5.2] };
 const WEST = { near: -85, far: 95, sun: 150, lights: [[-34, 3.2, 3.6], [-8, 3.2, 3.6], [0, -120, 0]], build: west, area: 3, slab: [6.4, 3] };
+// Sisi timur The Glass Nave: cabang ke The Buried Reach (kanan) dan ke Stillbell Peak (menyusuri bangunan ke utara).
+const SIDE = { near: -95, far: 95, sun: 130, lights: [[-6, 3.2, 28], [6, 3.2, 28], [0, -120, 0]], build: side, area: 5, slab: [9, 5.2] };
 // Rawa berkabut di antara jalan saluran air dan Rainhold (peta kedua dalam perjalanan).
 const MARSH = { near: -85, far: 95, sun: 120, lights: [[0, -120, 0], [-17, 3.05, 8.2], [31, 3.05, 8.2]], build: marsh, area: 7, slab: [3.6, 1.8], water: true };
 export const AREAS = {
   marsh: { ...MARSH, map: { u0: -70, v0: -20, u1: 70, v1: 52 }, ppu: 24, parts: [{ world: 'marshnear', lods: [1] }, { world: 'marsh', lods: [1.7, 2.6] }] },
   marshnear: { ...MARSH, map: { u0: -70, v0: -10, u1: 70, v1: 26 }, ppu: 28 },
-  front: { ...OUT, map: { u0: -96, v0: -22, u1: 96, v1: 122 }, ppu: 14, parts: [{ world: 'road', lods: [1, 1.9] }, { world: 'front', lods: [3.6, 6.2] }] },
-  road: { ...OUT, map: { u0: -46, v0: -22, u1: 46, v1: 32 }, ppu: 24 },
+  front: { ...OUT, map: { u0: -96, v0: -30, u1: 96, v1: 122 }, ppu: 14, parts: [{ world: 'road', lods: [1, 1.9] }, { world: 'front', lods: [3.6, 6.2] }] },
+  road: { ...OUT, map: { u0: -46, v0: -30, u1: 60, v1: 32 }, ppu: 24 },
+  side: { ...SIDE, map: { u0: -62, v0: -20, u1: 62, v1: 62 }, ppu: 20, parts: [{ world: 'sidenear', lods: [1.15] }, { world: 'side', lods: [2, 3.5] }] },
+  sidenear: { ...SIDE, map: { u0: -62, v0: -20, u1: 62, v1: 32 }, ppu: 26 },
   west: { ...WEST, map: { u0: -78, v0: -18, u1: 112, v1: 66 }, ppu: 18, parts: [{ world: 'lane', lods: [1.15] }, { world: 'west', lods: [2, 3.5] }] },
   lane: { ...WEST, map: { u0: -78, v0: -18, u1: 112, v1: 25 }, ppu: 22 },
   tunnel: { map: { u0: -34, v0: -20, u1: 34, v1: 20 }, ppu: 24, near: -75, far: 60, sun: 85, lights: [[-6.4, 2.1, 44], [6.4, 2.1, 44], [0, -90, 0]], build: tunnel, parts: [{ world: 'tunnel', lods: [1, 1.7] }], area: 2, slab: [3.2, 1.5] },
@@ -31,6 +35,7 @@ function front() {
   for (let i = 0; i < 5; i++) box(M.trim, 0, (5 - i) * 0.2, 0.6 + i * 1.1, 22 + i * 2.4, (5 - i) * 0.4, 1.4);
   box(M.trim, 0, 1, -1.6, 8, 2, 3.4); // ambang pintu, setinggi anak tangga teratas
   box(M.path, -46, 0.05, 20.5, 84, 0.11, 8.8); // cabang ke barat, menuju Rainhold
+  box(M.path, 50, 0.05, 46.5, 92, 0.11, 8.8); box(M.path, 48, 0.05, 73, 90, 0.11, 8.8); // cabang ke timur, dan belokan jalan selatan
   // Badan utama: celah dalam setinggi bangunan di tengah, pintunya kecil di dasar celah.
   for (const q of [-1, 1]) {
     const h = q < 0 ? 86 : 71; box(M.wall, q * 14.5, h / 2, -12, 21, h, 22);
@@ -63,6 +68,22 @@ function tunnel() {
   for (const q of [-1, 1]) { box(M.trim, q * 6.4, 0.5, 44, 1.2, 1, 1.2); add(new THREE.CylinderGeometry(0.6, 0.35, 0.7, 8), M.iron, q * 6.4, 1.3, 44, { shadow: false }); }
   for (let i = 0; i < 46; i++) { const a = 0.15 + rnd() ** 2 * 0.95, q = rnd() < 0.72 ? 1 : -1, x = q * (3.6 + rnd() * 4.6), z = 36 + rnd() * 16; if (a > 0.45) colliders.push([x, z, a * 0.6]); box(i % 3 ? M.wall : M.trim, x, a * 0.3, z, a * 1.3, a * 0.8, a, { rot: [rnd() - 0.5, rnd() * 3, rnd() - 0.5] }); }
   scene.updateMatrixWorld(true); return { scene, colliders, drips: [[0, 0, -90]], boxes: [] };
+}
+/** Sisi timur: bangunan yang sama dengan `front` di kiri, badan aula di belakangnya, lalu jalan ke utara di sepanjang sisi yang runtuh. */
+function side() {
+  const scene = new THREE.Scene(), { add, box, rnd } = kit(scene), nave = front(), DX = -72, DZ = -9.5, boxes = [], colliders = [[-6, 28, 0.9], [6, 28, 0.9]];
+  add(new THREE.PlaneGeometry(500, 240).rotateX(-Math.PI / 2), M.rock, 0, 0, 30, { tone: 0.8 }); add(new THREE.PlaneGeometry(500, 300), M.glow, 0, 60, -88, { shadow: false });
+  nave.scene.children.filter((m) => m.position.z === -55 || (m.geometry.type === 'PlaneGeometry' && m.geometry.parameters.width > 100)).forEach((m) => nave.scene.remove(m)); nave.scene.position.set(DX, 0, DZ); scene.add(nave.scene);
+  box(M.path, 0, 0.05, -12, 8.8, 0.12, 100); // ke utara
+  // Badan aula: dinding samping berusuk yang runtuh makin ke utara
+  box(M.wall, DX + 8, 28, -58, 66, 56, 62, { tone: 0.8 });
+  for (let i = 0; i < 6; i++) { const z = -30 - i * 11, h = [44, 40, 27, 33, 15, 21][i]; box(M.wall, -27, h / 2, z, 9, h, 4.4, { tone: 0.92 }); box(M.trim, -26, 0.8, z, 11, 1.6, 5.6); if (h < 30) box(M.wall, -20 + rnd() * 3, 1.6, z + 5, 7, 3.2, 3, { rot: [0.1, rnd(), 0.15] }); }
+  // Anglo di pertigaan dan tiang batu di sepanjang kedua jalan
+  for (const x of [-6, 6]) { box(M.trim, x, 1.1, 28, 1.3, 2.2, 1.3); add(new THREE.CylinderGeometry(0.62, 0.36, 0.7, 8), M.iron, x, 2.5, 28, { shadow: false }); }
+  for (const [x, z, h] of [[-9, 12, 9], [9, 12, 12], [9, -8, 4], [-9, -10, 12], [9, -30, 10], [-9, -34, 5], [20, 29, 9], [-24, 29, 5]]) { boxes.push([x - 1.7, z - 1.7, x + 1.7, z + 1.7]); box(M.trim, x, 0.4, z, 3.4, 0.8, 3.4); box(M.wall, x, h / 2 + 0.8, z, 2.2, h, 2.2, { rot: [0, 0, h < 8 ? 0.05 : 0] }); }
+  box(M.wall, 17, 1.3, -6, 9, 2.6, 2.4, { rot: [0.04, 0.5, 0.05] }); box(M.wall, 30, 7, -34, 8, 14, 8, { rot: [0, 0.3, 0.1], tone: 0.9 }); box(M.wall, 46, 12, -52, 9, 24, 8, { tone: 0.8 });
+  for (let i = 0; i < 90; i++) { const a = 0.25 + rnd() ** 2 * 1.7, x = -20 + rnd() * 78, z = i % 4 ? -46 + rnd() * 74 : 44 + rnd() * 14; if (Math.abs(x) < 6.5 || (z > 26 && z < 50)) continue; box(i % 3 ? M.wall : M.trim, x, a * 0.3, z, a * 1.3, a * 0.8, a, { rot: [rnd() - 0.5, rnd() * 3, rnd() - 0.5] }); }
+  scene.updateMatrixWorld(true); return { scene, colliders, drips: [[0, 0, -90]], boxes };
 }
 /** Rawa: jalan batu yang setengah tenggelam. Genangan = lubang di tanah (bake.mjs), pantulannya = seluruh scene yang dicerminkan di bawah y 0. */
 function marsh() {

@@ -1,7 +1,7 @@
 // Garis jalan dan lahar rute selatan. Dipakai bake (tanah, cahaya) dan runtime (batas jalan), jadi tanpa Three.js.
 export const LINES = {
   9: { road: [[-90, 25], [-30, 25], [-13, 20], [-7, 9], [-12, -8], [-4, -26], [3, -44], [4, -80]], flow: [] },
-  11: { road: [[-4, 60], [-3, 24], [6, 12], [10.5, 0], [10.5, -14], [4, -30], [-12, -48], [-27, -80]], flow: [] },
+  11: { road: [[-4, 60], [-3, 24], [6, 12], [10.5, 0], [10.5, -14], [10, -30], [8.5, -50], [-14, -80]], flow: [] },
   13: { road: [[-26, 90], [-26, 44], [-20, 30], [-15, 22], [-15, 8]], flow: [[19, 9], [19, 20], [27, 31], [24, 46], [34, 90]] },
 };
 const segd = (p, a, b) => { const dx = b[0] - a[0], dz = b[1] - a[1], t = Math.max(0, Math.min(1, ((p[0] - a[0]) * dx + (p[1] - a[1]) * dz) / (dx * dx + dz * dz))); return Math.hypot(p[0] - a[0] - dx * t, p[1] - a[1] - dz * t); };

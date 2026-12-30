@@ -15,7 +15,7 @@ import { composeLayers, unpackLayer } from './layers.mjs';
 /**
  * Pasang gerbang + desa ke `root` (document atau shadow root dengan markup index.html). Dipakai demo ini dan The Glass Nave.
  * opts: set = tokoh awal; figure = tokoh yang sudah ditumpuk ({ header, data, spots, tint }); onLeave = pemain pergi lewat jalan timur;
- * paused = siapkan semuanya tanpa menggambar sampai resume().
+ * speed = pengali laju jalan (uji); paused = siapkan semuanya tanpa menggambar sampai resume().
  */
 export function createGate(root, opts = {}) {
 const $ = (id) => root.getElementById(id);
@@ -340,7 +340,7 @@ function update(dt) {
   moving = false;
   const d = Math.hypot(dx, dz);
   if (d) {
-    const step = Math.min(SPEED * pace * dt, destination ? d : Infinity), next = collide({ x: player.x + (dx / d) * step, z: player.z + (dz / d) * step });
+    const step = Math.min(SPEED * pace * (opts.speed?.() ?? 1) * dt, destination ? d : Infinity), next = collide({ x: player.x + (dx / d) * step, z: player.z + (dz / d) * step });
     const went = Math.hypot(next.x - player.x, next.z - player.z);
     moving = went > step * 0.15;
     stuck = went < step * 0.3 ? stuck + dt : 0;

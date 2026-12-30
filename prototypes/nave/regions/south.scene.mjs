@@ -1,6 +1,6 @@
 // Rute selatan ke The Cinderworks: slag = peta 1, ember = peta 2, cinder = tujuan. Kamera menghadap selatan, jalan naik ke atas layar.
 import * as THREE from 'three';
-import { M } from './scene.mjs';
+import { M } from '../scene.mjs';
 import { LINES, near } from './south-lines.mjs';
 const kit = (scene, s0 = 11) => {
   const cube = new THREE.BoxGeometry(1, 1, 1);
@@ -46,13 +46,13 @@ const lamp = ({ box }, [x, y, z]) => { box(M.iron, x, (y - 0.5) / 2, z, 0.18, y 
 const BASE = { near: -95, far: 95, sun: 130 };
 const SLAG = { ...BASE, lights: [[0, -120, 0], [-24, 3.2, 18], [-17.5, 3.2, -8]], build: slag, area: 9, slab: [4.6, 2.3] };
 const EMBER = { ...BASE, lights: [[0, -120, 0], [-1, 3.2, 14], [16, 3.2, -17]], build: ember, area: 11, slab: [4, 2] };
-const CINDER = { ...BASE, lights: [[19, 7, 9.5], [-21, 3.4, 9], [-9, 3.4, 9]], build: cinder, area: 13, slab: [8, 4.2] };
-export const SOUTH = {
-  slag: { ...SLAG, map: { u0: -86, v0: -18, u1: 62, v1: 54 }, ppu: 24, parts: [{ world: 'slagnear', lods: [1] }, { world: 'slag', lods: [1.7, 2.6] }] },
-  slagnear: { ...SLAG, map: { u0: -86, v0: -18, u1: 44, v1: 30 }, ppu: 28 },
-  ember: { ...EMBER, map: { u0: -62, v0: -22, u1: 62, v1: 56 }, ppu: 24, parts: [{ world: 'embernear', lods: [1] }, { world: 'ember', lods: [1.7, 2.6] }] },
-  embernear: { ...EMBER, map: { u0: -44, v0: -22, u1: 42, v1: 30 }, ppu: 32 },
-  cinder: { ...CINDER, map: { u0: -112, v0: -32, u1: 112, v1: 124 }, ppu: 13, parts: [{ world: 'cindernear', lods: [1.1] }, { world: 'cinder', lods: [3.2, 5] }] },
+const CINDER = { ...BASE, lights: [[19, 1.7, 10], [-21, 3.4, 9], [-9, 3.4, 9]], build: cinder, area: 13, slab: [8, 4.2] };
+export const AREAS = {
+  slag: { ...SLAG, map: { u0: -80, v0: -18, u1: 62, v1: 54 }, ppu: 24, parts: [{ world: 'slagnear', lods: [1] }, { world: 'slag', lods: [1.7, 2.6] }] },
+  slagnear: { ...SLAG, map: { u0: -80, v0: -18, u1: 34, v1: 28 }, ppu: 28 },
+  ember: { ...EMBER, map: { u0: -56, v0: -22, u1: 62, v1: 56 }, ppu: 24, parts: [{ world: 'embernear', lods: [1] }, { world: 'ember', lods: [1.7, 2.6] }] },
+  embernear: { ...EMBER, map: { u0: -36, v0: -21, u1: 34, v1: 28 }, ppu: 32 },
+  cinder: { ...CINDER, map: { u0: -112, v0: -32, u1: 112, v1: 124 }, ppu: 13, parts: [{ world: 'cindernear', lods: [1.25] }, { world: 'cinder', lods: [3.2, 5.2] }] },
   cindernear: { ...CINDER, map: { u0: -72, v0: -32, u1: 62, v1: 34 }, ppu: 24 },
 };
 

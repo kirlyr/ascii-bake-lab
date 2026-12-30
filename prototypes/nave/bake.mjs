@@ -1,10 +1,7 @@
 // Bake environment (dev only): scene Three.js → material, detail, normal, depth, dan visibilitas cahaya per piksel peta.
 import * as THREE from 'three';
 import { buildScene, FIRE, TORCHES } from './scene.mjs';
-import { AREAS as FRONT } from './scene-front.mjs';
-import { SOUTH } from './scene-south.mjs';
-import { southSurface } from './south-shaders.mjs';
-const AREAS = { ...FRONT, ...SOUTH };
+import { AREAS } from './regions/scenes.mjs';
 import { packWorld, PLANES } from './format.mjs';
 import { b64encode } from '/src/shared/format.ts';
 
@@ -36,7 +33,7 @@ float fbm(vec3 p){return vn(p)*.5+vn(p*2.1)*.3+vn(p*4.3)*.2;}
 `;
 const VERT = `varying vec3 vP;varying vec3 vN;
 void main(){vec4 w=modelMatrix*vec4(position,1.);vP=w.xyz;vN=normalize(mat3(transpose(inverse(modelMatrix)))*normal);gl_Position=projectionMatrix*viewMatrix*w;}`;
-const SURFACE = `
+const BASE_SURFACE = `
 uniform int mat;uniform float tone;varying vec3 vP;varying vec3 vN;
 ${NOISE}
 float seg(vec2 p,vec2 a,vec2 b){vec2 q=p-a,d=b-a;return length(q-d*clamp(dot(q,d)/dot(d,d),0.,1.));}
@@ -75,9 +72,9 @@ ${AREA?.water ? '  if(mat==8&&abs(vP.y)<.001){float w=pool(vP.xz);detail=.3+.6*f
   else if(mat==15)detail=.6+.4*vn(vP*vec3(7.,1.,7.));
   detail=clamp(detail*tone,0.,1.);
 }`;
-const GROUND = AREA?.area >= 9 ? southSurface(SURFACE, AREA.area) : SURFACE;
+const SURFACE = AREA?.region?.surface?.(BASE_SURFACE, AREA) ?? BASE_SURFACE;
 const make = (body, extra = {}) => new THREE.ShaderMaterial({
-  uniforms: { mat: { value: 0 }, tone: { value: 1 }, ...extra }, vertexShader: VERT, fragmentShader: GROUND + body.replace('void main(){', 'void main(){hole();'), side: THREE.DoubleSide,
+  uniforms: { mat: { value: 0 }, tone: { value: 1 }, ...extra }, vertexShader: VERT, fragmentShader: SURFACE + body.replace('void main(){', 'void main(){hole();'), side: THREE.DoubleSide,
 });
 
 async function run() {
@@ -128,7 +125,7 @@ async function run() {
     light(new THREE.Vector3(Math.cos(a) * r, y, Math.sin(a) * r), sky, 1 / SKY);
     if (i % 12 === 0) { status.textContent = `Sky ${i}/${SKY}`; await new Promise((f) => setTimeout(f)); }
   }
-  const moonDir = new THREE.Vector3(0.13, 0.66, -0.74).normalize();
+  const moonDir = new THREE.Vector3(...(AREA?.moon ?? [0.13, 0.66, -0.74])).normalize();
   for (let i = 0; i < 10; i++) light(moonDir.clone().add(new THREE.Vector3(Math.cos(i * 2.4), Math.sin(i * 1.7), Math.sin(i * 2.4)).multiplyScalar(0.018 * Math.sqrt(i))).normalize(), moon, 0.1);
 
   const cube = new THREE.WebGLCubeRenderTarget(512, floatTarget);

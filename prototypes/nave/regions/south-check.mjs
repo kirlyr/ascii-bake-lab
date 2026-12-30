@@ -1,10 +1,10 @@
-// node prototypes/nave/south-check.mjs → jalan tiap peta selatan bisa dilalui bolak-balik, dan tokoh tidak menembus benda atau lahar. Tanpa browser.
+// node prototypes/nave/regions/south-check.mjs → jalan tiap peta selatan bisa dilalui bolak-balik, dan tokoh tidak menembus benda atau lahar. Tanpa browser.
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { LINES, near } from './south-lines.mjs';
-import * as S from './south.mjs';
+import * as S from './south-walk.mjs';
 const SPEED = 3.4, DT = 0.05; let bad = 0; const ok = (n, pass, info = '') => { if (!pass) bad++; console.log(pass ? 'ok  ' : 'FAIL', n, info); };
-const head = (f) => { const b = gunzipSync(readFileSync(new URL(`./${f}.cells`, import.meta.url))), n = b.readUInt32LE(0); return JSON.parse(b.subarray(4, 4 + n)); };
+const head = (f) => { const b = gunzipSync(readFileSync(new URL(`../${f}.cells`, import.meta.url))), n = b.readUInt32LE(0); return JSON.parse(b.subarray(4, 4 + n)); };
 const push = (p, { colliders, boxes }) => { for (const [x, z, r] of colliders) { const d = Math.hypot(p.x - x, p.z - z), R = r + 0.28; if (d < R) { const k = d > 0.001 ? R / d : 1; p.x = x + (p.x - x) * k; p.z = z + (p.z - z) * k; } } for (const [a, b, c, d] of boxes) { const o = [p.x - a + 0.28, c + 0.28 - p.x, p.z - b + 0.28, d + 0.28 - p.z], k = Math.min(...o), i = o.indexOf(k); if (k > 0) { if (i === 0) p.x -= k; else if (i === 1) p.x += k; else if (i === 2) p.z -= k; else p.z += k; } } return p; };
 for (const [name, area, keep, id, end] of [['slag', S.SLAG, S.keepSlag, 9, S.SLAG.end], ['ember', S.EMBER, S.keepEmber, 11, S.EMBER.end], ['cinder', S.CINDER, S.keepCinder, 13, S.CINDER.door]]) {
   const map = head(name), move = (p, dx, dz) => { const d = Math.hypot(dx, dz) || 1, s = Math.min(d, SPEED * DT); return keep(push({ x: p.x + (dx / d) * s, z: p.z + (dz / d) * s }, map)); };

@@ -23,7 +23,7 @@ vec3 southSky(vec3 p){
   return vec3(.62,.33,.20)*min(w,1.)*(.3+1.*vn(p.xy*vec2(.09,.13)))+smoke*(.25+.7*b)*.7+hot*1.05*g*(.22+1.15*b*b*1.5)+vec3(.32,.14,.07)*exp(-y*.03)*(.35+.9*b);
 }
 vec3 lava(vec3 p,float heat){float n=vn(p.xz*vec2(.8,.5)+p.y*.7);return mix(vec3(.75,.15,.04),vec3(2.1,1.0,.30),clamp(heat*.8+(n-.45)*.8,0.,1.));}
-vec3 southShade(vec3 p,vec3 n,float sky,float moon,vec3 vis,float wrap,bool self){
+vec3 regionShade(vec3 p,vec3 n,float sky,float moon,vec3 vis,float wrap,bool self){
   float w=uArea==9.?smoothstep(26.,-40.,p.z)*.75:uArea==11.?.5:.85,up=exp(-max(0.,p.y)*.03);
   vec3 c=mix(vec3(.145,.16,.20),vec3(.165,.125,.115),w)*(.25+.75*sky)*(.5+.5*n.y)+mix(vec3(.235,.25,.30),vec3(.24,.185,.165),w)*max(0.,n.z)*(.25+.75*sky)*mix(.45,1.1,up)+mix(vec3(.2,.2,.23),vec3(.30,.16,.10),w)*max(0.,abs(n.x))*(.3+.7*sky);
   c+=mix(vec3(.75,.80,.95),vec3(1.15,.52,.22),w)*moon*max(0.,dot(n,uMoon))*(uArea==9.?.55:uArea==11.?mix(.5,.13,step(p.y,.1)):.45);if(uArea>=11.&&p.y<.1)c*=.8;
@@ -41,10 +41,10 @@ vec3 southShade(vec3 p,vec3 n,float sky,float moon,vec3 vis,float wrap,bool self
   return mix(c,fog*(.6+.7*bank),clamp(h,0.,.92));
 }
 `;
-/** export.mjs: warna tiap sel. 9 ladang terak, 11 dataran bara, 13 The Cinderworks. */
-export const southCells = (src, id) => swap(src, [
-  ['vec3 skyAt(vec3 p){', linesGlsl(id) + LIGHT + 'vec3 skyAt(vec3 p){'],
-  ['  if(uArea==7.){ // rawa', '  return southShade(p,n,sky,moon,vis,wrap,self);\n  if(uArea==7.){ // rawa'],
+/** export.mjs: cahaya dan langit. 9 ladang terak, 11 dataran bara, 13 The Cinderworks. Runtime memakai versi tanpa garis jalan dan lahar. */
+export const bakeLight = (id) => linesGlsl(id) + LIGHT, liveLight = 'float roadD(vec2 p){return 9.;}float lavaD(vec2 p){return 9.;}\n' + LIGHT;
+/** export.mjs: langit, lahar, dan warna bahan tiap sel. */
+export const southCells = (src) => swap(src, [
   ['  if(own==10&&uArea==7.&&p.z>-76.)', '  bool hotc=own==10&&p.z>-76.;if(own==10)c=hotc?lava(p,s.detail):southSky(p);if(own==7)c*=vec3(1.05,.80,.62);if(own==8)c*=vec3(1.,.93,.88);\n  if(own==10){}\n  else if(own==10&&uArea==7.&&p.z>-76.)'],
   ['  if(edge<255){row=15.', '  if(hotc)row=5.;\n  if(edge<255&&!hotc){row=15.'],
   ['(own==10?c*.1:vec3(0.))', '(hotc?c*.32:own==10?c*.1:vec3(0.))'],
