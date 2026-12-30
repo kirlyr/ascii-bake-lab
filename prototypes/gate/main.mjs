@@ -122,13 +122,17 @@ function growBlades(count, area) {
   const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
   for (let i = 0; i < count; i++) {
     const px = Math.floor(rnd() * w), py = Math.floor(rnd() * h), o = (py * w + px) * 4, mat = a[o] >> 4;
-    if (mat !== 1 && mat !== 6) continue;
+    // Rumput menjalar sedikit ke pinggir jalan, supaya batu yang memudar bertemu rumput, bukan garis hitam.
+    if (mat === 2) {
+      const an = rnd() * 6.283, r = rnd() * 0.45 * map.ppu, qx = Math.round(px + Math.cos(an) * r), qy = Math.round(py + Math.sin(an) * r);
+      if (qx < 0 || qy < 0 || qx >= w || qy >= h || a[(qy * w + qx) * 4] >> 4 !== 1) continue;
+    } else if (mat !== 1 && mat !== 6) continue;
     const u = map.u0 + (px + rnd()) / map.ppu, v = map.v0 + (py + rnd()) / map.ppu;
     const d = near + ((b[o] * 256 + b[o + 1]) / 65535) * (far - near);
     const x = u, y = v * cos - d * sin, z = -v * sin - d * cos;
     if (z < -13) continue;
     const nx = (a[o + 2] / 255) * 2 - 1, ny = (a[o + 3] / 255) * 2 - 1, nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
-    out.set([x, y, z, rnd(), (b[o + 2] >> 4) / 15, (a[o] & 15) / 15, mat === 6 ? 1 : 0, a[o + 1] / 255, (b[o + 2] & 15) / 15, (b[o + 3] >> 4) / 15, (b[o + 3] & 15) / 15, nx, ny * cos + nz * sin, -ny * sin + nz * cos], n * 14);
+    out.set([x, y, z, rnd(), (b[o + 2] >> 4) / 15, (a[o] & 15) / 15, mat === 6 ? 1 : 0, mat === 2 ? 0.7 : a[o + 1] / 255, (b[o + 2] & 15) / 15, (b[o + 3] >> 4) / 15, (b[o + 3] & 15) / 15, nx, ny * cos + nz * sin, -ny * sin + nz * cos], n * 14);
     n++;
   }
   const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
@@ -522,7 +526,7 @@ function drawFigure(use, area, fig, who, walking, glows) {
   gl.uniform3fv(u.uBladeGlow, fig.rune ? glows[0].color.map((v) => v * 0.5) : [0, 0, 0]);
   const ax = fig.axis(f) ?? [[0, 0, 1, 0], [0, 0, 1, 1], [-1, 0, 0]];
   gl.uniform3fv(u.uHilt, ax[2]);
-  gl.uniform4fv(u.uBlade, ax[0]); gl.uniform4fv(u.uBladeSize, ax[1]); gl.uniform2iv(u.uShape, SH.SHAPES.flat());
+  gl.uniform4fv(u.uBlade, ax[0]); gl.uniform4fv(u.uBladeSize, ax[1]);
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
   gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.disable(gl.BLEND);
 }
