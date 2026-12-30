@@ -3,11 +3,12 @@
 import { unpackWorld } from './format.mjs';
 import { FULL_VERT, CELL_FRAG } from './shaders.mjs';
 import { RATIO, SIZES, buildCells } from './cells.mjs';
+import { AREAS } from './scene-front.mjs';
 import { b64encode } from '/src/shared/format.ts';
 
-const LODS = [1, 1.9, 3.6]; // pengali ukuran huruf: dekat, sedang, jauh
+const NAME = new URLSearchParams(location.search).get('area'), AREA = AREAS[NAME], LODS = AREA?.lods ?? [1, 1.9, 3.6]; // pengali ukuran huruf: dekat, sedang, jauh
 async function run() {
-  const buf = await (await fetch('./nave.world')).blob(), map = unpackWorld(new Uint8Array(await new Response(buf.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())), H = map.header;
+  const buf = await (await fetch(`./${NAME ?? 'nave'}.world`)).blob(), map = unpackWorld(new Uint8Array(await new Response(buf.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())), H = map.header;
   const gl = document.createElement('canvas').getContext('webgl2'), p = gl.createProgram();
   for (const [type, src] of [[gl.VERTEX_SHADER, FULL_VERT], [gl.FRAGMENT_SHADER, CELL_FRAG]]) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); }
   gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); gl.useProgram(p);
@@ -20,7 +21,7 @@ async function run() {
   gl.uniform3fv(u('uLight'), [...H.lights.flat(), 0, -50, 0, 0, -50, 0]); gl.uniform3fv(u('uCol'), [1.75, 0.72, 0.2, 2.1, 0.92, 0.28, 2.1, 0.92, 0.28, 0, 0, 0, 0, 0, 0]);
   const lods = [], planes = [];
   for (const zoom of LODS) {
-    gl.uniform1f(u('uFar'), zoom > 1 ? (zoom > 3 ? 1 : 0.6) : 0); const grids = [];
+    gl.uniform1f(u('uArea'), AREA?.area ?? 0); gl.uniform1f(u('uFar'), !AREA && zoom > 1 ? (zoom > 3 ? 1 : 0.6) : 0); const grids = [];
     buildCells(map, zoom).forEach((g, k) => {
       const { cols, rows } = g, n = cols * rows, fb = gl.createFramebuffer(), color = [3, 4, 5].map((i) => tex(i, cols, rows, null)); tex(2, cols, rows, g.data);
       gl.bindFramebuffer(gl.FRAMEBUFFER, fb); color.forEach((t, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0)); gl.drawBuffers([0, 1, 2].map((i) => gl.COLOR_ATTACHMENT0 + i));

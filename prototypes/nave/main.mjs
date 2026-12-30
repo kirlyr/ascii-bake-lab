@@ -11,6 +11,7 @@ const stage = $('stage'), canvas = $('view');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t;
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const AREA = import.meta.env.DEV && new URLSearchParams(location.search).get('area'); // gambar contoh jalan masuk
 const SPEED = 3.4, START = 13, MIN = 1.2, WINDOW_V = 23; // tinggi layar awal/terdekat (unit), tengah jendela di peta
 const VISTA = { x: 0, z: 0, r: 3 }; // titik kamera mundur sendiri
 const EDGES = [20, 36]; // batas tinggi layar antara huruf dekat, sedang, jauh
@@ -19,7 +20,7 @@ const FIG_CELL = [0.024, 0.045, 0.09], FIG_GAIN = [1.75, 2, 3.2];
 const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
 const player = { x: 0, y: 0, z: 10.5, yaw: 180 }, follow = { x: 0, z: 10.5 }, keys = new Set(), look = { x: 0, y: 0, tx: 0, ty: 0 };
 let zoom = START, target = START, shown = START, vista = 0, vistaOff = false, destination = null, moving = false, stuck = 0, time = 0;
-let map, lods, hero, progs, empty, moteVao, moteBuf, ppu = 60, cam = [0, 0], lod = 0, old = 0, swap = 1;
+let still = null, map, lods, hero, progs, empty, moteVao, moteBuf, ppu = 60, cam = [0, 0], lod = 0, old = 0, swap = 1;
 const widest = () => Math.max(56, 50 * (canvas.height / canvas.width)); // jendela utuh, juga di layar HP
 const toMap = (x, y, z) => [x, y * map.cos - z * map.sin];
 const fail = (e) => { console.error(e); $('loading').classList.remove('done'); $('loading').textContent = 'The hall could not be drawn here. Try a newer browser.'; };
@@ -34,7 +35,7 @@ function program(vs, fs) {
 const gunzip = async (url) => { const res = await fetch(url); if (!res.ok) throw new Error(`${url} is missing.`); return new Uint8Array(await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); };
 
 async function loadHall() {
-  const buf = await gunzip(new URL('./nave.cells', import.meta.url)), len = new DataView(buf.buffer).getUint32(0, true);
+  const buf = await gunzip(AREA ? `./${AREA}.cells` : new URL('./nave.cells', import.meta.url)), len = new DataView(buf.buffer).getUint32(0, true);
   map = JSON.parse(new TextDecoder().decode(buf.subarray(4, 4 + len))); let o = 4 + len; lods = [];
   for (const grids of map.lods) {
     lods.push(grids.map((g, i) => {
@@ -115,6 +116,7 @@ function camera(w, h) {
   shown = Math.exp(mix(Math.log(zoom), Math.log(Math.max(max, zoom)), vista * vista * (3 - 2 * vista))); ppu = h / shown;
   const [u, v] = toMap(follow.x, player.y, follow.z), wide = smooth(START, 56, shown), close = clamp((4.5 - shown) / 2.5, 0, 1);
   cam = [mix(u, 0, wide) + look.x * 1.2 * close, mix(v + Math.max(1.3, shown * 0.32), WINDOW_V + (shown - 56) * 0.26, wide) + look.y * close];
+  if (still) { cam = still.cam; shown = still.h; ppu = h / shown; lod = old = still.lod ?? 2; swap = 1; return; }
   // Pergantian ukuran huruf, dengan jeda di sekitar batas supaya tidak bolak-balik.
   if (swap >= 1) { const want = shown > EDGES[1] * (lod === 2 ? 0.94 : 1.06) ? 2 : shown > EDGES[0] * (lod >= 1 ? 0.94 : 1.06) ? 1 : 0; if (want !== lod) { old = lod; lod = want; swap = reduced ? 1 : 0; } }
 }
@@ -125,7 +127,7 @@ function render() {
   const use = ({ p, u }, kind) => {
     gl.useProgram(p); gl.uniform1i(u.uAtlas, 0); gl.uniform1i(u.uFig, 1);
     gl.uniform4f(u.uMap, map.u0, map.v0, map.width, map.height); gl.uniform4f(u.uProj, map.sin, map.cos, map.near, map.far); gl.uniform4f(u.uView, cam[0], cam[1], ppu, reduced ? 3 : time); gl.uniform2f(u.uRes, w, h);
-    gl.uniform3fv(u.uMoon, map.moon); gl.uniform3f(u.uPlayer, player.x, player.y, player.z); gl.uniform3fv(u.uLight, at); gl.uniform1fv(u.uPower, pow); gl.uniform3fv(u.uCol, col); gl.uniform3f(u.uBack, 0, 0, 0); gl.uniform1f(u.uFar, 0);
+    gl.uniform3fv(u.uMoon, map.moon); gl.uniform3f(u.uPlayer, player.x, player.y, player.z); gl.uniform3fv(u.uLight, at); gl.uniform1fv(u.uPower, pow); gl.uniform3fv(u.uCol, col); gl.uniform3f(u.uBack, 0, 0, 0); gl.uniform1f(u.uFar, 0); gl.uniform1f(u.uArea, AREA === 'front' ? 1 : AREA ? 2 : 0);
     if (kind !== undefined) gl.uniform2f(u.uKind, kind, 0);
     return u;
   };
@@ -135,7 +137,7 @@ function render() {
     gl.uniform1f(u.uSwap, swap); gl.uniform1f(u.uCalm, smooth(START, 30, shown)); gl.uniform2f(u.uFlick, flick(0) * 2, flick(1) * 2); gl.drawArrays(gl.TRIANGLES, 0, 3); }
   { const u = use(progs.fig), F = hero.header;
     gl.uniform4fv(u.uBox, F.box); gl.uniform1f(u.uFrame, frameNo()); gl.uniform1f(u.uRange, F.range); gl.uniform3fv(u.uTint, hero.tint); gl.uniform1fv(u.uRow, hero.row);
-    gl.uniform4f(u.uEnv, 1, 1, 0, hero.blade); gl.uniform3f(u.uEnvVis, 1, 1, 1); gl.uniform3fv(u.uBladeGlow, hero.glow.map((v) => v * 0.5)); gl.uniform2f(u.uLook, FIG_CELL[near], FIG_GAIN[near]);
+    gl.uniform4f(u.uEnv, 1, 1, 0, hero.blade); gl.uniform3f(u.uEnvVis, 1, 1, 1); gl.uniform3fv(u.uBladeGlow, hero.glow.map((v) => v * 0.5)); gl.uniform2f(u.uLook, still?.cell ?? FIG_CELL[near], still?.gain ?? FIG_GAIN[near]);
     gl.uniform3f(u.uHilt, -1, 0, 0); gl.uniform4f(u.uBlade, 0, 0, 1, 0); gl.uniform4f(u.uBladeSize, 0, 0, 1, 1);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
   gl.depthMask(false);
@@ -202,5 +204,5 @@ async function start() {
 }
 canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); fail('context lost'); });
 // Untuk pemeriksaan otomatis (check.mjs).
-window.__nave = { player, get state() { return { shown, target, lod, swap, vista, moving, y: player.y, x: player.x, z: player.z, error: gl.getError() }; }, set(o) { Object.assign(player, o); follow.x = player.x; follow.z = player.z; destination = null; }, step(n, dt = 0.05) { for (let i = 0; i < n; i++) { time += dt; update(dt); swap = Math.min(1, swap + dt / 0.7); camera(canvas.width, canvas.height); } return this.state; }, keys, zoom(h) { vistaOff = true; vista = 0; zoom = target = h; } };
+window.__nave = { still(o) { still = o; }, player, get state() { return { shown, target, lod, swap, vista, moving, y: player.y, x: player.x, z: player.z, error: gl.getError() }; }, set(o) { Object.assign(player, o); follow.x = player.x; follow.z = player.z; destination = null; }, step(n, dt = 0.05) { for (let i = 0; i < n; i++) { time += dt; update(dt); swap = Math.min(1, swap + dt / 0.7); camera(canvas.width, canvas.height); } return this.state; }, keys, zoom(h) { vistaOff = true; vista = 0; zoom = target = h; } };
 start().catch(fail);

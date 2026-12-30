@@ -7,3 +7,6 @@ Buka `/prototypes/nave/` di dev server: WASD/klik/analog, zoom scroll/tombol/cub
 - `main.mjs` = runtime WebGL2 tanpa Three.js. `hero.mjs` = tokoh dari `../gate/layers`. Shader runtime ada di bagian bawah `shaders.mjs`.
 - Batas ukuran huruf: 20 dan 36 unit tinggi layar (`EDGES`), berganti per petak dengan jeda ±6% supaya tidak bolak-balik.
 - `node prototypes/nave/check.mjs` = uji gerak, tangga, tabrakan, titik pandang, zoom, dan sentuhan.
+
+Gambar contoh jalan masuk (belum disetujui, belum tersambung ke aula): `node prototypes/nave/cli.mjs front` dan `cli.mjs tunnel` dari `scene-front.mjs`,
+lalu buka `/prototypes/nave/?area=front` atau `?area=tunnel` dan atur kamera lewat `__nave.still({ cam, h, lod, cell, gain })`.

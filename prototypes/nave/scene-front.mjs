@@ -1,0 +1,54 @@
+// Jalan masuk The Glass Nave (gambar contoh): `front` = bangunan dari luar, `hall` = lorong menuju aula.
+import * as THREE from 'three';
+import { M, buildScene } from './scene.mjs';
+
+const kit = (scene) => {
+  const cube = new THREE.BoxGeometry(1, 1, 1);
+  const add = (g, mat, x, y, z, o = {}) => { const m = new THREE.Mesh(g); m.position.set(x, y, z); if (o.rot) m.rotation.set(...o.rot); if (o.scale) m.scale.set(...o.scale); m.userData = { mat, shadow: o.shadow ?? true, tone: o.tone ?? 1, ghost: o.ghost }; scene.add(m); return m; };
+  let seed = 11; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+  return { add, rnd, box: (mat, x, y, z, w, h, d, o = {}) => add(cube, mat, x, y, z, { ...o, scale: [w, h, d] }) };
+};
+export const AREAS = {
+  front: { map: { u0: -96, v0: -20, u1: 96, v1: 96 }, ppu: 12, near: -95, far: 95, sun: 130, lights: [[-6.5, 2.6, 8], [6.5, 2.6, 8], [0, -120, 0]], build: front, lods: [2.6, 4.2, 6.2], area: 1, slab: [9, 5.2] },
+  tunnel: { map: { u0: -34, v0: -19, u1: 34, v1: 20 }, ppu: 24, near: -75, far: 60, sun: 85, lights: [[-6.4, 2.1, 44], [6.4, 2.1, 44], [0, -90, 0]], build: tunnel, lods: [1, 1.5, 1.9], area: 2, slab: [3.2, 1.5] },
+};
+function front() {
+  const scene = new THREE.Scene(), { add, box, rnd } = kit(scene);
+  add(new THREE.PlaneGeometry(400, 240).rotateX(-Math.PI / 2), M.rock, 0, 0, 30, { tone: 0.8 });
+  add(new THREE.PlaneGeometry(400, 300), M.glow, 0, 60, -78, { shadow: false });
+  // Jalan dan tangga lebar menuju pintu
+  box(M.path, 0, 0.05, 42, 9, 0.12, 74);
+  for (let i = 0; i < 5; i++) box(M.trim, 0, (5 - i) * 0.2, 0.6 + i * 1.1, 22 + i * 2.4, (5 - i) * 0.4, 1.4);
+  // Badan utama: celah dalam setinggi bangunan di tengah, pintunya kecil di dasar celah.
+  for (const q of [-1, 1]) {
+    const h = q < 0 ? 86 : 71; box(M.wall, q * 14.5, h / 2, -12, 21, h, 22);
+    box(M.wall, q * 30, (q < 0 ? 66 : 58) / 2, -9, 12, q < 0 ? 66 : 58, 24, { tone: 0.95 });
+    box(M.wall, q * 42, (q < 0 ? 46 : 41) / 2, -7, 13, q < 0 ? 46 : 41, 24, { tone: 0.9 });
+    box(M.wall, q * 55, (q < 0 ? 25 : 17) / 2, -5, 14, q < 0 ? 25 : 17, 24, { tone: 0.85 });
+    box(M.trim, q * 14.5, 24, -0.6, 21.6, 1.6, 1.6); box(M.trim, q * 30, 24, 3.4, 12.6, 1.6, 1.6); // satu garis datar yang menyatukan massa
+    add(new THREE.CylinderGeometry(1, 0.6, 1.1, 8), M.iron, q * 6.5, 1.6, 8, { shadow: false }); box(M.trim, q * 6.5, 0.5, 8, 2, 1, 2);
+  }
+  box(M.wall, 0, 44, -8, 8.2, 76, 10, { tone: 0.6 }); box(M.wall, -3, 3, -8, 2.4, 6, 10, { tone: 0.6 }); box(M.wall, 3, 3, -8, 2.4, 6, 10, { tone: 0.6 }); add(new THREE.PlaneGeometry(3.6, 6), M.glow, 0, 3, -3.6, { shadow: false });
+  box(M.trim, 0, 6.4, -2.7, 6, 0.9, 1.2);
+  // Sudut kanan atas runtuh
+  [[8, 74, 7, 8], [13, 72.5, 4, 5], [17.5, 71.8, 5, 2.6], [22, 71, 3, 1.4], [27, 59.5, 5, 5], [33, 58.6, 4, 2.4], [38, 42, 4, 4], [45, 41.6, 5, 2]].forEach(([x, y, w, h]) => box(M.wall, x, y + h / 2 - 1, -11, w, h, 14, { rot: [0, 0, (rnd() - 0.5) * 0.05] }));
+  [[33, 3, 13, 11, 6, 8, 0.3], [46, 2.6, 17, 8, 5, 7, -0.2], [24, 1.8, 16, 6, 4, 5, 0.5], [57, 2, 13, 7, 4, 6, 0.2], [40, 1.4, 25, 5, 3, 4, -0.4]].forEach(([x, y, z, w, h, d, r]) => box(M.wall, x, y, z, w, h, d, { rot: [r * 0.5, r * 2, r * 0.7] }));
+  for (let i = 0; i < 80; i++) { const a = 0.4 + rnd() ** 2 * 2.6; box(i % 3 ? M.wall : M.trim, 41 + (rnd() - 0.5) * 48, a * 0.3, 9 + rnd() * 24, a * 1.3, a * 0.8, a, { rot: [rnd() - 0.5, rnd() * 3, rnd() - 0.5] }); }
+  // Deretan pilon di sepanjang jalan, sebagian patah atau roboh
+  [[14, 15, 12], [27, 15, 15], [40, 5, 15], [53, 15, 3.5], [66, 9, 14]].forEach(([z, l, r]) => { for (const [q, h] of [[-1, l], [1, r]]) { box(M.trim, q * 11, 0.5, z, 4.4, 1, 4.4); box(M.wall, q * 11, h / 2 + 1, z, 3, h, 3, { rot: [0, 0, h < 8 ? q * 0.04 : 0] }); } });
+  box(M.wall, -19, 1.5, 41, 10, 3, 3, { rot: [0.05, 0.25, 0.04] }); box(M.wall, 19, 1.4, 54, 11, 3, 3, { rot: [0.03, -0.3, -0.03] });
+  // Reruntuhan jauh
+  [[-84, 30, 13], [-70, 17, 9], [78, 24, 10], [90, 38, 12]].forEach(([x, h, w]) => box(M.wall, x, h / 2, -55, w, h, 8, { tone: 0.7 }));
+  scene.updateMatrixWorld(true); return { scene, colliders: [], drips: [[0, 0, -90]], boxes: [] };
+}
+function tunnel() {
+  const { scene } = buildScene(), { add, box, rnd } = kit(scene);
+  // Dinding depan aula dengan bukaan sempit yang tinggi, lalu rusuk lorong yang makin menyempit ke arah aula.
+  const z0 = 24, wide = [3, 3.9, 5, 6.3, 7.8, 9.6];
+  for (const q of [-1, 1]) box(M.wall, q * 33, 46, z0, 60, 92, 3); box(M.wall, 0, 52, z0, 6.2, 80, 3); box(M.trim, 0, 11.6, z0 + 1.6, 8, 1.2, 1);
+  wide.forEach((w, i) => { if (i) for (const q of [-1, 1]) { const broken = i === 4 && q > 0; box(M.wall, q * (w + 15), broken ? 3.2 : 20, z0 + i * 5.2, 30, broken ? 6.4 : 40, 3.2, { tone: 1 - i * 0.06 }); box(M.trim, q * (w + 0.6), 0.35, z0 + i * 5.2 + 0.4, 1.8, 0.7, 3.6); } });
+  box(M.wall, 0, 26, z0 + 16, 60, 2, 34, { ghost: true }); // atap: hanya menahan cahaya, tidak digambar
+  for (const q of [-1, 1]) { box(M.trim, q * 6.4, 0.5, 44, 1.2, 1, 1.2); add(new THREE.CylinderGeometry(0.6, 0.35, 0.7, 8), M.iron, q * 6.4, 1.3, 44, { shadow: false }); }
+  for (let i = 0; i < 46; i++) { const a = 0.15 + rnd() ** 2 * 0.95, q = rnd() < 0.72 ? 1 : -1; box(i % 3 ? M.wall : M.trim, q * (3.6 + rnd() * 4.6), a * 0.3, 36 + rnd() * 16, a * 1.3, a * 0.8, a, { rot: [rnd() - 0.5, rnd() * 3, rnd() - 0.5] }); }
+  scene.updateMatrixWorld(true); return { scene, colliders: [], drips: [[0, 0, -90]], boxes: [] };
+}

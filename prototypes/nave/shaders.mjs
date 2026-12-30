@@ -36,7 +36,7 @@ float heroShadow(vec3 l,vec3 p){
   if(t>.97||t<.03)return 1.;float y=mix(l.y,p.y,t);
   return mix(1.,smoothstep(.12,.42,length(l.xz+d*t-uPlayer.xz)),.85*smoothstep(2.5,1.9,y));
 }
-const float K=4.2553,CY=21.4;uniform float uFar;
+const float K=4.2553,CY=21.4;uniform float uFar,uArea; // uArea: 0 aula, 1 luar, 2 lorong
 const float TAB[9]=float[9](4.7,6.2,5.8,7.3,6.7,8.,6.8,6.3,4.7);const vec3 NIGHT=vec3(.50,.62,.90);
 float sky_=0.;
 vec3 glass(vec2 q){sky_=0.;vec2 w=q;q=(q-vec2(0.,CY))/K+vec2(0.,10.9); // jendela mawar: lima cincin, dominan ambar pucat dengan aksen biru dan merah
@@ -55,12 +55,24 @@ vec3 glass(vec2 q){sky_=0.;vec2 w=q;q=(q-vec2(0.,CY))/K+vec2(0.,10.9); // jendel
   float lead=mix(mix(.07,1.,smoothstep(.05,.15,s2-s1)),1.,uFar);
   return chip*mix(.5+.85*sg,.75+.45*sg,uFar)*lead*(.75+.4*g)*mix(.28+1.05*vn(w*1.1+sg*40.),.45+.8*vn(w*.22+9.),uFar)*smoothstep(.018,.045,edge);
 }
-vec3 sunAt(vec3 p){float t=(-16.-p.z)/uMoon.z;if(p.z<-15.4)return vec3(0.);return t<0.?vec3(0.):glass((p+uMoon*t).xy);}
-vec3 beam(vec3 p){ // cahaya di udara antara permukaan dan kamera
+vec3 skyAt(vec3 p){ // langit luar: bulan ada di balik bangunan, jadi siluetnya hitam di depan kabut terang
+  vec2 q=(p.xy-vec2(-6.,38.))*vec2(.8,1.);float g=exp(-dot(q,q)/2600.),b=vn(p.xy*vec2(.022,.075)+3.)*.65+vn(p.xy*vec2(.05,.2)+9.)*.35;
+  return mix(vec3(.030,.036,.052),vec3(.60,.63,.69),g*g*(.45+1.*b))+vec3(.10,.085,.07)*exp(-max(0.,p.y-2.)*.05);
+}
+vec3 doorAt(vec3 p){vec3 a=vec3(1.1,.72,.30),b=vec3(.2,.36,1.),r=vec3(.95,.18,.12);float h=vn(p.xy*vec2(1.3,1.7)+4.);return (h<.4?b:h<.62?a:h<.75?r:vec3(.95,.86,.7))*smoothstep(6.5,1.,p.y);} // sedikit cahaya kaca dari dalam
+vec3 sunAt(vec3 p){if(uArea==1.)return vec3(0.);float t=(-16.-p.z)/uMoon.z;if(p.z<-15.4)return vec3(0.);return t<0.?vec3(0.):glass((p+uMoon*t).xy);}
+vec3 beam(vec3 p){if(uArea==1.)return vec3(0.); // cahaya di udara antara permukaan dan kamera
   vec3 v=vec3(0.,uProj.x,uProj.y),s=vec3(0.);for(int i=0;i<BEAM;i++){vec3 q=p+v*(float(i)+.5)*(38.4/float(BEAM));s+=sunAt(q)*exp(-max(0.,q.z+16.)*.03);}
   return s/float(BEAM);
 }
 vec3 shade(vec3 p,vec3 n,float sky,float moon,vec3 vis,float wrap,bool self){
+  if(uArea==1.){
+    float up=step(.7,n.y),low=step(p.y,1.),road=low*smoothstep(8.,3.5,abs(p.x))*smoothstep(-2.,6.,p.z);
+    vec3 c=vec3(.13,.14,.17)*(.15+.85*sky)*(.5+.5*n.y)+vec3(.25,.26,.29)*max(0.,n.z)*(.15+.85*sky)*mix(.10,1.45,exp(-max(0.,p.y)*.05))*(.8+.4*vn(floor(p.xy/vec2(9.,5.2))*3.7))*(abs(p.x)<4.2?.35:1.);
+    c+=vec3(.92,.96,1.08)*moon*max(0.,dot(n,uMoon))*mix(1.5,mix(.09,.8,step(p.y,1.)),up)*mix(1.,.35+.9*vn(p.xz*vec2(.06,.12)),low);c+=vec3(.27,.26,.27)*road;if(self)c+=vec3(.5,.5,.55);
+    for(int i=0;i<3;i++){vec3 q=uLight[i]-p;float r2=dot(q,q);c+=uCol[i]*uPower[i]*(self?1.:vis[i])*max(0.,mix(dot(n,q)/sqrt(r2),.6,wrap))*2.2/(1.+r2*.05);}
+    return mix(c,vec3(.12,.13,.155),smoothstep(-20.,-50.,p.z)*.9);
+  }
   float far=smoothstep(4.,-16.,p.z);vec3 c=vec3(.13,.145,.18)*(.25+.75*sky)*(.5+.5*n.y)*mix(.85,1.,far)+vec3(.20,.185,.20)*far*far*(.45+.55*smoothstep(0.,45.,p.y));c+=vec3(.07,.075,.095)*(1.-far)*(.5+.5*n.z)+vec3(0.)*step(4.5,p.x)*smoothstep(.1,.3,p.y)*step(-9.5,p.z)*smoothstep(7.,3.,p.y)*smoothstep(15.,12.,p.x)*max(0.,dot(n,normalize(vec3(-.5,.8,.2))));if(self)c+=vec3(.42,.38,.36)+beam(p);
   vec2 sd=normalize(uMoon.xz),sq=uPlayer.xz-p.xz;float along=dot(sq,sd),sh=self?1.:1.-.93*step(0.,along)*(1.-smoothstep(.2,.34,length(sq-sd*along)))*step(p.y+along*uMoon.y/length(uMoon.xz),1.75);
   c+=sunAt(p)*sh*3.1*moon*max(0.,mix(dot(n,uMoon),.62,wrap));
@@ -71,7 +83,8 @@ vec3 shade(vec3 p,vec3 n,float sky,float moon,vec3 vis,float wrap,bool self){
     float v=i<3?vis[i]*(self?1.:heroShadow(uLight[i],p)):self&&i==4?.3:1.;
     c+=uCol[i]*uPower[i]*v*l/(1.+r2*k)*smoothstep(reach,reach*.35,sqrt(r2));
   }
-  c*=mix(.10,1.,smoothstep(46.,20.,length((p-vec3(0.,CY-4.,-16.))*vec3(1.,.85,.62))));
+  if(uArea==2.&&p.z>22.4)c=c*1.2+vec3(.10,.10,.125)*max(0.,n.z)*(.3+.7*sky)+(vec3(.34,.29,.27)*max(0.,.35+.65*n.y)+vec3(.12,.12,.17)*max(0.,n.z))*exp(-max(0.,p.z-24.)*.055)*exp(-max(0.,p.y)*.05),c*=mix(.38,1.,smoothstep(17.,5.,abs(p.x)));
+  else c*=mix(.10,1.,smoothstep(46.,20.,length((p-vec3(0.,CY-4.,-16.))*vec3(1.,.85,.62))));
   if(!self)c*=1.-.62*exp(-dot((p.xz-uPlayer.xz)*vec2(1.,1.2),(p.xz-uPlayer.xz)*vec2(1.,1.2))*4.5)*step(p.y,.35);
   // Kabut gelap di balik tembok dan di tepi peta.
   return c;
@@ -98,18 +111,19 @@ void main(){ // satu piksel target = satu sel huruf
     c=mix(c,c*.55+vec3(.045,.065,.12)*(.4+rip),w);
     for(int i=0;i<3;i++){vec3 q=uLight[i]-p;c+=vec3(1.,.42,.12)*uPower[i]*s.vis[i]*w*exp(-abs(q.x)*1.6)*exp(-abs(q.z)*.32)*rip*.55;}
   }
-  if(own==10){c=glass(p.xy)*.8+.01;if(sky_>.5){float cl=vn(p.xy*vec2(.5,.9)+uView.w*.05);c=mix(vec3(.035,.05,.085),vec3(.13,.17,.25),cl*cl)*step(.02,c.b);}}
+  if(own==10&&uArea==1.)c=p.z>-40.?doorAt(p):skyAt(p);
+  else if(own==10){c=glass(p.xy)*.8+.01;if(sky_>.5){float cl=vn(p.xy*vec2(.5,.9)+uView.w*.05);c=mix(vec3(.035,.05,.085),vec3(.13,.17,.25),cl*cl)*step(.02,c.b);}}
   else if(own>0)c+=beam(p)*.95*smoothstep(66.,34.,p.z+16.)*(.45+.55*s.detail);
   float lum=dot(c,vec3(.3,.55,.15));
   if(own==7)lum=max(lum,.02);
   float lv=clamp(pow(lum*1.55,.5),0.,1.);
   if(has&&(own==2||own==8||own==15)){float f=smoothstep(-.3,.62,inner+(r-.5)*.2);lv*=mix(.16,1.,f);c*=mix(.4,1.,f);lum*=mix(.4,1.,f);}
-  float row=own==2?1.:own==5||own==13?2.:own==15?3.:own==4||own==8?4.:own==11||own==14?5.:own==7?6.:0.;
+  float row=own==2?1.:own==5||own==13?2.:own==15?3.:own==4||own==8||(own==10&&uArea==1.)?4.:own==11||own==14?5.:own==7?6.:0.;
   float level=floor(clamp(lv*8.+(r-.5)*.4,0.,7.99)),var=own==2||own==3?floor(h21(cell+3.7)*4.):mod(cell.x+cell.y,2.);
   if(edge<255){row=15.;level=0.;var=float(edge);c=c*1.3+vec3(.018,.022,.034);lum=dot(c,vec3(.3,.55,.15));lv=clamp(pow(lum*1.55,.5),0.,1.);}
-  else if(own==4||own==5||own==13){ // benda di depan benda lain dari bahan yang sama
+  else if(own==4||own==5||own==13||(own==3&&uArea==1.)){ // benda di depan benda lain dari bahan yang sama
     float dl=fetchS(mid-vec2(cs.x,0.)).d-s.d,dr=fetchS(mid+vec2(cs.x,0.)).d-s.d,e=.55/(uProj.w-uProj.z);
-    if(dl>e||dr>e){row=7.;level=0.;var=dl>e?0.:1.;c=c*1.35+vec3(.018,.022,.034);}
+    if(dl>e||dr>e){row=7.;level=0.;var=dl>e?0.:1.;c=c*1.35+vec3(.018,.022,.034);if(uArea==1.){c+=vec3(.07,.075,.09);lum=dot(c,vec3(.3,.55,.15));lv=clamp(pow(lum*1.55,.5),0.,1.);}}
   }
   vec3 col=c/(lum+.05)*mix(.05,1.,lv)*(.55+.45*lv)*1.12,bg=c*.09*smoothstep(.3,1.,inner)+(own==10?c*.1:vec3(0.))+beam(p)*.05;
   vec3 sum=col+bg;sum/=max(1.,max(sum.r,max(sum.g,sum.b)));o=vec4(sum,1.);o2=vec4((level*4.+var)/255.,row/255.,s.d,clamp(dot(bg,vec3(1.))/max(dot(col+bg,vec3(1.)),.001),0.,1.));float dd=floor(s.d*4095.+.5);o3=vec4(floor(dd/16.)/255.,mod(dd,16.)*16./255.,float(own==10),1.);
@@ -165,7 +179,7 @@ vec4 look(usampler2D s,vec4 g,vec2 m,vec4 best,inout float back){
   else{
     vec2 sd=normalize(uMoon.xz),sq=uPlayer.xz-p.xz;
     // Lantai lebih redup dari kaca, paling tenang di sekitar karakter dan di tepi depan, supaya karakter tetap terbaca.
-    if((e.r&15u)==1u)c*=mix(.62,.85,uCalm)*mix(1.,mix(.42,1.,smoothstep(.5,2.6,length(sq*vec2(1.,.55)))),1.-uCalm)*smoothstep(24.,12.,p.z);float al=dot(sq,sd),low=step(p.y,uPlayer.y+.6);
+    if((e.r&15u)==1u)c*=mix(.62,.85,uCalm)*mix(1.,mix(.42,1.,smoothstep(.5,2.6,length(sq*vec2(1.,.55)))),1.-uCalm)*(uArea==0.?smoothstep(24.,12.,p.z):1.);float al=dot(sq,sd),low=step(p.y,uPlayer.y+.6);
     c*=1.-.72*low*step(0.,al)*smoothstep(.36,.2,length(sq-sd*al))*smoothstep(3.4,2.2,al);
     c*=1.-.6*low*exp(-dot(sq*vec2(1.,1.2),sq*vec2(1.,1.2))*4.5);
     for(int i=0;i<2;i++)c*=1.+uFlick[i]*smoothstep(8.,1.,length(p-uLight[i]));

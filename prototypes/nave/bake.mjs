@@ -1,17 +1,18 @@
 // Bake environment (dev only): scene Three.js → material, detail, normal, depth, dan visibilitas cahaya per piksel peta.
 import * as THREE from 'three';
 import { buildScene, FIRE, TORCHES } from './scene.mjs';
+import { AREAS } from './scene-front.mjs';
 import { packWorld, PLANES } from './format.mjs';
 import { b64encode } from '/src/shared/format.ts';
 
 // bake.html = gerbang, bake.html?area=village = desa.
-const inVillage = false;
+const inVillage = false, AREA = AREAS[new URLSearchParams(location.search).get('area')];
 const status = document.getElementById('status');
 // Peta dalam unit layar kamera ortografik (u = kanan, v = atas). 24 piksel per unit.
-const MAP = { u0: -54, v0: -12, u1: 54, v1: 74 }, PPU = 24;
+const MAP = AREA?.map ?? { u0: -54, v0: -12, u1: 54, v1: 74 }, PPU = AREA?.ppu ?? 24, SUN = AREA?.sun ?? 75, SLAB = AREA?.slab ?? [3.2, 1.5], LIGHTS = AREA?.lights ?? [FIRE, ...TORCHES];
 const W = (MAP.u1 - MAP.u0) * PPU, H = Math.round((MAP.v1 - MAP.v0) * PPU);
 const PITCH = 0.245, S = Math.sin(PITCH), C = Math.cos(PITCH);
-const NEAR = -60, FAR = 60; // rentang depth sepanjang arah kamera
+const NEAR = AREA?.near ?? -60, FAR = AREA?.far ?? 60; // rentang depth sepanjang arah kamera
 
 // Jarak ke jalan batu (negatif = jalan).
 const PATH_GATE = `float pathMask(vec2 p){ // jalan utama berkelok, cabang ke api unggun dan pedang
@@ -55,7 +56,7 @@ void surface(out int m,out float detail,out vec3 n){
   }else if(mat==2){vec2 g=vP.xz/vec2(2.4,1.9);g.x+=mod(floor(g.y),2.)*.5;vec2 id=floor(g),q=fract(g);float e=min(min(q.x,1.-q.x)*2.4,min(q.y,1.-q.y)*1.9);detail=(.6+.3*h21(id))*mix(.3,1.,smoothstep(.03,.12,e))*(.75+.35*f);
   }else if(mat==3||mat==4||mat==12){
     vec2 q;if(abs(n.y)>.6)q=vP.xz;else q=vec2(dot(vP.xz,normalize(vec2(n.z,-n.x)+1e-5)),vP.y);
-    vec2 s=mat==4?vec2(1.6,.8):vec2(3.2,1.5);float row=floor(q.y/s.y);q.x+=mod(row,2.)*s.x*.5+h21(vec2(row,3.))*.2;
+    vec2 s=mat==4?vec2(1.6,.8):vec2(${SLAB.map((v) => v.toFixed(2))});float row=floor(q.y/s.y);q.x+=mod(row,2.)*s.x*.5+h21(vec2(row,3.))*.2;
     vec2 id=vec2(floor(q.x/s.x),row),r=fract(vec2(q.x/s.x,q.y/s.y));
     float e=min(min(r.x,1.-r.x)*s.x,min(r.y,1.-r.y)*s.y);
     float brick=.72+.28*h21(id);
@@ -73,7 +74,7 @@ const make = (body, extra = {}) => new THREE.ShaderMaterial({
 });
 
 async function run() {
-  const { scene, colliders, drips, boxes = [] } = buildScene();
+  const { scene, colliders, drips, boxes = [] } = (AREA?.build ?? buildScene)();
   const meshes = []; scene.traverse((o) => o.isMesh && meshes.push(o));
   const renderer = new THREE.WebGLRenderer({ antialias: false });
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
@@ -87,7 +88,7 @@ async function run() {
   function draw(material, to, camera, casters = false) {
     let set = variants.get(material);
     if (!set) variants.set(material, (set = meshes.map((m) => { const c = material.clone(); for (const k in material.uniforms) if (k !== 'mat' && k !== 'tone') c.uniforms[k] = material.uniforms[k]; if (c.uniforms.mat) { c.uniforms.mat.value = m.userData.mat; c.uniforms.tone.value = m.userData.tone; } return c; })));
-    meshes.forEach((m, i) => { m.material = set[i]; m.visible = !casters || m.userData.shadow; });
+    meshes.forEach((m, i) => { m.material = set[i]; m.visible = casters ? m.userData.shadow : !m.userData.ghost; });
     renderer.setRenderTarget(to); renderer.clear(); renderer.render(scene, camera);
   }
 
@@ -101,14 +102,14 @@ async function run() {
   const size = 2048;
   const floatTarget = { type: THREE.FloatType, format: THREE.RGBAFormat, minFilter: THREE.NearestFilter, magFilter: THREE.NearestFilter };
   const shadow = new THREE.WebGLRenderTarget(size, size, floatTarget);
-  const sun = new THREE.OrthographicCamera(-75, 75, 75, -75, 1, 260);
+  const sun = new THREE.OrthographicCamera(-SUN, SUN, SUN, -SUN, 1, 320);
   const sunDepth = make(`void main(){gl_FragColor=vec4(gl_FragCoord.z,0.,0.,1.);}`);
   const sunU = { map: { value: shadow.texture }, vp: { value: new THREE.Matrix4() }, dir: { value: new THREE.Vector3() } };
   const sunTest = make(`uniform sampler2D map;uniform mat4 vp;uniform vec3 dir;
     void main(){vec3 n=normalize(vN);if(!gl_FrontFacing)n=-n;float l=mat==6?1.:step(0.,dot(n,dir));vec3 p=(vp*vec4(vP+n*.07,1.)).xyz*.5+.5;float z=texture2D(map,p.xy).r;gl_FragColor=vec4(vec3(l*((z==0.||p.z-.0009<z)?1.:0.)),1.);}`, sunU);
   const accumulate = (sum, k) => { const d = read(); for (let i = 0; i < sum.length; i++) sum[i] += d[i * 4] * k; };
   function light(dir, sum, k) {
-    sun.position.copy(dir).multiplyScalar(120); sun.up.set(0, 1, 0); if (Math.abs(dir.y) > 0.98) sun.up.set(0, 0, 1);
+    sun.position.copy(dir).multiplyScalar(150); sun.up.set(0, 1, 0); if (Math.abs(dir.y) > 0.98) sun.up.set(0, 0, 1);
     sun.lookAt(0, 0, 0); sun.updateMatrixWorld();
     draw(sunDepth, shadow, sun, true);
     sunU.vp.value.multiplyMatrices(sun.projectionMatrix, sun.matrixWorldInverse); sunU.dir.value.copy(dir);
@@ -129,7 +130,7 @@ async function run() {
   const dist = make(`uniform vec3 at;void main(){gl_FragColor=vec4(distance(vP,at),0.,0.,1.);}`, { at: cubeU.at });
   const cubeTest = make(`uniform vec3 at;uniform samplerCube env;void main(){vec3 n=normalize(vN);if(!gl_FrontFacing)n=-n;vec3 q=vP+n*.06-at;float z=textureCube(env,vec3(-q.x,q.y,q.z)).r;float z2=length(q);gl_FragColor=vec4(vec3((z==0.||z2-.06<z)?1.:0.),1.);}`, cubeU);
   const points = [];
-  for (const [li, at] of [FIRE, ...TORCHES].entries()) {
+  for (const [li, at] of LIGHTS.entries()) {
     status.textContent = `Light ${li + 1}/3`; await new Promise((f) => setTimeout(f));
     const sum = new Float32Array(W * H), N = 8;
     for (let i = 0; i < N; i++) {
@@ -150,7 +151,7 @@ async function run() {
     data[o + 6] = (q4(sky[i]) << 4) | q4(points[0][i]);
     data[o + 7] = (q4(points[1][i]) << 4) | q4(points[2][i]);
   }
-  const header = { width: W, height: H, ppu: PPU, u0: MAP.u0, v0: MAP.v0, sin: S, cos: C, near: NEAR, far: FAR, moon: moonDir.toArray(), lights: [FIRE, ...TORCHES], colliders, boxes, drips };
+  const header = { width: W, height: H, ppu: PPU, u0: MAP.u0, v0: MAP.v0, sin: S, cos: C, near: NEAR, far: FAR, moon: moonDir.toArray(), lights: LIGHTS, colliders, boxes, drips };
   const gz = new Uint8Array(await new Response(new Blob([packWorld(header, data)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
   window.__worldBake = b64encode(gz);
   const save = document.getElementById('save'); save.href = URL.createObjectURL(new Blob([gz])); save.hidden = false;
