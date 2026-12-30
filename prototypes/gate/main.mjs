@@ -1,5 +1,6 @@
 // Runtime area gerbang: WebGL2 polos, tanpa Three.js. Environment dari gate.world, karakter dari .bake.
 import '@fontsource/jetbrains-mono/700.css';
+import '@fontsource/cinzel/latin-600.css';
 import { unpackFrames, unpackWorld } from './format.mjs';
 import * as SH from './shaders.mjs';
 import { SIZES, buildCells } from './cells.mjs';
@@ -18,12 +19,25 @@ const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 const ZOOM = { min: 0.8, max: 17, start: 13 }; // tinggi layar dalam unit dunia
 const SPEED = 3.4, HERO_HEIGHT = 2.75;
-const PLACES = [{ name: 'Campfire', x: -5.2, z: 0.6, r: 2.3 }, { name: 'Sword in the Stone', x: 5.3, z: 0.6, r: 2.3 }, { name: 'Castle Gate', x: 0, z: -7, r: 2.2 }];
+// Gerbang dan desa berbagi satu koordinat pemain (milik gerbang). Peta desa punya koordinat sendiri: z desa = z + VILLAGE_Z.
+const VILLAGE_Z = 16, WALL = -6.6, DOOR = 1.2; // batas depan tembok dan setengah lebar bukaan
+const SITE = 'https://atsal.web.id';
+const PLACES = [{ name: 'Campfire', x: -5.2, z: 0.6, r: 2.3 }, { name: 'Sword in the Stone', x: 5.3, z: 0.6, r: 2.3 }, { name: 'Castle Gate', x: 0, z: -5.4, r: 1.7 }];
+// tag = posisi papan nama (x, tinggi, z) di peta desa.
+const VILLAGE_PLACES = [
+  { name: 'Quest Board', page: 'Work', text: 'See the projects', href: '/quests', x: 5.2, z: 3.5, r: 1.9, tag: [5.2, 3.35, 2.4] },
+  { name: 'Tavern', page: 'Customize', text: 'Customize the hero', href: '/tavern', x: -8.7, z: -0.9, r: 2, tag: [-9.4, 5.2, -2] },
+  { name: 'The Library', page: 'About', text: 'Read the lore', href: '/lore', x: 0, z: -4.3, r: 2, tag: [0, 7.3, -5.6] },
+  { name: 'Raven Tower', page: 'Contact', text: 'Send a raven', href: '/raven', x: 9.6, z: -1.6, r: 2, tag: [9.6, 6.6, -2.6] },
+].map((p) => ({ ...p, z: p.z - VILLAGE_Z }));
 
 const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPreference: 'high-performance' });
 const player = { x: 0.2, z: 1.9, yaw: 180 }, follow = { x: 0.2, z: 1.9 }, keys = new Set();
 let zoom = ZOOM.start, targetZoom = ZOOM.start, destination = null, moving = false, raining = true, wet = 1, time = 3, stuck = 0;
 let world, ppu = 60, cam = [0, 0];
+// Area = peta + tekstur + rumputnya. `inside` 0..1 = posisi kamera; `crossing` = detik berjalan dalam transisi pintu.
+let gate, village = null, crossing = 0, inside = 0, entered = false, zoomEase = 5, outsideZoom = ZOOM.start;
+const CROSS = 1.25, smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 // Zoom dekat: kamera bergeser ke arah kursor supaya wajah, pedang, dan sayap bisa diperiksa.
 const look = { x: 0, y: 0, tx: 0, ty: 0 };
 
@@ -86,8 +100,8 @@ function buildAtlas() {
 const toMap = (x, y, z) => [x, y * world.header.cos - z * world.header.sin];
 
 // Titik tumbuh: titik acak pada peta yang materialnya rumput/daun. Posisi dunia dari depth.
-function growBlades(count) {
-  const { width: w, height: h, near, far, sin, cos } = world.header, { a, b } = world, map = world.header;
+function growBlades(count, area) {
+  const { width: w, height: h, near, far, sin, cos } = area.header, { a, b } = area, map = area.header;
   const out = new Float32Array(count * 14); let n = 0, seed = 99;
   const rnd = () => ((seed = (Math.imul(seed, 1664525) + 1013904223) >>> 0) / 4294967296);
   for (let i = 0; i < count; i++) {
@@ -200,19 +214,19 @@ function initMotes() {
   for (const i of [0, 1]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, i * 16); gl.vertexAttribDivisor(i, 1); }
   gl.bindVertexArray(null);
 }
-function fillMotes() {
-  const { near, far } = world.header;
+function fillMotes(dz) {
+  const { near, far, sin, cos } = world.header;
   motes.list.forEach((p, i) => {
     const k = p.age / p.life, g = p.def.glyphs, t = k * (p.def.colors.length - 1), a = hex(p.def.colors[Math.floor(t)]), b = hex(p.def.colors[Math.min(p.def.colors.length - 1, Math.floor(t) + 1)]), m = t % 1;
-    moteData.set([p.x, p.y, (p.d - near) / (far - near), p.size, ...a.map((v, c) => (v + (b[c] - v) * m) * 1.15), motes.glyphs.indexOf(g[Math.min(g.length - 1, Math.floor(k * g.length))])], i * 8);
+    moteData.set([p.x, p.y - dz * sin, (p.d - dz * cos - near) / (far - near), p.size, ...a.map((v, c) => (v + (b[c] - v) * m) * 1.15), motes.glyphs.indexOf(g[Math.min(g.length - 1, Math.floor(k * g.length))])], i * 8);
   });
   gl.bindBuffer(gl.ARRAY_BUFFER, moteBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, moteData, 0, motes.list.length * 8);
 }
 /** Lampu rune/aura: titik tengah item di dunia. */
-function glowLight(kind) {
+function glowLight(kind, dz) {
   const c = motes.center[kind]; if (!figure?.[kind] || !c) return { at: [0, -50, 0], power: 0, color: [0, 0, 0] };
   const { sin, cos } = world.header, [x, y, z] = c;
-  return { at: [player.x + x, y * cos - z * sin, player.z - y * sin - z * cos], power: (kind === 'rune' ? 1 : 0.5) * (reduced ? 1 : 0.88 + Math.sin(time * 13) * 0.07 + Math.sin(time * 31) * 0.05), color: hex(figure[kind].def.glow).map((v) => v ** 1.4 * 1.5) };
+  return { at: [player.x + x, y * cos - z * sin, player.z + dz - y * sin - z * cos], power: (kind === 'rune' ? 1 : 0.5) * (reduced ? 1 : 0.88 + Math.sin(time * 13) * 0.07 + Math.sin(time * 31) * 0.05), color: hex(figure[kind].def.glow).map((v) => v ** 1.4 * 1.5) };
 }
 
 let hero;
@@ -252,31 +266,44 @@ function drawHeroCanvas() {
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
 }
 /** Langit, bulan, dan visibilitas lampu di kaki karakter, dihaluskan supaya tidak melompat antar piksel. */
-let env = null;
-function heroEnv() {
-  const { u0, v0, ppu: k, width: w, height: h } = world.header, [u, v] = toMap(player.x, 0.05, player.z);
+function heroEnv(area) {
+  const { u0, v0, ppu: k, width: w, height: h } = world.header, [u, v] = toMap(player.x, 0.05, player.z + area.dz);
   const o = (clamp(Math.floor((v - v0) * k), 0, h - 1) * w + clamp(Math.floor((u - u0) * k), 0, w - 1)) * 4, { a, b } = world;
   const now = [b[o + 2] >> 4, a[o] & 15, b[o + 2] & 15, b[o + 3] >> 4, b[o + 3] & 15].map((x) => x / 15);
-  return (env = env && !reduced ? env.map((p, i) => p + (now[i] - p) * 0.15) : now);
+  return (area.env = area.env && !reduced ? area.env.map((p, i) => p + (now[i] - p) * 0.15) : now);
 }
 /** Cahaya di posisi karakter gaya lama: satu warna untuk seluruh badan. */
-function heroGlow(power) {
-  const { u0, v0, ppu: k, width: w, height: h, lights } = world.header, [u, v] = toMap(player.x, 0.05, player.z);
+function heroGlow(power, area) {
+  const { u0, v0, ppu: k, width: w, height: h, lights } = world.header, [u, v] = toMap(player.x, 0.05, player.z + area.dz);
   const o = (clamp(Math.floor((v - v0) * k), 0, h - 1) * w + clamp(Math.floor((u - u0) * k), 0, w - 1)) * 4;
   const vis = [world.b[o + 2] & 15, world.b[o + 3] >> 4, world.b[o + 3] & 15], sky = (world.b[o + 2] >> 4) / 15, moon = (world.a[o] & 15) / 15;
   const c = [0.66, 0.62, 0.68].map((b) => b * (0.45 + 0.55 * sky) + moon * 0.5);
-  lights.forEach(([x, y, z], i) => { const r2 = (x - player.x) ** 2 + (y - 1) ** 2 + (z - player.z) ** 2, f = (power[i] * vis[i]) / 15 / (1 + r2 * (i ? 0.3 : 0.2)); c[0] += f * 1.25; c[1] += f * 0.72; c[2] += f * 0.34; });
-  return (heroLight = heroLight ? heroLight.map((p, i) => p + (c[i] - p) * 0.12) : c);
+  lights.forEach(([x, y, z], i) => { const r2 = (x - player.x) ** 2 + (y - 1) ** 2 + (z - player.z - area.dz) ** 2, f = (power[i] * vis[i]) / 15 / (1 + r2 * (i ? 0.3 : 0.2)); c[0] += f * 1.25; c[1] += f * 0.72; c[2] += f * 0.34; });
+  return (area.glow = area.glow ? area.glow.map((p, i) => p + (c[i] - p) * 0.12) : c);
 }
-let heroLight = null;
 
-function collide(p) {
-  p.x = clamp(p.x, -13, 13); p.z = clamp(p.z, -8.4, 9.6);
-  for (const [x, z, r] of world.header.colliders) {
-    const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz), R = r + 0.28;
-    if (d < R) { const k = d > 0.001 ? R / d : 1; p.x = x + dx * k; p.z = z + dz * k; }
+/** Geser titik keluar dari benda di satu area. dz = selisih z area itu terhadap koordinat pemain. */
+function pushOut(p, { header: H }, dz) {
+  for (const [x, z, r] of H.colliders) {
+    const dx = p.x - x, dy = p.z + dz - z, d = Math.hypot(dx, dy), R = r + 0.28;
+    if (d < R) { const k = d > 0.001 ? R / d : 1; p.x = x + dx * k; p.z = z + dy * k - dz; }
   }
-  if (p.z < -5.2 && Math.abs(p.x) > 1.2 && p.z < -6.6) { if (Math.abs(p.x) < 2) p.x = Math.sign(p.x) * 1.2; else p.z = Math.max(p.z, -6.6); }
+  for (const [x0, z0, x1, z1] of H.boxes ?? []) {
+    const z = p.z + dz, out = [p.x - x0 + 0.28, x1 + 0.28 - p.x, z - z0 + 0.28, z1 + 0.28 - z], m = Math.min(...out);
+    if (m > 0) { const i = out.indexOf(m); if (i === 0) p.x -= m; else if (i === 1) p.x += m; else if (i === 2) p.z -= m; else p.z += m; }
+  }
+}
+function collide(p) {
+  // Lorong gerbang: satu-satunya jalan tembus. Selama peta desa belum siap, pemain tertahan di ambang.
+  const back = WALL - 1.2, was = player.z;
+  if (was >= WALL) {
+    p.x = clamp(p.x, -13, 13); p.z = Math.min(p.z, 9.6); pushOut(p, gate.world, 0);
+    if (p.z < WALL && (Math.abs(p.x) > DOOR || !village)) p.z = WALL;
+  } else if (was <= back) {
+    p.x = clamp(p.x, -15, 15); p.z = Math.max(p.z, -9 - VILLAGE_Z); pushOut(p, village.world, VILLAGE_Z);
+    if (p.z > back && Math.abs(p.x) > DOOR) p.z = back;
+  }
+  if (p.z < WALL && p.z > back) p.x = clamp(p.x, -DOOR, DOOR);
   return p;
 }
 function update(dt) {
@@ -296,39 +323,105 @@ function update(dt) {
   }
   const ease = reduced ? 1 : 1 - Math.exp(-dt * 5);
   follow.x += (player.x - follow.x) * ease; follow.z += (player.z - follow.z) * ease;
-  zoom += (targetZoom - zoom) * ease; look.x += (look.tx - look.x) * ease; look.y += (look.ty - look.y) * ease; wet += ((raining ? 1 : 0.35) - wet) * dt * 0.4;
-  const near = PLACES.find((p) => Math.hypot(p.x - player.x, p.z - player.z) < p.r), label = $('place');
-  label.classList.toggle('on', !!near); if (near && label.textContent !== near.name) label.textContent = near.name;
+  zoom += (targetZoom - zoom) * (reduced ? 1 : 1 - Math.exp(-dt * zoomEase)); look.x += (look.tx - look.x) * ease; look.y += (look.ty - look.y) * ease; wet += ((raining ? 1 : 0.35) - wet) * dt * 0.4;
+  // Lewat pintu: histeresis kecil supaya berdiri di ambang tidak bolak-balik.
+  const now = village && (entered ? player.z < -5.5 : player.z < -5.9 && (Math.abs(player.x) < 1.6 || player.z < WALL - 0.2));
+  if (now !== entered) {
+    entered = !!now; zoomEase = 1.3;
+    if (entered) { outsideZoom = targetZoom; targetZoom = Math.max(targetZoom, 15.5); } else targetZoom = outsideZoom;
+  }
+  crossing = reduced ? (entered ? CROSS : 0) : clamp(crossing + (entered ? dt : -dt), 0, CROSS);
+  inside += ((entered ? 1 : 0) - inside) * (reduced ? 1 : 1 - Math.exp(-dt * 1.8));
+  const near = (entered ? VILLAGE_PLACES : PLACES).find((p) => Math.hypot(p.x - player.x, p.z - player.z) < p.r) ?? (crossing === CROSS && player.z > -9 && Math.cos((player.yaw * Math.PI) / 180) > 0.5 ? { name: 'Way back outside' } : null), label = $('place');
+  const plain = near && !near.href ? near : null;
+  label.classList.toggle('on', !!plain); if (plain && label.textContent !== plain.name) label.textContent = plain.name;
+  showCard(near?.href ? near : null);
+}
+/** Kartu tempat di desa: nama, isi halaman, dan tautan ke situs. */
+let card = null;
+function showCard(place) {
+  if (place === card) return;
+  card = place; $('card').hidden = !place;
+  if (place) { $('card-name').textContent = place.name; $('card-text').textContent = place.text; $('enter').href = SITE + place.href; $('enter').setAttribute('aria-label', `Enter ${place.name}: ${place.text} (opens in a new tab)`); }
+}
+/** Papan nama di atas bangunan. Tautan biasa, jadi halaman bisa dibuka tanpa berjalan. */
+const tags = VILLAGE_PLACES.map((p) => {
+  const a = document.createElement('a'); a.href = SITE + p.href; a.target = '_blank'; a.rel = 'noopener'; a.innerHTML = '<b></b><span></span>';
+  a.firstChild.textContent = p.name; a.lastChild.textContent = p.page; $('tags').append(a); return a;
+});
+function placeTags() {
+  const k = ppu / (canvas.width / stage.clientWidth), show = entered && inside > 0.8;
+  $('tags').hidden = !show; if (!show) return;
+  VILLAGE_PLACES.forEach((p, i) => {
+    const [u, v] = toMap(p.tag[0], p.tag[1], p.tag[2] - VILLAGE_Z), x = stage.clientWidth / 2 + (u - cam[0]) * k, y = stage.clientHeight / 2 - (v - cam[1]) * k;
+    tags[i].style.transform = `translate(${Math.round(x)}px,${Math.round(Math.max(y, 118))}px) translate(-50%,-100%)`;
+    tags[i].classList.toggle('off', p === card || x < 60 || x > stage.clientWidth - 60 || y < 40 || y > stage.clientHeight);
+  });
 }
 
-let progs, blades, dripVao, empty, cells;
+let progs, empty;
 function resize() {
   const dpr = Math.min(devicePixelRatio || 1, 2);
   const w = Math.round(stage.clientWidth * dpr), h = Math.round(stage.clientHeight * dpr);
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
 }
-const zoomBy = (k) => { targetZoom = clamp(targetZoom * k, ZOOM.min, ZOOM.max); };
+const zoomBy = (k) => { zoomEase = 5; targetZoom = clamp(targetZoom * k, ZOOM.min, ZOOM.max); };
 function render() {
-  const H = world.header, w = canvas.width, h = canvas.height;
-  const mapW = H.width / H.ppu, mapH = H.height / H.ppu;
+  const w = canvas.width, h = canvas.height, map = (a) => { const { u0, v0, width, height, ppu: k } = a.world.header; return { u0, v0: v0 + a.dz * a.world.header.sin, w: width / k, h: height / k }; };
   // Zoom dibatasi agar tepi peta tidak terlihat, termasuk di layar lebar.
-  const limit = Math.min(ZOOM.max, (mapW - 6) * (h / w), mapH - 5);
+  const G = map(gate), limit = Math.min(ZOOM.max, (G.w - 6) * (h / w), G.h - 5);
   targetZoom = clamp(targetZoom, Math.min(ZOOM.min, limit), limit); zoom = Math.min(zoom, limit);
   ppu = h / zoom;
   const hw = w / ppu / 2, hh = zoom / 2, close = clamp((4.5 - zoom) / 2.5, 0, 1), [fu, fv] = toMap(follow.x + look.x * 1.5 * close, 1.1 + (0.45 + look.y * 1.2) * close, follow.z);
-  cam = [clamp(fu, H.u0 + 3 + hw, H.u0 + mapW - 3 - hw), clamp(fv + Math.max(0, zoom - 5) * 0.3, H.v0 + 1 + hh, H.v0 + mapH - hh)];
-  const t = reduced ? 3 : time;
-  const glows = [glowLight('rune'), glowLight('aura')];
+  const aim = (M, up) => [clamp(fu, M.u0 + 3 + hw, M.u0 + M.w - 3 - hw), clamp(fv + Math.max(0, zoom - 5) * up, M.v0 + 1 + hh, M.v0 + M.h - hh)];
+  cam = aim(G, 0.3);
+  if (village && inside > 0.001) { const b = aim(map(village), 0.42), k = inside * inside * (3 - 2 * inside); cam = cam.map((v, i) => v + (b[i] - v) * k); }
+  // Di dekat pintu kedua area digambar lalu digabung; selain itu cukup satu.
+  const frameKeep = smooth(5.6, 7.8, player.z + VILLAGE_Z), both = village && crossing > 0 && (crossing < CROSS || frameKeep > 0);
+  if (both) {
+    const t = targets(w, h);
+    for (const [i, a] of [gate, village].entries()) {
+      gl.bindFramebuffer(gl.FRAMEBUFFER, t.fb); renderArea(a);
+      gl.bindFramebuffer(gl.READ_FRAMEBUFFER, t.fb); gl.bindFramebuffer(gl.DRAW_FRAMEBUFFER, t.out[i].fb);
+      gl.blitFramebuffer(0, 0, w, h, 0, 0, w, h, gl.COLOR_BUFFER_BIT, gl.NEAREST);
+    }
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h);
+    gl.disable(gl.BLEND); gl.disable(gl.DEPTH_TEST);
+    t.out.forEach((o, i) => { gl.activeTexture(gl.TEXTURE9 + i); gl.bindTexture(gl.TEXTURE_2D, o.tex); });
+    const { p, u } = progs.door, H = gate.world.header; gl.useProgram(p); gl.bindVertexArray(empty);
+    gl.uniform1i(u.uOut, 9); gl.uniform1i(u.uIn, 10); gl.uniform4f(u.uCam, cam[0], cam[1], ppu, frameKeep); gl.uniform2f(u.uRes, w, h); gl.uniform2f(u.uTilt, H.sin, H.cos);
+    const c = crossing;
+    gl.uniform4f(u.uFade, smooth(0, 0.6, c), smooth(0.3, 1.15, c), 1 - 0.8 * smooth(0, 0.95, c), 0.3 + 0.7 * smooth(0.1, 1.1, c));
+    gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindVertexArray(null);
+  } else renderArea(crossing > 0 && village ? village : gate);
+  placeTags();
+}
+/** Target gambar untuk transisi: satu MSAA bersama, dua hasil. Dibuat saat pertama kali diperlukan. */
+let shared = null;
+function targets(w, h) {
+  if (shared?.w === w && shared.h === h) return shared;
+  if (shared) { gl.deleteFramebuffer(shared.fb); shared.rb.forEach((x) => gl.deleteRenderbuffer(x)); shared.out.forEach((o) => { gl.deleteFramebuffer(o.fb); gl.deleteTexture(o.tex); }); }
+  const n = Math.min(4, gl.getParameter(gl.MAX_SAMPLES)), fb = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, fb);
+  const rb = [[gl.RGBA8, gl.COLOR_ATTACHMENT0], [gl.DEPTH_COMPONENT24, gl.DEPTH_ATTACHMENT]].map(([format, at]) => { const x = gl.createRenderbuffer(); gl.bindRenderbuffer(gl.RENDERBUFFER, x); gl.renderbufferStorageMultisample(gl.RENDERBUFFER, n, format, w, h); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, at, gl.RENDERBUFFER, x); return x; });
+  const out = [0, 1].map((i) => { const tex = texture(9 + i, 0, 0, null); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, null); const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0); return { fb: f, tex }; });
+  return (shared = { w, h, fb, rb, out });
+}
+function renderArea(area) {
+  world = area.world;
+  const H = world.header, w = canvas.width, h = canvas.height, mapW = H.width / H.ppu, mapH = H.height / H.ppu, dz = area.dz, { cells, blades } = area;
+  area.tex.forEach(([unit, tex]) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, tex); });
+  const t = reduced ? 3 : time, camV = cam[1] - dz * H.sin;
+  const glows = [glowLight('rune', dz), glowLight('aura', dz)];
   const power = [0, 1, 2].map((i) => 1 + Math.sin(t * 9 + i * 2) * 0.05 + Math.sin(t * 23 + i) * 0.05 + Math.sin(t * 3.1 + i * 5) * 0.07);
-  if (figure) fillMotes(); else drawHeroCanvas();
+  if (figure) fillMotes(dz); else drawHeroCanvas();
   const lightAt = [...H.lights, ...glows.map((g) => g.at)].flat(), lightCol = [1.75, 0.72, 0.2, 2.1, 0.92, 0.28, 2.1, 0.92, 0.28, ...glows.flatMap((g) => g.color)], lightPow = [...power, ...glows.map((g) => g.power)];
 
   const use = ({ p, u }, kind) => {
     gl.useProgram(p);
     gl.uniform1i(u.uA, 0); gl.uniform1i(u.uB, 1); gl.uniform1i(u.uAtlas, 2); gl.uniform1i(u.uHero, 3);
     gl.uniform4f(u.uMap, H.u0, H.v0, mapW, mapH); gl.uniform4f(u.uProj, H.sin, H.cos, H.near, H.far);
-    gl.uniform4f(u.uView, cam[0], cam[1], ppu, t); gl.uniform2f(u.uRes, w, h);
-    gl.uniform3fv(u.uMoon, H.moon); gl.uniform3f(u.uPlayer, player.x, 0, player.z); gl.uniform1fv(u.uPower, lightPow);
+    gl.uniform4f(u.uView, cam[0], camV, ppu, t); gl.uniform2f(u.uRes, w, h);
+    gl.uniform3fv(u.uMoon, H.moon); gl.uniform3f(u.uPlayer, player.x, 0, player.z + dz); gl.uniform1fv(u.uPower, lightPow);
     gl.uniform3fv(u.uLight, lightAt); gl.uniform3fv(u.uCol, lightCol); gl.uniform1i(u.uFig, 4); gl.uniform3f(u.uBack, 0, wet, reduced ? 0 : raining ? 1 : 0.5);
     if (kind !== undefined) gl.uniform2f(u.uKind, kind, 0);
     return u;
@@ -342,7 +435,7 @@ function render() {
   gl.bindVertexArray(blades.vao); use(progs.blade); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 6, blades.n);
   gl.bindVertexArray(empty);
   if (figure) {
-    const u = use(progs.fig), F = figure.header, e = heroEnv();
+    const u = use(progs.fig), F = figure.header, e = heroEnv(area);
     gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D_ARRAY, figure.tex);
     gl.uniform4fv(u.uBox, F.box); gl.uniform1f(u.uFrame, figureFrame()); gl.uniform1f(u.uRange, F.range);
     gl.uniform3fv(u.uTint, figure.tint); gl.uniform1fv(u.uRow, figure.row);
@@ -355,7 +448,7 @@ function render() {
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.disable(gl.BLEND);
   } else {
     const u = use(progs.hero), g = hero.grid, hhU = HERO_HEIGHT * H.cos, wU = (hhU * g.cols * hero.view.cellW) / (g.rows * hero.view.cellH), foot = 1 - (hero.file.origin?.[1] ?? g.rows) / g.rows;
-    gl.uniform4f(u.uBox, -wU / 2, -foot * hhU, wU, hhU); gl.uniform3fv(u.uGlow, heroGlow(power));
+    gl.uniform4f(u.uBox, -wU / 2, -foot * hhU, wU, hhU); gl.uniform3fv(u.uGlow, heroGlow(power, area));
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
   }
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
@@ -371,7 +464,7 @@ function render() {
     const area = clamp((w / ppu) * zoom, 60, 420);
     use(progs.rain, 0); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.round(area * 1.6) * 4);
     use(progs.rain, 1); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.round(area * 1.6) * 7);
-    gl.bindVertexArray(dripVao); use(progs.drip); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, H.drips.length);
+    gl.bindVertexArray(area.drips); use(progs.drip); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, H.drips.length);
   }
   gl.bindVertexArray(null);
 }
@@ -384,7 +477,7 @@ function frame(now) {
 }
 
 const KEYS = { arrowup: 'w', arrowdown: 's', arrowleft: 'a', arrowright: 'd', w: 'w', a: 'a', s: 's', d: 'd' };
-addEventListener('keydown', (e) => { const k = KEYS[e.key.toLowerCase()]; if (k && !e.ctrlKey && !e.metaKey) { e.preventDefault(); keys.add(k); } if (e.key === '+' || e.key === '=') zoomBy(1 / 1.25); if (e.key === '-') zoomBy(1.25); });
+addEventListener('keydown', (e) => { const k = KEYS[e.key.toLowerCase()]; if (k && !e.ctrlKey && !e.metaKey) { e.preventDefault(); keys.add(k); } if (e.key === 'Enter' && card && e.target === document.body) $('enter').click(); if (e.key === '+' || e.key === '=') zoomBy(1 / 1.25); if (e.key === '-') zoomBy(1.25); });
 addEventListener('keyup', (e) => keys.delete(KEYS[e.key.toLowerCase()]));
 addEventListener('blur', () => keys.clear());
 stage.addEventListener('wheel', (e) => { e.preventDefault(); zoomBy(1.12 ** clamp(e.deltaY / 100, -2, 2)); }, { passive: false });
@@ -393,7 +486,7 @@ stage.addEventListener('pointerleave', () => { look.tx = look.ty = 0; });
 stage.addEventListener('pointerdown', (e) => {
   const r = canvas.getBoundingClientRect(), k = canvas.width / r.width;
   const v = cam[1] + (r.height / 2 - (e.clientY - r.top)) * k / ppu;
-  destination = { x: cam[0] + ((e.clientX - r.left - r.width / 2) * k) / ppu, z: -v / world.header.sin }; stuck = 0;
+  destination = { x: cam[0] + ((e.clientX - r.left - r.width / 2) * k) / ppu, z: -v / gate.world.header.sin }; stuck = 0;
 });
 $('rain').addEventListener('click', () => { raining = !raining; $('rain').setAttribute('aria-pressed', String(raining)); });
 // Ganti karakter. `old` = ksatria gaya lama (.bake 90 baris) sebagai pembanding.
@@ -410,22 +503,29 @@ for (const key of CHOICES) {
 }
 $('in').addEventListener('click', () => zoomBy(1 / 1.35)); $('out').addEventListener('click', () => zoomBy(1.35));
 
-async function start() {
-  if (!gl) throw new Error('This world needs WebGL 2, which this browser does not offer.');
-  const [res] = await Promise.all([fetch(new URL('./gate.world', import.meta.url)), document.fonts.load('700 40px "JetBrains Mono"')]);
-  if (!res.ok) throw new Error('gate.world is missing.');
-  world = unpackWorld(new Uint8Array(await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()));
-  const { width, height, drips } = world.header;
-  cells = buildCells(world); cells.forEach((g, i) => { texture(5 + i, g.cols, g.rows, g.data); });
-  texture(0, width, height, world.a); texture(1, width, height, world.b);
-  buildAtlas(); initMotes(); await choose(current);
-  progs = { world: program(SH.FULL_VERT, SH.WORLD_FRAG), blade: program(SH.BLADE_VERT, SH.BLADE_FRAG), hero: program(SH.HERO_VERT, SH.HERO_FRAG), fig: program(SH.FIG_VERT, SH.FIG_FRAG), mote: program(SH.MOTE_VERT, SH.MOTE_FRAG), fire: program(SH.FIRE_VERT, SH.FIRE_FRAG), rain: program(SH.RAIN_VERT, SH.RAIN_FRAG), drip: program(SH.DRIP_VERT, SH.DRIP_FRAG) };
-  blades = growBlades(150000);
-  empty = gl.createVertexArray(); dripVao = gl.createVertexArray(); gl.bindVertexArray(dripVao);
+async function loadArea(url, dz) {
+  const res = await fetch(url); if (!res.ok) throw new Error(`${url.pathname.split('/').pop()} is missing.`);
+  const map = unpackWorld(new Uint8Array(await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())), { width, height, drips } = map.header;
+  await new Promise((f) => setTimeout(f)); // beri jeda antar langkah berat supaya gambar tidak tersendat
+  const cells = buildCells(map); await new Promise((f) => setTimeout(f));
+  const tex = cells.map((g, i) => [5 + i, texture(5 + i, g.cols, g.rows, g.data)]);
+  tex.push([0, texture(0, width, height, map.a)], [1, texture(1, width, height, map.b)]);
+  const vao = gl.createVertexArray(); gl.bindVertexArray(vao);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(drips.flat()), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(0, 1); gl.bindVertexArray(null);
+  return { dz, world: map, cells, tex, drips: vao, blades: growBlades(150000, map) };
+}
+
+async function start() {
+  if (!gl) throw new Error('This world needs WebGL 2, which this browser does not offer.');
+  [gate] = await Promise.all([loadArea(new URL('./gate.world', import.meta.url), 0), document.fonts.load('700 40px "JetBrains Mono"')]);
+  world = gate.world; buildAtlas(); initMotes(); await choose(current);
+  progs = { world: program(SH.FULL_VERT, SH.WORLD_FRAG), blade: program(SH.BLADE_VERT, SH.BLADE_FRAG), hero: program(SH.HERO_VERT, SH.HERO_FRAG), fig: program(SH.FIG_VERT, SH.FIG_FRAG), mote: program(SH.MOTE_VERT, SH.MOTE_FRAG), fire: program(SH.FIRE_VERT, SH.FIRE_FRAG), rain: program(SH.RAIN_VERT, SH.RAIN_FRAG), drip: program(SH.DRIP_VERT, SH.DRIP_FRAG), door: program(SH.FULL_VERT, SH.DOOR_FRAG) };
+  empty = gl.createVertexArray();
   $('loading').hidden = true;
-  window.__gate = { player, follow, get zoom() { return zoom; }, set zoom(v) { zoom = targetZoom = v; }, get moving() { return moving; }, get place() { return $('place').classList.contains('on') ? $('place').textContent : null; }, blades: blades.n, choose, get motes() { return motes.list.length; }, get set() { return current; }, error: () => gl.getError() };
+  window.__gate = { player, follow, get zoom() { return zoom; }, set zoom(v) { zoom = targetZoom = v; }, get moving() { return moving; }, get place() { return $('place').classList.contains('on') ? $('place').textContent : null; }, blades: gate.blades.n, choose, get inside() { return entered && crossing === CROSS; }, get village() { return !!village; }, get card() { return card?.name ?? null; }, get cam() { return cam; }, get motes() { return motes.list.length; }, get set() { return current; }, error: () => gl.getError() };
   requestAnimationFrame((t) => { last = t; frame(t); });
+  // Desa dimuat diam-diam setelah gerbang tampil. Kalau gagal, gerbang tetap tertutup.
+  loadArea(new URL('./village.world', import.meta.url), VILLAGE_Z).then((a) => { village = a; }).catch((e) => console.error(e));
 }
 start().catch((e) => { $('loading').textContent = e.message; console.error(e); });

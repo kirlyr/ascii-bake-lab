@@ -20,14 +20,24 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 #place.on{opacity:1}
 #loading{position:fixed;inset:0;display:grid;place-items:center;background:#05060a;color:var(--gold);font:20px Cinzel,Georgia,serif;padding:24px;text-align:center}
 #loading[hidden]{display:none}
-@media (max-width:720px){#sets{top:auto;bottom:48px;max-width:none;right:16px}#sets button{padding:0 10px;font-size:12px}#place{bottom:160px}}
-@media (prefers-reduced-motion:reduce){#place{transition:none}}
+#tags a{position:fixed;left:0;top:0;display:block;min-height:44px;padding:7px 14px 8px;background:#120e0ad9;border:1px solid var(--border);color:var(--text);text-align:center;text-decoration:none;white-space:nowrap;transition:opacity .3s}
+#tags a:hover,#tags a:focus-visible{border-color:var(--gold)}#tags a:focus-visible,#enter:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+#tags b,#card b{display:block;font:600 18px Cinzel,Georgia,serif;color:var(--gold)}#tags span{font-size:12px}
+#tags a.off{opacity:0;visibility:hidden}
+#card{position:fixed;left:50%;bottom:52px;translate:-50%;display:flex;gap:24px;align-items:center;padding:14px 18px;background:#1b1510f2;border:1px solid var(--border);outline:1px solid var(--border);outline-offset:4px;max-width:calc(100% - 40px)}
+#card[hidden]{display:none}#card b{font-size:22px}
+#enter{display:grid;place-items:center;min-height:44px;padding:0 18px;background:var(--gold);color:#120e0a;font-weight:700;text-decoration:none;white-space:nowrap}#enter:hover{background:var(--text)}
+@media (min-width:721px){.slim{display:none}}
+@media (max-width:720px){#card{top:84px;bottom:auto;width:max-content}.wide{display:none}#tags b{font-size:14px}#tags a{padding:6px 9px}#sets{top:auto;bottom:48px;max-width:none;right:16px}#sets button{padding:0 10px;font-size:12px}#place{bottom:160px}}
+@media (prefers-reduced-motion:reduce){#place,#tags a{transition:none}}
 </style>
 <main id="stage" aria-label="Castle gate at night, drawn in text. Walk with the arrow keys or by clicking the ground."><canvas id="view"></canvas></main>
 <div id="sets" role="group" aria-label="Character"></div>
 <div id="tools"><button id="rain" aria-pressed="true">Rain</button><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button></div>
-<p id="help">WASD or click to walk · scroll to zoom · up close, move the mouse to look around</p>
+<p id="help"><span class="wide">WASD or click to walk · go through the gate to reach the village · scroll to zoom</span><span class="slim">Tap to walk · the gate leads to the village</span></p>
+<nav id="tags" aria-label="Village" hidden></nav>
 <p id="place" role="status"></p>
+<div id="card" role="status" hidden><div><b id="card-name"></b><span id="card-text"></span></div><a id="enter" target="_blank" rel="noopener">Enter ↵</a></div>
 <div id="loading" role="status">Lighting the torches…</div>
 <script type="module" src="./main.mjs"></script>
 </html>

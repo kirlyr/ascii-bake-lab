@@ -15,12 +15,15 @@ Contoh satu area (gerbang, api unggun, pedang, rumput saat hujan) untuk menguji 
 | `sets.mjs` | Susunan equipment, warna, rune, dan aura tiap karakter |
 | `hero-bake.mjs` | Bake karakter: part, normal, AO, depth; 8 arah, idle 6 + jalan 8 frame |
 | `format.mjs` | Baca/tulis `.world` (gzip, 8 byte per piksel, 24 piksel per unit) dan `.hero` |
+| `scene-village.mjs` | Scene desa di balik gerbang (dev only), memakai alat `kit()` dari `scene.mjs`; hasilnya `village.world` |
 | `cells.mjs` | Pembagian huruf dunia (dihitung saat peta dimuat): satu sel = satu benda = satu huruf utuh, huruf tepi dari bentuk isi sel |
 | `shaders.mjs` | Glyph per material, cahaya, rumput/daun, hujan, api, karakter, partikel rune/aura |
 | `main.mjs` | Input, collision lingkaran, kamera, render loop |
 
 Batasan: susunan karakter dipilih saat bake (item belum bisa diganti di runtime seperti Tavern), belum ada pathfinding, gerbang belum menuju area lain, label lokasi belum membuka halaman, FPS di perangkat nyata
 belum diukur. Prototype ini tidak masuk build produksi.
+
+Gerbang bisa dimasuki. Gerbang dan desa memakai satu koordinat pemain (`VILLAGE_Z` di `main.mjs`), jadi tidak ada pindah halaman: di dekat pintu kedua area digambar lalu digabung `DOOR_FRAG` (tembok depan memudar, luar menggelap, bingkai pintu tetap redup), selain itu hanya satu area yang digambar. Desa dimuat setelah gerbang tampil; sebelum siap, gerbang tertutup. Tempat di desa (`VILLAGE_PLACES`) menautkan ke halaman situs. Bake ulang: `node prototypes/gate/bake-cli.mjs village`.
 
 Huruf dunia juga utuh, tetapi ukurannya sengaja lebih besar dari karakter. Garis luar (`OUTLINE` di `cells.mjs`) hanya untuk benda yang bentuknya perlu dikenali; jalan, abu, bara, dan rumput tidak. Hujan = huruf, dan tetes yang sama memercik di titik jatuhnya.
 

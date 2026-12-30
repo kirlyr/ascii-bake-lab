@@ -57,7 +57,7 @@ void main(){vec2 p=vec2((gl_VertexID<<1)&2,gl_VertexID&2);gl_Position=vec4(p*2.-
 // Dunia: tiap sel glyph menempel ke peta, ukuran sel dan kumpulan glyph berbeda per material.
 export const WORLD_FRAG = `${COMMON}
 uniform sampler2D uAtlas,uCell0,uCell1,uCell2,uCell3;uniform vec4 uGrid[4];out vec4 o; // uGrid: asal sel x, y, lebar huruf
-const vec3 BASE[16]=vec3[16](vec3(0),vec3(.30,.46,.38),vec3(.92,.92,.98),vec3(1.02,.98,1.0),vec3(1.22,1.16,1.12),vec3(.70,.54,.40),vec3(.26,.42,.35),vec3(1.3,1.35,1.5),vec3(.86,.88,.96),vec3(.5,.4,.36),vec3(1),vec3(1.7,1.85,2.1),vec3(.5),vec3(.62,.52,.46),vec3(1.7,1.2,.45),vec3(2.0,.16,.13));
+const vec3 BASE[16]=vec3[16](vec3(0),vec3(.30,.46,.38),vec3(.92,.92,.98),vec3(1.02,.98,1.0),vec3(1.22,1.16,1.12),vec3(.70,.54,.40),vec3(.26,.42,.35),vec3(1.3,1.35,1.5),vec3(.86,.88,.96),vec3(.5,.4,.36),vec3(1),vec3(1.7,1.85,2.1),vec3(.74,.56,.50),vec3(.62,.52,.46),vec3(1.7,1.2,.45),vec3(2.0,.16,.13));
 void main(){
   vec2 m=uView.xy+(gl_FragCoord.xy-uRes*.5)/uView.z;
   S px=fetchS(m),s=px;float near=9.;int own=px.mat,edge=255;bool has=false;
@@ -106,6 +106,25 @@ void main(){
   if(own==10&&same)o.rgb+=vec3(.5,.22,.05);
 }`;
 
+// Lewat pintu gerbang: tembok depan memudar, halaman luar menggelap, desa menyala, dan bingkai pintu tetap terlihat redup.
+export const DOOR_FRAG = `#version 300 es
+precision highp float;uniform sampler2D uOut,uIn;
+uniform vec4 uCam;   // pusat kamera u, v, piksel per unit, bingkai pintu (0..1)
+uniform vec4 uFade;  // tembok dekat pintu, sisi jauh, terang luar, terang dalam
+uniform vec2 uRes,uTilt;out vec4 o;
+// Tinggi lengkung pintu di x (kurva yang sama dengan arch() di scene.mjs).
+float arch(float x,float w,float top){float k=sqrt(max(0.,1.-abs(x)/w)),q=1.-k;return q*q*2.5+2.*k*q*(top-.55)+k*k*top;}
+float in_(vec2 p,float w,float top){float e=1.5/uCam.z;return smoothstep(-e,e,w-abs(p.x))*smoothstep(-e,e,arch(p.x,w,top)-p.y);}
+void main(){
+  ivec2 at=ivec2(gl_FragCoord.xy);vec3 a=texelFetch(uOut,at,0).rgb,b=texelFetch(uIn,at,0).rgb;
+  vec2 m=uCam.xy+(gl_FragCoord.xy-uRes*.5)/uCam.z,p=vec2(m.x,(m.y-7.*uTilt.x)/uTilt.y); // bidang muka tembok, z = -7
+  float fade=mix(uFade.x,uFade.y,clamp((abs(m.x)-3.6)/3.,0.,1.)),above=smoothstep(-.03,.03,p.y);
+  vec3 inner=b*uFade.w,outer=a*uFade.z;
+  vec3 c=mix(outer,inner,mix(fade*(1.-uCam.w),fade,above));
+  float ring=in_(p,2.25,5.45)*(1.-in_(p,1.55,4.5))*above;
+  o=vec4(mix(c,outer*1.6,ring*.9*fade*uCam.w),1.);
+}`;
+
 // Rumput dan daun: goresan per titik tumbuh.
 export const BLADE_VERT = `${COMMON}
 layout(location=0) in vec4 aRoot;  // posisi dunia, acak
@@ -151,7 +170,7 @@ void main(){
   S s=fetchS(m);vec3 p=world(m,s.d);
   vec2 c=vec2(float(gl_VertexID&1),float(gl_VertexID>>1)),q=c-.5;vUv=c;vG=0.;vA=0.;
   gl_Position=vec4(2.,2.,2.,1.);
-  if(abs(m.x-uMap.x-uMap.z*.5)>uMap.z*.5||p.z<-9.6)return;
+  if(abs(m.x-uMap.x-uMap.z*.5)>uMap.z*.5||p.z<-9.6||s.mat==0)return;
   if(fall){
     if(f>.6)return;
     float h=(1.-f/.6)*8.+pt*.16;vec3 b=p+vec3(h*.26,h,0.);vec2 dir=normalize(vec2(.26,uProj.y)),sd=vec2(dir.y,-dir.x);

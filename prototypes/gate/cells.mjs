@@ -7,7 +7,7 @@ export const RATIO = 1.62;
 const CLASS = [2, -1, 3, 2, 0, 1, -1, 0, 1, 2, 2, 0, 2, 1, 0, 1]; // urut id material di scene.mjs
 const NEED = { 2: 14, 7: 3, 8: 9, 11: 4, 14: 10 }; // jumlah titik minimum (dari 15) supaya sel menjadi huruf
 // Garis luar hanya untuk benda yang bentuknya perlu dikenali. Jalan, abu, dan bara tidak memakainya.
-const OUTLINE = new Set([3, 4, 5, 7, 8, 11, 13, 14, 15]);
+const OUTLINE = new Set([3, 4, 5, 7, 8, 11, 12, 13, 14, 15]);
 const bits = (v) => { let n = 0; while (v) { v &= v - 1; n++; } return n; };
 
 export function buildCells({ header: H, a, b }) {

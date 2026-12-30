@@ -1,16 +1,28 @@
 // Bake environment (dev only): scene Three.js → material, detail, normal, depth, dan visibilitas cahaya per piksel peta.
 import * as THREE from 'three';
-import { buildScene, FIRE, TORCHES, M } from './scene.mjs';
+import * as gate from './scene.mjs';
+import * as village from './scene-village.mjs';
 import { packWorld, PLANES } from './format.mjs';
 import { b64encode } from '/src/shared/format.ts';
 
+// bake.html = gerbang, bake.html?area=village = desa.
+const inVillage = new URLSearchParams(location.search).get('area') === 'village', { buildScene, FIRE, TORCHES } = inVillage ? village : gate;
 const status = document.getElementById('status');
 // Peta dalam unit layar kamera ortografik (u = kanan, v = atas). 24 piksel per unit.
-const MAP = { u0: -20, v0: -9, u1: 20, v1: 15.5 }, PPU = 24;
+const MAP = { u0: -20, v0: inVillage ? -12 : -9, u1: 20, v1: 15.5 }, PPU = 24;
 const W = (MAP.u1 - MAP.u0) * PPU, H = Math.round((MAP.v1 - MAP.v0) * PPU);
 const PITCH = Math.atan2(15, 22), S = Math.sin(PITCH), C = Math.cos(PITCH);
 const NEAR = -40, FAR = 40; // rentang depth sepanjang arah kamera
 
+// Jarak ke jalan batu (negatif = jalan).
+const PATH_GATE = `float pathMask(vec2 p){ // jalan utama berkelok, cabang ke api unggun dan pedang
+  float d=abs(p.x-sin(p.y*.42)*.55)-1.25;
+  d=min(d,seg(p,vec2(0.,1.6),vec2(-4.,1.1))-.62);d=min(d,seg(p,vec2(0.,1.6),vec2(4.2,1.3))-.62);
+  d=min(d,length((p-vec2(0.,-6.2))/vec2(1.5,1.))-1.9);`;
+const PATH_VILLAGE = `float pathMask(vec2 p){ // alun-alun, lalu cabang ke tiap tempat
+  float d=length((p-vec2(0.,.8))/vec2(1.25,1.))-3.;
+  d=min(d,seg(p,vec2(0.,3.),vec2(0.,14.))-1.25);d=min(d,seg(p,vec2(0.,0.),vec2(0.,-5.))-1.15);
+  d=min(d,seg(p,vec2(-2.,.5),vec2(-8.7,-.7))-.95);d=min(d,seg(p,vec2(2.,.5),vec2(9.6,-1.2))-.85);d=min(d,seg(p,vec2(2.,2.),vec2(5.2,3.6))-.9);`;
 const NOISE = `
 float h31(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
 float h21(vec2 p){return h31(vec3(p,7.7));}
@@ -25,11 +37,7 @@ const SURFACE = `
 uniform int mat;uniform float tone;varying vec3 vP;varying vec3 vN;
 ${NOISE}
 float seg(vec2 p,vec2 a,vec2 b){vec2 q=p-a,d=b-a;return length(q-d*clamp(dot(q,d)/dot(d,d),0.,1.));}
-// Jalan utama berkelok, cabang ke api unggun dan pedang.
-float pathMask(vec2 p){
-  float d=abs(p.x-sin(p.y*.42)*.55)-1.25;
-  d=min(d,seg(p,vec2(0.,1.6),vec2(-4.,1.1))-.62);d=min(d,seg(p,vec2(0.,1.6),vec2(4.2,1.3))-.62);
-  d=min(d,length((p-vec2(0.,-6.2))/vec2(1.5,1.))-1.9);
+${inVillage ? PATH_VILLAGE : PATH_GATE}
   return d+(fbm(vec3(p*1.1,2.))-.5)*1.9;
 }
 void surface(out int m,out float detail,out vec3 n){
@@ -65,7 +73,7 @@ const make = (body, extra = {}) => new THREE.ShaderMaterial({
 });
 
 async function run() {
-  const { scene, colliders, drips } = buildScene();
+  const { scene, colliders, drips, boxes = [] } = buildScene();
   const meshes = []; scene.traverse((o) => o.isMesh && meshes.push(o));
   const renderer = new THREE.WebGLRenderer({ antialias: false });
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace;
@@ -142,7 +150,7 @@ async function run() {
     data[o + 6] = (q4(sky[i]) << 4) | q4(points[0][i]);
     data[o + 7] = (q4(points[1][i]) << 4) | q4(points[2][i]);
   }
-  const header = { width: W, height: H, ppu: PPU, u0: MAP.u0, v0: MAP.v0, sin: S, cos: C, near: NEAR, far: FAR, moon: moonDir.toArray(), lights: [FIRE, ...TORCHES], colliders, drips };
+  const header = { width: W, height: H, ppu: PPU, u0: MAP.u0, v0: MAP.v0, sin: S, cos: C, near: NEAR, far: FAR, moon: moonDir.toArray(), lights: [FIRE, ...TORCHES], colliders, boxes, drips };
   const gz = new Uint8Array(await new Response(new Blob([packWorld(header, data)]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
   window.__worldBake = b64encode(gz);
   const save = document.getElementById('save'); save.href = URL.createObjectURL(new Blob([gz])); save.hidden = false;

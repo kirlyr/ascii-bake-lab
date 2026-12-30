@@ -9,6 +9,7 @@
     "preview": "vite preview"
   },
   "devDependencies": {
+    "@fontsource/cinzel": "^6.0.0",
     "@types/node": "^22.20.7",
     "@types/three": "^0.187.0",
     "three": "^0.187.0",

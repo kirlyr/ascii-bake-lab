@@ -7,7 +7,8 @@ export const GATE_Z = -8;
 export const FIRE = [-5.2, 0.75, 0.6];
 export const TORCHES = [[-2.75, 2.75, GATE_Z + 1.55], [2.75, 2.75, GATE_Z + 1.55]];
 
-export function buildScene() {
+/** Alat membangun scene yang dipakai gerbang dan desa. */
+export function kit() {
   const scene = new THREE.Scene();
   const colliders = [], drips = [];
   let seed = 7;
@@ -30,9 +31,6 @@ export function buildScene() {
   const stoneGeo = flat(new THREE.DodecahedronGeometry(1, 0));
   const oct = (r1, r2, h) => flat(new THREE.CylinderGeometry(r1, r2, h, 8)).rotateY(Math.PI / 8);
 
-  // Tanah. Jalan batu ditentukan shader bake dari jarak ke jalur.
-  add(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), M.grass, 0, 0, 0);
-
   const merlons = (x0, x1, y, z, w = 0.62, gap = 0.5) => {
     for (let x = x0 + w / 2; x <= x1 - w / 2 + 0.01; x += w + gap) if (rnd() > 0.1) box(M.wall, x, y + 0.36, z, w, 0.72 * range(0.75, 1.05), 0.5);
   };
@@ -43,6 +41,29 @@ export function buildScene() {
     p.lineTo(w, 0); p.closePath();
     return p;
   };
+
+  const leaves = (x, y, zz, r, n, spread, tone = 1) => {
+    for (let i = 0; i < n; i++) {
+      const a = rnd() * 6.283, b = rnd();
+      add(blob, M.foliage, x + Math.cos(a) * spread[0] * b, y + range(-1, 1) * spread[1], zz + Math.sin(a) * spread[2] * b, { scale: [r * range(0.6, 1.1), r * range(0.55, 1), r * range(0.6, 1.1)], tone });
+    }
+  };
+  const tree = (x, zz, h, r) => {
+    add(new THREE.CylinderGeometry(0.16, 0.36, h, 7), M.bark, x, h / 2, zz, { rot: [0, 0, range(-0.06, 0.06)] });
+    for (let i = 0; i < 4; i++) add(new THREE.CylinderGeometry(0.05, 0.12, 1.8, 5), M.bark, x + Math.cos(i * 1.7) * 0.5, h * 0.8, zz + Math.sin(i * 1.7) * 0.5, { rot: [Math.sin(i * 1.7) * 0.8, 0, -Math.cos(i * 1.7) * 0.8] });
+    for (let i = 0; i < 26; i++) {
+      const t = rnd(), a = rnd() * 6.283, q = r * Math.sin(Math.PI * (0.18 + t * 0.78)) * Math.sqrt(rnd());
+      add(blob, M.foliage, x + Math.cos(a) * q, h * 0.72 + t * r * 1.9, zz + Math.sin(a) * q, { scale: [r * range(0.3, 0.46), r * range(0.24, 0.36), r * range(0.3, 0.46)], tone: range(0.75, 1.2) });
+    }
+    colliders.push([x, zz, 0.55]);
+  };
+  return { scene, colliders, drips, rnd, range, add, box, flat, blob, stoneGeo, oct, merlons, arch, leaves, tree };
+}
+
+export function buildScene() {
+  const { scene, colliders, drips, rnd, range, add, box, flat, stoneGeo, oct, merlons, arch, leaves, tree } = kit();
+  // Tanah. Jalan batu ditentukan shader bake dari jarak ke jalur.
+  add(new THREE.PlaneGeometry(60, 60).rotateX(-Math.PI / 2), M.grass, 0, 0, 0);
 
   // Rumah gerbang: dinding dengan bukaan lengkung lancip.
   const z = GATE_Z;
@@ -121,23 +142,8 @@ export function buildScene() {
   colliders.push([-3.6, z + 0.2, 1.2], [3.6, z + 0.2, 1.2]);
 
   // Dedaunan merambat dan pohon: permukaannya menjadi titik tumbuh goresan di runtime.
-  const leaves = (x, y, zz, r, n, spread, tone = 1) => {
-    for (let i = 0; i < n; i++) {
-      const a = rnd() * 6.283, b = rnd();
-      add(blob, M.foliage, x + Math.cos(a) * spread[0] * b, y + range(-1, 1) * spread[1], zz + Math.sin(a) * spread[2] * b, { scale: [r * range(0.6, 1.1), r * range(0.55, 1), r * range(0.6, 1.1)], tone });
-    }
-  };
   leaves(-7.4, 1.6, z + 1.7, 0.5, 16, [0.7, 1.6, 0.3]); leaves(-6.7, 4.2, z + 1.8, 0.32, 9, [0.5, 1.3, 0.2]);
   leaves(7.5, 1.0, z + 1.7, 0.5, 12, [0.8, 0.9, 0.4]);
-  const tree = (x, zz, h, r) => {
-    add(new THREE.CylinderGeometry(0.16, 0.36, h, 7), M.bark, x, h / 2, zz, { rot: [0, 0, range(-0.06, 0.06)] });
-    for (let i = 0; i < 4; i++) add(new THREE.CylinderGeometry(0.05, 0.12, 1.8, 5), M.bark, x + Math.cos(i * 1.7) * 0.5, h * 0.8, zz + Math.sin(i * 1.7) * 0.5, { rot: [Math.sin(i * 1.7) * 0.8, 0, -Math.cos(i * 1.7) * 0.8] });
-    for (let i = 0; i < 26; i++) {
-      const t = rnd(), a = rnd() * 6.283, q = r * Math.sin(Math.PI * (0.18 + t * 0.78)) * Math.sqrt(rnd());
-      add(blob, M.foliage, x + Math.cos(a) * q, h * 0.72 + t * r * 1.9, zz + Math.sin(a) * q, { scale: [r * range(0.3, 0.46), r * range(0.24, 0.36), r * range(0.3, 0.46)], tone: range(0.75, 1.2) });
-    }
-    colliders.push([x, zz, 0.55]);
-  };
   tree(-10.6, -3.4, 3.6, 2.1); tree(10.8, -2.2, 3.4, 2.0); tree(-15.2, 1.2, 3.8, 2.3); tree(15.6, 2.6, 3.8, 2.3); tree(-12.6, 6.8, 3.0, 1.9); tree(13.2, 8.2, 3.0, 1.8);
   for (const [x, zz, r] of [[-8.4, -4.9, 0.7], [8.3, -4.6, 0.65], [-8.6, 3.8, 0.6], [9.0, 4.2, 0.7], [-3.9, -5.4, 0.42], [4.1, -5.3, 0.45], [6.8, 7.4, 0.55], [-6.4, 8.2, 0.6]]) {
     leaves(x, r * 0.55, zz, r, 6, [r, r * 0.3, r * 0.7]); colliders.push([x, zz, r]);
