@@ -137,6 +137,7 @@ function buildAtlas() {
 function ground(x, z) {
   if (area.region) return area.ground(x - area.off[0], z - area.off[2], player.y - area.off[1]) + area.off[1];
   if (area === AREAS.marsh) return -1.65; // lempeng jalan di rawa
+  if (area === AREAS.side) return -2;
   if (z > 58.9) { for (let i = 0; i < 5; i++) if (z - 59 < 1.3 + i * 1.1 && Math.abs(x) < 11 + i * 1.2) return -0.4 * i; return -2; }
   for (let i = 0; i < 4; i++) if (z < -14.1 + i * 0.9 && Math.abs(x) < 15 + i * 0.8) return (4 - i) * 0.3;
   return 0;
