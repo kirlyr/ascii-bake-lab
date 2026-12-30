@@ -6,7 +6,7 @@ uniform vec4 uMap;      // u0, v0, lebar, tinggi (unit)
 uniform vec4 uProj;     // sin, cos, near, far
 uniform vec4 uView;     // pusat kamera u, v, piksel per unit, waktu
 uniform vec2 uRes;
-uniform vec3 uMoon,uPlayer,uLight[5],uCol[5]; // api, obor, obor, rune, aura
+uniform vec3 uNpc;uniform vec3 uMoon,uPlayer,uLight[5],uCol[5]; // api, obor, obor, rune, aura
 uniform float uPower[5];
 uniform vec3 uBack;     // lebar grid glyph, wet, wind
 const float PI=3.14159265;
@@ -45,6 +45,7 @@ vec3 shade(vec3 p,vec3 n,float sky,float moon,vec3 vis,float wrap,bool self){
     c+=uCol[i]*uPower[i]*v*l/(1.+r2*k)*smoothstep(reach,reach*.35,sqrt(r2));
   }
   if(!self)c*=1.-.62*exp(-dot((p.xz-uPlayer.xz)*vec2(1.,1.2),(p.xz-uPlayer.xz)*vec2(1.,1.2))*4.5)*step(p.y,.35);
+  if(!self)c*=1.-.62*exp(-dot((p.xz-uNpc.xz)*vec2(1.,1.2),(p.xz-uNpc.xz)*vec2(1.,1.2))*4.5)*step(p.y,.35);
   // Kabut gelap di balik tembok dan di tepi peta.
   c*=smoothstep(-12.2,-9.2,p.z)*smoothstep(19.5,13.,abs(p.x));
   return c;

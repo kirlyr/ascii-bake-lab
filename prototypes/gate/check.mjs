@@ -28,7 +28,7 @@ await place(0.2, 1.9); await page.waitForTimeout(400);
 await page.mouse.click(560, 520); await page.waitForTimeout(3000);
 p = await at(); assert.ok(p.x > 0.6, 'click to walk ' + JSON.stringify(p));
 await page.waitForFunction(() => !__gate.moving, null, { timeout: 15000 });
-await place(-3.2, 1.6); await page.waitForFunction(() => __gate.place === 'Campfire', null, { timeout: 10000 });
+await place(-3.2, 1.6); await page.waitForFunction(() => __gate.card === 'Campfire', null, { timeout: 10000 });
 await page.click('#rain'); assert.equal(await page.getAttribute('#rain', 'aria-pressed'), 'false');
 for (const [name, set] of [['Reaper', 'reaper'], ['Red Knight', 'knight'], ['Red Knight (old style)', 'old'], ['Fallen Angel', 'angel']]) {
   const b = page.getByRole('button', { name, exact: true }); await b.click();
@@ -61,6 +61,18 @@ for (const [name, x, z, href] of [['Quest Board', 5.2, 3.6, '/quests'], ['Tavern
   await go(x, z - 16); await town.waitForFunction((n) => __gate.card === n, name, { timeout: 10000 });
   assert.ok((await town.getAttribute('#enter', 'href')).endsWith(href), name + ' link');
 }
+// Bicara dengan penduduk lewat tombol E, lalu pergi menutup percakapan. Penduduk tidak bisa ditembus.
+await go(-2.7, -12.4); await town.waitForFunction(() => __gate.card === 'Maren', null, { timeout: 10000 });
+await town.keyboard.press('e'); const first = await town.evaluate(() => __gate.talk); assert.ok(first, 'E starts a talk');
+await town.keyboard.press('e'); const second = await town.evaluate(() => __gate.talk); assert.ok(second && second !== first, 'E shows the next line');
+if (out) await town.screenshot({ path: `${out}/talk.png` });
+await town.keyboard.down('w'); await town.waitForTimeout(1200); await town.keyboard.up('w');
+p = await spot(); assert.ok(p.z > -13.4, 'villager blocks the hero ' + JSON.stringify(p));
+await go(3, -9); await town.waitForFunction(() => __gate.talk === null, null, { timeout: 10000 });
+// Titik pandang: kamera mundur, lalu kembali ke jarak semula.
+await go(9.2, -15.8); await town.waitForFunction((z) => __gate.shown > z * 1.2, zoom, { timeout: 20000 });
+if (out) await town.screenshot({ path: `${out}/vista.png` });
+await go(3, -9); await town.waitForFunction((z) => __gate.shown < z * 1.03, zoom, { timeout: 25000 });
 await go(0, -20.4); await town.keyboard.down('w'); await town.waitForTimeout(2500); await town.keyboard.up('w');
 p = await spot(); assert.ok(p.z > -21.8, 'library blocks the hero ' + JSON.stringify(p));
 await go(4, -9); await town.keyboard.down('s'); await town.waitForTimeout(2500); await town.keyboard.up('s');
@@ -83,6 +95,13 @@ await phone.evaluate(() => { Object.assign(__gate.player, { x: 5.2, z: -12.4 });
 await phone.waitForFunction(() => __gate.card === 'Quest Board', null, { timeout: 15000 }); await phone.waitForTimeout(2500);
 assert.ok(await phone.evaluate(() => { const r = document.getElementById('card').getBoundingClientRect(); return r.left >= 0 && r.right <= innerWidth && r.bottom <= innerHeight; }), 'phone card fits');
 if (out) await phone.screenshot({ path: `${out}/phone-village.png` });
+// Analog bebas: geser miring = jalan miring, lepas = berhenti.
+await phone.evaluate(() => { Object.assign(__gate.player, { x: 4, z: -8.6 }); });
+const touch = await phone.context().newCDPSession(phone), finger = (type, x, y) => touch.send('Input.dispatchTouchEvent', { type, touchPoints: type === 'touchEnd' ? [] : [{ x, y }] });
+await finger('touchStart', 100, 620); await finger('touchMove', 150, 595); await phone.waitForTimeout(1500);
+const moved = await phone.evaluate(() => ({ ...__gate.player })); await finger('touchEnd'); await phone.waitForTimeout(300);
+const ratio = (moved.x - 4) / (-8.6 - moved.z); assert.ok(ratio > 1.5 && ratio < 2.5, 'analog moves in any direction ' + JSON.stringify(moved));
+assert.equal(await phone.evaluate(() => __gate.moving), false, 'analog stops on release');
 await phone.close();
 const still = await open({ viewport: { width: 960, height: 600 }, reducedMotion: 'reduce' });
 await still.waitForTimeout(500); assert.equal(await still.evaluate(() => __gate.error()), 0, 'no GL error');

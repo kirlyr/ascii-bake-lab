@@ -15,4 +15,10 @@ export const SETS = {
     equip: { hair: 'hair_long', helmet: 'helmet2', torso: 'ranger_torso', shoulder: 'ranger_pauldron', legs: 'ranger_legs', feet: 'ranger_feet', back: 'cloak', weapon: 'sword' },
     dye: { cloak: 'crimson', cloth: 'charcoal', armor: 'steel', hair: 'grey' }, blade: 'steel', rune: null, auras: {},
   },
+  // Penduduk desa: hanya berdiri, jadi cukup di-bake idle.
+  keeper: {
+    label: 'Gatekeeper', npc: true,
+    equip: { hair: 'hair_long', beard: 'beard_long', torso: 'peasant_torso', legs: 'peasant_legs', feet: 'peasant_feet', back: 'cloak' },
+    dye: { cloak: 'ochre', linen: 'snow', wool: 'tan', hair: 'grey' }, blade: 'steel', rune: null, auras: {},
+  },
 };

@@ -10,7 +10,7 @@ import { SETS } from './sets.mjs';
 const status = document.getElementById('status'), key = new URLSearchParams(location.search).get('set') ?? 'angel';
 const SCALE = 1.3, PPM = 84, PITCH = Math.atan2(15, 22), RANGE = 1.5; // unit dunia per meter, piksel per meter, rentang depth (m)
 const RECT = { l: -1.8, r: 1.8, b: -0.8, t: 2.6 }, W = Math.round((RECT.r - RECT.l) * PPM), H = Math.round((RECT.t - RECT.b) * PPM);
-const CLIPS = { idle: 6, walk: 8 }, VIEWS = [0, 45, 90, 135, 180, 225, 270, 315];
+const CLIPS = SETS[key].npc ? { idle: 6 } : { idle: 6, walk: 8 }, VIEWS = [0, 45, 90, 135, 180, 225, 270, 315];
 
 const VERT = `#include <common>
 #include <skinning_pars_vertex>
@@ -102,7 +102,7 @@ async function run() {
   const save = document.getElementById('save'); save.download = `${key}.hero`; save.href = URL.createObjectURL(new Blob([gz])); save.hidden = false;
   status.textContent = `Complete: ${set.label}, ${w}×${h} × ${raw.length}, ${Math.round(gz.length / 1024)} KB, parts ${parts.join(' ')}`;
   const c = document.createElement('canvas'); c.width = w * 4; c.height = h * 2; const g = c.getContext('2d');
-  [0, 2, 4, 6, 1, 3, 5, 7].forEach((v, i) => { const im = g.createImageData(w, h), n = clips.walk.start + v * CLIPS.walk; for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const s = (n * h * w + y * w + x) * 4, o = ((h - 1 - y) * w + x) * 4, ao = (out[s] & 15) / 15; im.data[o] = out[s + 1] * ao; im.data[o + 1] = out[s + 2] * ao; im.data[o + 2] = (out[s] >> 4) * 16; im.data[o + 3] = 255; } g.putImageData(im, (i % 4) * w, i > 3 ? h : 0); });
+  [0, 2, 4, 6, 1, 3, 5, 7].forEach((v, i) => { const im = g.createImageData(w, h), n = (clips.walk ?? clips.idle).start + v * (CLIPS.walk ?? CLIPS.idle); for (let y = 0; y < h; y++) for (let x = 0; x < w; x++) { const s = (n * h * w + y * w + x) * 4, o = ((h - 1 - y) * w + x) * 4, ao = (out[s] & 15) / 15; im.data[o] = out[s + 1] * ao; im.data[o + 1] = out[s + 2] * ao; im.data[o + 2] = (out[s] >> 4) * 16; im.data[o + 3] = 255; } g.putImageData(im, (i % 4) * w, i > 3 ? h : 0); });
   document.body.append(c);
 }
 run().catch((e) => { status.textContent = window.__heroError = String(e.stack ?? e); console.error(e); });

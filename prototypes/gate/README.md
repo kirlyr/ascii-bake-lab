@@ -14,11 +14,15 @@ Contoh satu area (gerbang, api unggun, pedang, rumput saat hujan) untuk menguji 
 | `bake.mjs` | Render material, detail, normal, depth, dan bayangan (langit, bulan, api, dua obor) per piksel peta |
 | `sets.mjs` | Susunan equipment, warna, rune, dan aura tiap karakter |
 | `hero-bake.mjs` | Bake karakter: part, normal, AO, depth; 8 arah, idle 6 + jalan 8 frame |
+| `keeper.hero` | Penduduk desa (Maren), hanya idle, 8 arah |
 | `format.mjs` | Baca/tulis `.world` (gzip, 8 byte per piksel, 24 piksel per unit) dan `.hero` |
 | `scene-village.mjs` | Scene desa di balik gerbang (dev only), memakai alat `kit()` dari `scene.mjs`; hasilnya `village.world` |
 | `cells.mjs` | Pembagian huruf dunia (dihitung saat peta dimuat): satu sel = satu benda = satu huruf utuh, huruf tepi dari bentuk isi sel |
 | `shaders.mjs` | Glyph per material, cahaya, rumput/daun, hujan, api, karakter, partikel rune/aura |
 | `main.mjs` | Input, collision lingkaran, kamera, render loop |
+
+Cara bermain: WASD/klik tanah (mouse), atau analog bebas yang muncul di titik sentuh (HP; ketukan singkat = jalan ke sana). Satu tombol interaksi (E, Enter, atau tombol di layar)
+untuk gerbang, tautan, percakapan, dan bacaan (`lines` di `PLACES`/`VILLAGE_PLACES`). `VISTAS` = titik pandang tempat kamera mundur pelan; jaraknya dibatasi ukuran peta.
 
 Batasan: susunan karakter dipilih saat bake (item belum bisa diganti di runtime seperti Tavern), belum ada pathfinding, gerbang belum menuju area lain, label lokasi belum membuka halaman, FPS di perangkat nyata
 belum diukur. Prototype ini tidak masuk build produksi.

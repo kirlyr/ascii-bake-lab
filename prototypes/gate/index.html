@@ -16,29 +16,30 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 #tools{position:fixed;top:16px;right:16px;display:flex;gap:6px}
 #sets{position:fixed;top:16px;left:16px;display:flex;flex-wrap:wrap;gap:6px;max-width:calc(100% - 210px)}
 #help{position:fixed;left:16px;bottom:16px;margin:0;color:var(--muted);text-shadow:0 1px 4px #000;pointer-events:none}
-#place{position:fixed;left:50%;bottom:52px;translate:-50%;margin:0;font:600 22px Cinzel,Georgia,serif;color:var(--gold);text-shadow:0 2px 10px #000;opacity:0;transition:opacity .35s;pointer-events:none}
-#place.on{opacity:1}
 #loading{position:fixed;inset:0;display:grid;place-items:center;background:#05060a;color:var(--gold);font:20px Cinzel,Georgia,serif;padding:24px;text-align:center}
 #loading[hidden]{display:none}
 #tags a{position:fixed;left:0;top:0;display:block;min-height:44px;padding:7px 14px 8px;background:#120e0ad9;border:1px solid var(--border);color:var(--text);text-align:center;text-decoration:none;white-space:nowrap;transition:opacity .3s}
-#tags a:hover,#tags a:focus-visible{border-color:var(--gold)}#tags a:focus-visible,#enter:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
-#tags b,#card b{display:block;font:600 18px Cinzel,Georgia,serif;color:var(--gold)}#tags span{font-size:12px}
+#tags a:hover,#tags a:focus-visible{border-color:var(--gold)}#tags a:focus-visible,#enter:focus-visible,#card button:focus-visible,#talk button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+#tags b,#card b,#talk b{display:block;font:600 18px Cinzel,Georgia,serif;color:var(--gold)}#tags span{font-size:12px}
 #tags a.off{opacity:0;visibility:hidden}
-#card{position:fixed;left:50%;bottom:52px;translate:-50%;display:flex;gap:24px;align-items:center;padding:14px 18px;background:#1b1510f2;border:1px solid var(--border);outline:1px solid var(--border);outline-offset:4px;max-width:calc(100% - 40px)}
-#card[hidden]{display:none}#card b{font-size:22px}
+#card,#talk{position:fixed;left:50%;bottom:52px;translate:-50%;display:flex;gap:24px;align-items:center;padding:14px 18px;background:#1b1510f2;border:1px solid var(--border);outline:1px solid var(--border);outline-offset:4px;max-width:calc(100% - 40px)}
+#card[hidden],#talk[hidden],#stick[hidden]{display:none}#card b,#talk b{font-size:22px}#talk{width:560px;justify-content:space-between}#talk span{display:block;margin-top:4px;font-size:15px;line-height:1.55;min-height:3.1em}
+#stick{position:fixed;left:0;top:0;pointer-events:none}#stick:before,#knob{content:"";position:absolute;border-radius:50%;border:1px solid var(--gold)}#stick:before{left:-60px;top:-60px;width:120px;height:120px;opacity:.55;background:#120e0a66}#knob{left:-24px;top:-24px;width:48px;height:48px;background:#d4a64acc}
 #enter[hidden],#door[hidden]{display:none!important}#door{white-space:nowrap}
-#enter,#door{display:grid;place-items:center;min-height:44px;padding:0 18px;background:var(--gold);color:#120e0a;font-weight:700;text-decoration:none;white-space:nowrap}#door{border:0}#enter:hover,#door:hover{background:var(--text)}
+#enter,#door,#next{display:grid;place-items:center;min-height:44px;padding:0 18px;background:var(--gold);color:#120e0a;font-weight:700;text-decoration:none;white-space:nowrap}#door,#next{border:0}#enter:hover,#door:hover,#next:hover{background:var(--text);color:#120e0a}
+@media (min-width:721px){#enter:after,#door:after,#next:after{content:"E";margin-left:10px;padding:0 6px;border:1px solid #120e0a80;font-size:12px}#enter,#door,#next{display:inline-flex;align-items:center;padding:0 14px 0 18px;flex:none}}
 @media (min-width:721px){.slim{display:none}}
-@media (max-width:720px){#card{top:84px;bottom:auto;width:max-content}.wide{display:none}#tags b{font-size:14px}#tags a{padding:6px 9px}#sets{top:auto;bottom:48px;max-width:none;right:16px}#sets button{padding:0 10px;font-size:12px}#place{bottom:160px}}
-@media (prefers-reduced-motion:reduce){#place,#tags a{transition:none}}
+@media (max-width:720px){#card,#talk{left:20px;right:20px;top:84px;bottom:auto;width:auto;translate:none;max-width:none}#card{justify-content:center;text-align:center;padding:10px 18px}#enter,#door,#next{position:fixed;right:24px;bottom:120px;width:88px;height:88px;padding:0;border-radius:50%;outline:1px solid var(--gold);outline-offset:5px}.wide{display:none}#tags b{font-size:14px}#tags a{padding:6px 9px}#sets button{padding:0 10px;font-size:12px}#sets button[aria-pressed=false]{display:none}}
+@media (prefers-reduced-motion:reduce){#tags a{transition:none}}
 </style>
-<main id="stage" aria-label="Castle gate at night, drawn in text. Walk with the arrow keys or by clicking the ground."><canvas id="view"></canvas></main>
+<main id="stage" aria-label="Castle gate at night, drawn in text. Walk with the arrow keys, by clicking the ground, or by dragging on a touch screen. Press E to interact."><canvas id="view"></canvas></main>
 <div id="sets" role="group" aria-label="Character"></div>
 <div id="tools"><button id="rain" aria-pressed="true">Rain</button><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button></div>
-<p id="help"><span class="wide">WASD or click to walk · open the gate to reach the village · scroll to zoom</span><span class="slim">Tap to walk · the gate leads to the village</span></p>
+<p id="help"><span class="wide">WASD or click to walk · E to interact · scroll to zoom</span><span class="slim">Drag anywhere to walk</span></p>
 <nav id="tags" aria-label="Village" hidden></nav>
-<p id="place" role="status"></p>
-<div id="card" role="status" hidden><div><b id="card-name"></b><span id="card-text"></span></div><a id="enter" target="_blank" rel="noopener">Enter ↵</a><button id="door" hidden></button></div>
+<div id="card" role="status" hidden><div><b id="card-name"></b><span id="card-text"></span></div><a id="enter" target="_blank" rel="noopener">Enter</a><button id="door" hidden></button></div>
+<div id="talk" role="status" hidden><div><b id="talk-name"></b><span id="talk-text"></span></div><button id="next">Next</button></div>
+<div id="stick" aria-hidden="true" hidden><i id="knob"></i></div>
 <div id="loading" role="status">Lighting the torches…</div>
 <script type="module" src="./main.mjs"></script>
 </html>

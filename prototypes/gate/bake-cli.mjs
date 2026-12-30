@@ -1,9 +1,9 @@
-// Bake ulang tanpa klik: node prototypes/gate/bake-cli.mjs [world|village|angel|reaper|knight ...]. Butuh playwright dan dev server.
+// Bake ulang tanpa klik: node prototypes/gate/bake-cli.mjs [world|village|angel|reaper|knight|keeper ...]. Butuh playwright dan dev server.
 import { createRequire } from 'node:module';
 import { writeFile } from 'node:fs/promises';
 const { chromium } = createRequire(import.meta.url)('playwright');
 const base = process.env.URL ?? 'http://127.0.0.1:5201', preview = process.env.PREVIEW;
-const targets = process.argv.length > 2 ? process.argv.slice(2) : ['world', 'village', 'angel', 'reaper', 'knight'];
+const targets = process.argv.length > 2 ? process.argv.slice(2) : ['world', 'village', 'angel', 'reaper', 'knight', 'keeper'];
 const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'] });
 await Promise.all(targets.map(async (name) => {
   const page = await browser.newPage(), world = name === 'world' || name === 'village';
