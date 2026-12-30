@@ -31,9 +31,9 @@ export function unpackBlades(gl, bytes) {
   for (let i = 0; i < n; i++) for (let c = 0; c < 14; c++) all[i * 14 + c] = c < 3 ? at[c * n + i] / XYZ : c < 11 ? u8[(c - 3) * n + i] / 255 : i8[(c - 11) * n + i] / 127;
   for (let i = 0; i < n;) {
     const slot = Math.floor(all[i * 14] / CHUNK), from = i; while (i < n && Math.floor(all[i * 14] / CHUNK) === slot) i++;
-    const vao = gl.createVertexArray(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, all.subarray(from * 14, i * 14), gl.STATIC_DRAW);
+    const vao = gl.createVertexArray(); gl.bindVertexArray(vao); const buf = gl.createBuffer(); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, all.subarray(from * 14, i * 14), gl.STATIC_DRAW);
     [[4, 0], [4, 4], [3, 8], [3, 11]].forEach(([size, off], k) => { gl.enableVertexAttribArray(k); gl.vertexAttribPointer(k, size, gl.FLOAT, false, 56, off * 4); gl.vertexAttribDivisor(k, 1); });
-    chunks.push({ vao, n: i - from, x: (slot + 0.5) * CHUNK, r: CHUNK / 2 });
+    chunks.push({ vao, buf, n: i - from, x: (slot + 0.5) * CHUNK, r: CHUNK / 2 });
   }
   gl.bindVertexArray(null); return chunks;
 }
