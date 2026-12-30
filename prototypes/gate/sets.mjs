@@ -21,6 +21,12 @@ export const SETS = {
     equip: { hair: 'hair_long', beard: 'beard', torso: 'ranger_torso', legs: 'ranger_legs', feet: 'ranger_feet', shoulder: 'ranger_pauldron', back: 'cloak', helmet: 'crown', weapon: 'flail', offhand: 'shield_round' },
     dye: { cloth: 'charcoal', leather: 'raven', linen: 'parchment', wool: 'moss', armor: 'black', helmet: 'iron', trim: 'gold', cloak: 'raven', hair: 'black' }, blade: 'bloodiron', rune: 'blood', auras: {},
   },
+  // Hanya ada versi per item (?layers): bukti bahwa susunan baru tidak perlu bake baru.
+  mixed: {
+    label: 'Mixed Set',
+    equip: { hair: 'hair_long', torso: 'cuirass_black', shoulder: 'knight_pads', legs: 'ranger_legs', feet: 'plate_feet', back: 'wings_broken', weapon: 'sword', offhand: 'shield_round' },
+    dye: { armor: 'steel', cloth: 'charcoal', hair: 'blond', plume: 'parchment' }, blade: 'gold', rune: 'lightning', auras: {},
+  },
   // Penduduk desa: hanya berdiri, jadi cukup di-bake idle.
   keeper: {
     label: 'Gatekeeper', npc: true,

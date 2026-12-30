@@ -12,6 +12,7 @@ import { loadLoadout, materialsFor } from '/src/shared/loadout.ts';
 import { DYEABLE, lookFor } from '/src/shared/materials.ts';
 import { AURAS, RUNES } from '/src/shared/runes.ts';
 import { SETS } from './sets.mjs';
+import { composeLayers, unpackLayer } from './layers.mjs';
 
 const $ = (id) => document.getElementById(id);
 const stage = $('stage'), canvas = $('view');
@@ -145,13 +146,13 @@ function growBlades(count, area) {
 // Karakter versi world: tumpukan frame data (part, normal, AO, depth) + tabel warna dan baris huruf per part.
 const ROW = { skin: 9, hair: 10, leather: 9, hilt: 9, wood: 2, cloth: 3, cloak: 3, wool: 3, linen: 3, feather: 8, plume: 8, gem: 5, armor: 5, helmet: 5, trim: 5, blade: 5, shield: 2 };
 const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
-const figures = new Map();
+const LAYERED = new URLSearchParams(location.search).has('layers'), figures = new Map();
 let current = 'angel', figure = null, keeper = null;
 async function loadFigure(key) {
   if (!figures.has(key)) figures.set(key, (async () => {
-    const urls = { angel: new URL('./angel.hero', import.meta.url), reaper: new URL('./reaper.hero', import.meta.url), knight: new URL('./knight.hero', import.meta.url), keeper: new URL('./keeper.hero', import.meta.url) };
-    const res = await fetch(urls[key]); if (!res.ok) throw new Error(`${key}.hero is missing.`);
-    const { header, data } = unpackFrames(new Uint8Array(await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()));
+    const read = async (url) => { const res = await fetch(url); if (!res.ok) throw new Error(`${url} is missing.`); return new Uint8Array(await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); };
+    // ?layers = tokoh ditumpuk dari item Tavern (layers/*.layer), selain itu bake satu paket (*.hero).
+    const { header, data } = LAYERED && !SETS[key].npc ? composeLayers(await Promise.all(['body', ...Object.values(SETS[key].equip)].map(async (k) => unpackLayer(await read(new URL(`./layers/${k}.layer`, import.meta.url)))))) : unpackFrames(await read(new URL(`./${key}.hero`, import.meta.url)));
     const tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
     gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA8, header.width, header.height, header.frames, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
     for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, gl.NEAREST);

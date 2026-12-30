@@ -34,3 +34,9 @@ Huruf dunia juga utuh, tetapi ukurannya sengaja lebih besar dari karakter. Garis
 Huruf karakter selalu utuh: tiap sel dihitung sekali (15 sampel), tanpa garis luar; tepinya memakai huruf bahan yang sama tetapi lebih tipis dan tembus, dan pedang
 lurus digambar dalam arahnya sendiri: dua mata bilah, alur tengah, ujung, pelindung tangan, gagang (`bladeAxis`). Zoom sampai 0,8 unit;
 mulai 4,5 unit kamera bergeser mengikuti kursor. Batu, api unggun, dan gerbang belum memakai cara ini.
+
+## Karakter per item (uji 30 Des)
+- `layer-cli.mjs` mem-bake tiap item Tavern jadi satu file `layers/<item>.layer`; `layers.mjs` menumpuknya di browser (piksel terdekat menang, AO dihitung
+  ulang). Buka demo dengan `?layers` untuk memakainya; tanpa itu tetap `.hero` satu paket.
+- Susunan bawaan situs: 99,94% piksel punya bahan yang sama dengan `site.hero`, siluet identik. Ukuran 2,3 MB (paket: 1,4 MB), menumpuk ±0,6 detik di mesin uji.
+- Belum: item lain di katalog (`layer-cli.mjs all`), badan perempuan, aura per slot, penumpukan di Web Worker.
