@@ -8,7 +8,7 @@ import { b64encode } from '/src/shared/format.ts';
 const inVillage = false;
 const status = document.getElementById('status');
 // Peta dalam unit layar kamera ortografik (u = kanan, v = atas). 24 piksel per unit.
-const MAP = { u0: -54, v0: -9, u1: 54, v1: 52 }, PPU = 24;
+const MAP = { u0: -54, v0: -12, u1: 54, v1: 74 }, PPU = 24;
 const W = (MAP.u1 - MAP.u0) * PPU, H = Math.round((MAP.v1 - MAP.v0) * PPU);
 const PITCH = 0.245, S = Math.sin(PITCH), C = Math.cos(PITCH);
 const NEAR = -60, FAR = 60; // rentang depth sepanjang arah kamera

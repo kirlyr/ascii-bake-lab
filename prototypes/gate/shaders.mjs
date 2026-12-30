@@ -1,5 +1,5 @@
 // Shader runtime. Semua posisi dunia didapat dari depth hasil bake, tanpa mesh.
-const COMMON = `#version 300 es
+export const COMMON = `#version 300 es
 precision highp float;precision highp int;precision highp sampler2D;
 uniform sampler2D uA,uB;
 uniform vec4 uMap;      // u0, v0, lebar, tinggi (unit)

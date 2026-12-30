@@ -1,0 +1,40 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>The Glass Nave</title>
+<style>
+:root{color-scheme:dark;--gold:#d4a64a;--text:#e6dfd2;--muted:#a59d90;--line:#ffffff2e;--stone:#141312}
+*{box-sizing:border-box}
+html,body{height:100%;margin:0}
+body{background:#050506;color:var(--text);font:13px/1.5 "JetBrains Mono",monospace;overflow:hidden}
+#stage{position:fixed;inset:0;touch-action:none;cursor:crosshair}
+#view{width:100%;height:100%;display:block}
+#stage:after{content:"";position:absolute;inset:0;pointer-events:none;background:linear-gradient(#050506b3,transparent 90px),linear-gradient(0deg,#050506cc,transparent 110px)}
+header{position:fixed;left:24px;top:20px;pointer-events:none;text-shadow:0 1px 6px #000}
+h1{margin:0;font:600 20px/1.3 Cinzel,Georgia,serif}
+header p,#help{margin:0;color:var(--muted)}
+#tools{position:fixed;right:24px;top:20px;display:flex;border:1px solid var(--line);background:#141312cc}
+button{font:inherit;color:var(--text);background:none;border:0;min-width:44px;height:44px;padding:0 14px;cursor:pointer}
+button+button{border-left:1px solid var(--line)}
+button:hover:enabled{color:var(--gold)}button:disabled{color:#6b655c;cursor:default}
+button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
+#help{position:fixed;left:24px;bottom:20px;text-shadow:0 1px 6px #000;pointer-events:none;transition:opacity .6s}
+#mark{position:fixed;left:0;top:0;color:var(--gold);font-weight:700;font-size:16px;line-height:1;pointer-events:none;opacity:0;transition:opacity .4s;text-shadow:0 0 6px #000,0 0 2px #000}
+#loading{position:fixed;inset:0;display:grid;place-items:center;background:#050506;color:var(--text);font:600 20px Cinzel,Georgia,serif;padding:24px;text-align:center;transition:opacity .8s}
+#loading.done{opacity:0;pointer-events:none}
+#stick{position:fixed;left:0;top:0;pointer-events:none}#stick[hidden]{display:none}
+#stick:before,#knob{content:"";position:absolute;border-radius:50%;border:1px solid var(--gold)}#stick:before{left:-60px;top:-60px;width:120px;height:120px;opacity:.55;background:#14131266}#knob{left:-24px;top:-24px;width:48px;height:48px;background:#d4a64acc}
+.slim{display:none}
+@media (max-width:720px){header{left:16px;top:16px}#tools{right:16px;top:auto;bottom:24px}#help{left:16px;bottom:36px;right:130px}.wide{display:none}.slim{display:inline}}
+@media (prefers-reduced-motion:reduce){#help,#mark,#loading{transition:none}}
+</style>
+<main id="stage" aria-label="A ruined hall lit by one gigantic stained glass window, drawn in text. Walk with the arrow keys, by clicking the floor, or by dragging on a touch screen. Zoom with the scroll wheel, a pinch, or the zoom buttons."><canvas id="view"></canvas></main>
+<header><h1>The Glass Nave</h1></header>
+<div id="tools" role="group" aria-label="Zoom"><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button></div>
+<p id="help"><span class="wide">WASD or click to walk · scroll to zoom</span><span class="slim">Drag to walk · pinch to zoom</span></p>
+<div id="mark" aria-hidden="true">▼</div>
+<div id="stick" aria-hidden="true" hidden><i id="knob"></i></div>
+<div id="loading" role="status">The light is coming in…</div>
+<script type="module" src="./main.mjs"></script>
+</html>

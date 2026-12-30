@@ -1,30 +1,11 @@
-// Aula Kaca → hall.scene untuk Home di portfolio: tiap sel = huruf + warna + depth, cahaya sudah dihitung.
-// Situs cukup menempel huruf ke canvas 2D, jadi tidak perlu WebGL dan ringan di HP.
+// nave.world → nave.cells: huruf, warna, dan depth tiap sel untuk tiga jarak pandang, cahaya sudah dihitung.
+// Runtime tinggal menempel huruf, jadi jendela sebesar ini tetap ringan. Pergantian jarak pandang ada di main.mjs.
 import { unpackWorld } from './format.mjs';
-import { FULL_VERT, CELL_FRAG, SHAPE_ROW } from './shaders.mjs';
+import { FULL_VERT, CELL_FRAG } from './shaders.mjs';
 import { RATIO, SIZES, buildCells } from './cells.mjs';
 import { b64encode } from '/src/shared/format.ts';
 
-const FAR = Number(new URLSearchParams(location.search).get('zoom') ?? 1), HERO = FAR > 1 ? [3, 0, 1] : [1.2, 0, -8]; // tempat karakter berdiri: bayangannya ikut di-bake
-// Baris = material, 8 tingkat terang × 4 variasi.
-const RAMPS = [
-  [' .. ', '-:-.', '=-/=', '=%=/', '%=%8', '8%88', '8888', '88B8'],       // dinding
-  ['  . ', '.,:.', 'crvx', 'apqd', 'wsoz', 'QO0D', '8&%#', '@M#B'],       // jalan batu
-  [' .| ', '|:!|', '|!l|', '|lI|', 'l|1I', 'HI1l', 'HNHI', 'HMHN'],       // kayu
-  [' .: ', ':;:;', ';i;|', 'i|j;', 'S5sj', 'S$5S', '$S&$', '$&S$'],       // kain
-  [' .. ', '.:.-', ':-=:', '=+x=', 'xoa+', 'o8xa', '8&80', '@8&#'],       // batu halus
-  ['.:.-', ':=-:', '=+*=', '*x#+', '#%#*', '%@#%', '@%@#', '@@%@'],       // logam terang
-  ['....', '::.:', '|:|:', '+|+|', '#+|#', '#H#+', 'H#H#', '#H##'],       // besi
-  [],                                                                    // 7: garis tepi, api, percikan
-  ["..'.", ".',`", "',;`", '/;\\/', 'v/\\Y', 'vVYv', 'VWYV', 'WMVW'],  // 8: bulu
-  [' .. ', '.,.-', '-~:c', 'c~ov', 'ocao', 'aeoa', '0a8o', '80@8'],       // 9: kulit dan samak
-  [" .' ", ".|'/", '/|\\|', '|/\\(', '(|)/', '{|}(', 'S{}|', 'S&{}'],  // 10: rambut
-];
-function glyph(tile, row) {
-  if (row === 15) return SHAPE_ROW[tile] ?? ' ';
-  if (row === 7) return '|';
-  return RAMPS[row]?.[tile >> 2]?.[tile & 3] ?? ' ';
-}
+const LODS = [1, 1.9, 3.6]; // pengali ukuran huruf: dekat, sedang, jauh
 async function run() {
   const buf = await (await fetch('./nave.world')).blob(), map = unpackWorld(new Uint8Array(await new Response(buf.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())), H = map.header;
   const gl = document.createElement('canvas').getContext('webgl2'), p = gl.createProgram();
@@ -35,24 +16,28 @@ async function run() {
   const u = (n) => gl.getUniformLocation(p, n), mapW = H.width / H.ppu, mapH = H.height / H.ppu;
   gl.uniform1i(u('uA'), 0); gl.uniform1i(u('uB'), 1); gl.uniform1i(u('uCell'), 2);
   gl.uniform4f(u('uMap'), H.u0, H.v0, mapW, mapH); gl.uniform4f(u('uProj'), H.sin, H.cos, H.near, H.far); gl.uniform4f(u('uView'), 0, 0, 60, 3);
-  gl.uniform3fv(u('uMoon'), H.moon); gl.uniform1f(u('uFar'), FAR > 1 ? 1 : 0); gl.uniform3fv(u('uPlayer'), HERO); gl.uniform1fv(u('uPower'), [1, 1, 1, 0, 0]); gl.uniform3f(u('uBack'), 0, 0.35, 0);
+  gl.uniform3fv(u('uMoon'), H.moon);  gl.uniform3f(u('uPlayer'), 0, 0, 900); gl.uniform1fv(u('uPower'), [1, 1, 1, 0, 0]); gl.uniform3f(u('uBack'), 0, 0.35, 0);
   gl.uniform3fv(u('uLight'), [...H.lights.flat(), 0, -50, 0, 0, -50, 0]); gl.uniform3fv(u('uCol'), [1.75, 0.72, 0.2, 2.1, 0.92, 0.28, 2.1, 0.92, 0.28, 0, 0, 0, 0, 0, 0]);
-  const chars = [' '], idx = (c) => (chars.includes(c) ? chars.indexOf(c) : chars.push(c) - 1), grids = [], planes = [];
-  buildCells(map, FAR).forEach((g, k) => {
-    const { cols, rows } = g, n = cols * rows, fb = gl.createFramebuffer(), color = [tex(3, cols, rows, null), tex(4, cols, rows, null)]; tex(2, cols, rows, g.data);
-    gl.bindFramebuffer(gl.FRAMEBUFFER, fb); color.forEach((t, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0)); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]);
-    gl.viewport(0, 0, cols, rows); gl.uniform4f(u('uGrid'), g.x0, g.y0, SIZES[k] * FAR, 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
-    const [a, b] = [0, 1].map((i) => { const d = new Uint8Array(n * 4); gl.readBuffer(gl.COLOR_ATTACHMENT0 + i); gl.readPixels(0, 0, cols, rows, gl.RGBA, gl.UNSIGNED_BYTE, d); return d; });
-    // Plane: huruf, merah, hijau, biru, depth, warna isian. Warna 5 bit; sel gelap dianggap kosong tetapi tetap menutupi yang di belakangnya.
-    const out = Array.from({ length: 6 }, () => new Uint8Array(n));
-    for (let i = 0; i < n; i++) { const o = i * 4; if (!a[o + 3]) continue; out[0][i] = 1 + idx(glyph(b[o], b[o + 1])); for (let c = 0; c < 3; c++) out[1 + c][i] = a[o + c] >> 3; out[4][i] = b[o + 2]; out[5][i] = b[o + 3] >> 4; }
-    for (const pl of out) for (let y = 0; y < rows; y++) { let v = 0; for (let x = 0; x < cols; x++) { const c = pl[y * cols + x]; pl[y * cols + x] = c - v; v = c; } }
-    planes.push(...out); grids.push({ cols, rows, x0: g.x0, y0: g.y0, w: SIZES[k] * FAR });
-  });
-  const toMap = ([x, y, z]) => [x, y * H.cos - z * H.sin].map((v) => +v.toFixed(3));
-  const head = new TextEncoder().encode(JSON.stringify({ ratio: RATIO, chars: chars.join(''), grids, box: [H.u0, H.v0, mapW, mapH], fires: H.lights.map(toMap), hero: toMap(HERO) }));
+  const lods = [], planes = [];
+  for (const zoom of LODS) {
+    gl.uniform1f(u('uFar'), zoom > 1 ? (zoom > 3 ? 1 : 0.6) : 0); const grids = [];
+    buildCells(map, zoom).forEach((g, k) => {
+      const { cols, rows } = g, n = cols * rows, fb = gl.createFramebuffer(), color = [3, 4, 5].map((i) => tex(i, cols, rows, null)); tex(2, cols, rows, g.data);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, fb); color.forEach((t, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0)); gl.drawBuffers([0, 1, 2].map((i) => gl.COLOR_ATTACHMENT0 + i));
+      gl.viewport(0, 0, cols, rows); gl.uniform4f(u('uGrid'), g.x0, g.y0, SIZES[k] * zoom, 0); gl.drawArrays(gl.TRIANGLES, 0, 3);
+      const [a, b, c] = [0, 1, 2].map((i) => { const d = new Uint8Array(n * 4); gl.readBuffer(gl.COLOR_ATTACHMENT0 + i); gl.readPixels(0, 0, cols, rows, gl.RGBA, gl.UNSIGNED_BYTE, d); return d; });
+      // Plane: merah, hijau, biru (5 bit), depth 12 bit (atas, bawah), isian<<4|baris atlas, terisi<<6|kaca<<5|kolom atlas.
+      const out = Array.from({ length: 7 }, () => new Uint8Array(n));
+      for (let i = 0; i < n; i++) { const o = i * 4; if (!a[o + 3]) continue; for (let q = 0; q < 3; q++) out[q][i] = a[o + q] >> 3; out[3][i] = c[o]; out[4][i] = c[o + 1]; out[5][i] = (b[o + 3] & 240) | b[o + 1]; out[6][i] = 64 | (c[o + 2] ? 32 : 0) | (b[o] & 31); }
+      for (const pl of out) for (let y = 0; y < rows; y++) { let v = 0; for (let x = 0; x < cols; x++) { const q = pl[y * cols + x]; pl[y * cols + x] = q - v; v = q; } }
+      planes.push(...out); grids.push({ cols, rows, x0: g.x0, y0: g.y0, w: SIZES[k] * zoom }); color.forEach((t) => gl.deleteTexture(t));
+    });
+    lods.push(grids);
+  }
+  const { sin, cos, near, far, moon, lights, colliders, boxes } = H;
+  const head = new TextEncoder().encode(JSON.stringify({ ratio: RATIO, lods, u0: H.u0, v0: H.v0, width: mapW, height: mapH, sin, cos, near, far, moon, lights, colliders, boxes }));
   const len = new Uint8Array(4); new DataView(len.buffer).setUint32(0, head.length, true);
   const gz = new Uint8Array(await new Response(new Blob([len, head, ...planes]).stream().pipeThrough(new CompressionStream('gzip'))).arrayBuffer());
-  window.__worldBake = b64encode(gz); document.getElementById('status').textContent = `Complete: ${Math.round(gz.length / 1024)} KB, ${grids.map((g) => g.cols + 'x' + g.rows).join(' ')}, error ${gl.getError()}`;
+  window.__worldBake = b64encode(gz); document.getElementById('status').textContent = `Complete: ${Math.round(gz.length / 1024)} KB, ${lods.flat().map((g) => g.cols + 'x' + g.rows).join(' ')}, error ${gl.getError()}`;
 }
 run().catch((e) => { document.getElementById('status').textContent = window.__worldError = String(e.stack ?? e); });
