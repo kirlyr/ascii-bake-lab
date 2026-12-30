@@ -1,7 +1,7 @@
 // node prototypes/nave/check.mjs → uji gerak, tangga, tabrakan, titik pandang, zoom, dan sentuhan. Butuh playwright + dev server.
 import { createRequire } from 'node:module';
 const { chromium } = createRequire(import.meta.url)('playwright');
-// Argumen kedua = hanya grup itu: hall, touch, path, still.
+// Argumen kedua = hanya grup itu: hall, touch, path, west, still.
 const only = process.argv[3], url = process.argv[2] || 'http://127.0.0.1:5201/prototypes/nave/', browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'] });
 let bad = 0; const ok = (name, pass, info = '') => { if (!pass) bad++; console.log(pass ? 'ok  ' : 'FAIL', name, info); };
 const open = async (o) => { const page = await (await browser.newContext(o)).newPage(); page.on('pageerror', (e) => ok('no page error', false, String(e))); page.on('console', (m) => m.type() === 'error' && ok('no console error', false, m.text().slice(0, 300))); await page.goto(url); await page.waitForSelector('#loading.done', { state: 'attached', timeout: 80000 }); await page.waitForFunction(() => window.__nave.ready, null, { timeout: 60000 }); return page; };
@@ -41,6 +41,16 @@ await Promise.all(Object.entries({
     s = await walk(page, 'd', 80, { x: 0, z: 31 }); ok('passage wall blocks', s.x < 5.1, `x ${s.x.toFixed(1)}`);
     s = await walk(page, 'd', 80, { x: 5, z: 73 }); ok('pylon blocks', s.x < 8.6, `x ${s.x.toFixed(1)}`);
     for (let i = 0; i < 16; i++) { s = await walk(page, i % 2 ? 'w' : 's', 3, { x: 0, z: i % 2 ? 56.3 : 56.1 }); } ok('turning back at the door is safe', s.error === 0 && Number.isFinite(s.shown));
+  },
+  west: async () => { // jalan ke barat → terowongan → Rainhold dan kembali
+    const page = await open({ viewport: { width: 640, height: 400 } }); let s = await walk(page, 'a', 60, { x: -20, z: 100 }); ok('no way west beside the road', s.x >= -23.01 && s.area === 1, `x ${s.x.toFixed(1)}`);
+    const r = await page.evaluate(() => { const N = window.__nave; let jump = 0, prev, far = 0, s; N.set({ x: -4, z: 79.5 }); N.keys.add('a'); for (let i = 0; i < 800; i++) { s = N.step(1); if (prev && prev.area !== s.area) jump = Math.max(jump, Math.hypot(s.cam[0] - prev.cam[0], s.cam[1] - prev.cam[1]) / s.shown); if (s.x < -60) far = Math.max(far, s.shown); prev = s; } N.keys.clear(); return { s, jump, far }; });
+    ok('walks to the cliff', r.s.area === 3 && r.s.x < -138, `x ${r.s.x.toFixed(1)}`); ok('camera does not jump to the west road', r.jump < 0.03, r.jump.toFixed(3)); ok('aqueduct vista pulls back', r.far > 52, `h ${r.far.toFixed(0)}`);
+    s = await walk(page, 'w', 60, { x: -60, z: 80 }); ok('verge blocks', s.z >= 73.89, `z ${s.z.toFixed(1)}`); s = await walk(page, 'd', 700, { x: -110, z: 80 }); ok('walks back to the main road', s.area === 1 && s.x > -20, `x ${s.x.toFixed(1)}`);
+    const go = async (key, away) => { await page.keyboard.down(key); await page.waitForFunction((v) => window.__nave.away === v && !window.__nave.passing, away, { timeout: 25000 }); await page.keyboard.up(key); };
+    await page.evaluate(() => window.__nave.set({ x: -132, z: 64 })); await go('w', true); let g = await page.evaluate(() => ({ ...window.__gate.player, set: window.__gate.set, e: window.__gate.error(), title: document.title })); ok('tunnel leads to Rainhold', g.set === 'site' && g.z > 5 && g.e === 0 && g.title === 'Rainhold', `z ${g.z.toFixed(1)}`);
+    await page.waitForTimeout(600); await go('s', false); await page.waitForTimeout(1500); s = await walk(page, '', 0); ok('south road leads back', s.area === 3 && s.z > 60 && s.error === 0, `z ${s.z.toFixed(1)}`);
+    await page.evaluate(() => window.__nave.set({ x: -132, z: 63 })); await go('w', true); ok('second trip works', await page.evaluate(() => window.__gate.error() === 0));
   },
   still: async () => { const page = await open({ viewport: { width: 700, height: 420 }, reducedMotion: 'reduce' }), s = await walk(page, '', 2, { x: 0, z: 0 }); ok('reduced motion jumps without easing', s.shown > 54 && s.swap === 1); },
 }).map(([name, run]) => !only || only === name ? run() : null));

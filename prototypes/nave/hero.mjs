@@ -26,7 +26,7 @@ export async function loadHero(gl, gunzip) {
     if (!cache.has(f)) { const l = [], o = f * w * h; for (let i = 0; i < w * h; i++) if (data[(o + i) * 4 + 3] && owner[o + i] === at && ids.has(data[(o + i) * 4] >> 4)) l.push(i); cache.set(f, l); }
     return cache.get(f);
   };
-  const def = RUNES[SET.rune], fig = { header, tint, row, blade: parts.indexOf('blade'), glyphs: [...def.glyphs], glow: hex(def.glow).map((v) => v ** 1.4 * 1.5), center: null, list: [], floats: new Float32Array(MAX * 8) };
+  const def = RUNES[SET.rune], fig = { header, tint, row, blade: parts.indexOf('blade'), glyphs: [...def.glyphs], glow: hex(def.glow).map((v) => v ** 1.4 * 1.5), center: null, source: { header, data, spots, tint }, list: [], floats: new Float32Array(MAX * 8) };
   let carry = 0;
   fig.frame = (yaw, walking, time) => { const c = header.clips[walking ? 'walk' : 'idle'], v = header.views.indexOf(((Math.round(yaw / 45) * 45) % 360 + 360) % 360); return c.start + v * c.count + (Math.floor(time * c.fps * (walking ? 1.05 : 1)) % c.count); };
   /** Partikel lahir di piksel senjata pada frame yang tampil, posisi dalam satuan peta. */
