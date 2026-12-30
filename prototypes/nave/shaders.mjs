@@ -222,7 +222,7 @@ export const HALL_FRAG = `${COMMON.replace('sampler2D;', 'sampler2D;precision hi
 uniform sampler2D uAtlas;uniform usampler2D uNow0,uNow1,uNow2,uNow3,uOld0,uOld1,uOld2,uOld3;uniform vec4 uGrid[8],uBox[2];
 uniform vec4 uSet[2];   // near, far, geser v, area (0 aula, 1 luar, 2 lorong)
 uniform vec2 uDepth[2]; // depth area → depth layar bersama
-uniform vec3 uHero[2],uFires[4];uniform float uSide[2]; // uSide: geser u area
+uniform vec3 uHero[2],uFires[4];uniform float uSide[2],uDim[2]; // uDim: gelapkan tanah wilayah di sekitar tokoh (1 = tidak); uSide: geser u area
 uniform float uSwap,uFade,uCalm;uniform vec2 uFlick;out vec4 o;
 uvec2 hit;vec2 cs,c0;float near,zed; // sel terdepan sejauh ini
 void look(usampler2D s,vec4 g,vec2 m){
@@ -247,6 +247,7 @@ vec3 letter(int k,vec2 m){
       if(area==0.){c*=mix(.62,.85,uCalm)*smoothstep(24.,12.,p.z);if(p.z>15.)c+=vec3(.62,.34,.13)*smoothstep(3.2,1.6,abs(p.x))*smoothstep(15.,22.,p.z)*step(p.z,25.);} // cahaya api lorong menandai jalan keluar
       else if(area==2.)c*=mix(.8,1.,uCalm);
     }
+    if(area>=9.&&(e.r&15u)==9u){float w=max(1.,uRes.y/uView.z/15.);c*=mix(uDim[k],1.,smoothstep(.5*w,3.*w,length(sq*vec2(1.,.62))));}
     if(far<16.&&abs(p.y-uHero[k].y)<.6){ // bayangan tokoh
       vec2 sd=normalize(uMoon.xz);float al=dot(sq,sd);if(mod(area,2.)!=1.)c*=1.-.72*step(0.,al)*smoothstep(.36,.2,length(sq-sd*al))*smoothstep(3.4,2.2,al);
       c*=1.-.6*exp(-dot(sq*vec2(1.,1.2),sq*vec2(1.,1.2))*4.5);

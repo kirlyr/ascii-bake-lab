@@ -340,12 +340,11 @@ function update(dt) {
   moving = false;
   const d = Math.hypot(dx, dz);
   if (d) {
-    const step = Math.min(SPEED * pace * (opts.speed?.() ?? 1) * dt, destination ? d : Infinity), next = collide({ x: player.x + (dx / d) * step, z: player.z + (dz / d) * step });
-    const went = Math.hypot(next.x - player.x, next.z - player.z);
-    moving = went > step * 0.15;
-    stuck = went < step * 0.3 ? stuck + dt : 0;
+    const want = Math.min(SPEED * pace * (opts.speed?.() ?? 1) * dt, destination ? d : Infinity), n = Math.max(1, Math.ceil(want / 0.3)), step = want / n; let went = 0; // langkah kecil, supaya laju uji tidak melompati dinding
+    for (let i = 0; i < n; i++) { const next = collide({ x: player.x + (dx / d) * step, z: player.z + (dz / d) * step }); went += Math.hypot(next.x - player.x, next.z - player.z); player.x = next.x; player.z = next.z; }
+    moving = went > want * 0.15;
+    stuck = went < want * 0.3 ? stuck + dt : 0;
     if (stuck > 0.4) { destination = null; stuck = 0; }
-    player.x = next.x; player.z = next.z;
     player.yaw = normYaw(Math.round((Math.atan2(-dx, dz) * 180) / Math.PI / 45) * 45);
   }
   if (opts.onLeave && player.x > 13.4 && dx > 0) opts.onLeave();
