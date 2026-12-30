@@ -1,4 +1,5 @@
-// The Glass Nave: aula yang bisa dijalani. WebGL2 polos; aula = huruf yang sudah jadi (nave.cells), tokoh dan api digambar langsung.
+// The Glass Nave: jalan luar → lorong → aula, satu koordinat (milik aula). WebGL2 polos; lingkungan = huruf yang sudah jadi (*.cells),
+// tokoh dan api digambar langsung.
 import '@fontsource/jetbrains-mono/700.css';
 import '@fontsource/cinzel/latin-600.css';
 import { normYaw } from '/src/shared/turn.ts';
@@ -11,17 +12,24 @@ const stage = $('stage'), canvas = $('view');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t;
 const smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
-const AREA = import.meta.env.DEV && new URLSearchParams(location.search).get('area'); // gambar contoh jalan masuk
-const SPEED = 3.4, START = 13, MIN = 1.2, WINDOW_V = 23; // tinggi layar awal/terdekat (unit), tengah jendela di peta
-const VISTA = { x: 0, z: 0, r: 3 }; // titik kamera mundur sendiri
-const EDGES = [20, 36]; // batas tinggi layar antara huruf dekat, sedang, jauh
-const FIG_CELL = [0.024, 0.045, 0.09], FIG_GAIN = [1.75, 2, 3.2];
+const SPEED = 3.4, START = 13, MIN = 1.2; // tinggi layar awal dan terdekat (unit)
+const portrait = () => canvas.height > canvas.width;
+// off = letak area di dunia (y, z). edges = batas tinggi layar antar ukuran huruf. far = bidikan kamera saat mundur penuh. vista = titik mundur sendiri.
+const AREAS = {
+  front: { url: new URL('./front.cells', import.meta.url), id: 1, off: [-2, 59], edges: [20, 36, 66], gain: [1.6, 2, 2.6, 2.6], far: { h: 108, v: 37, up: 0.38 }, max: () => clamp(75 * (canvas.height / canvas.width), 108, 142), vista: { z: 105, r: 8 } },
+  tunnel: { url: new URL('./tunnel.cells', import.meta.url), id: 2, off: [0, 0], edges: [17], gain: [1.5, 1.7, 1.7, 1.7], far: { h: 23, v: -3.6, up: 0 }, max: () => (portrait() ? 30 : 23), vista: { z: 45, r: 7 } },
+  nave: { url: new URL('./nave.cells', import.meta.url), id: 0, off: [0, 0], edges: [20, 36], gain: [1.75, 2, 3.2, 3.2], far: { h: 56, v: 23, up: 0.26 }, max: () => Math.max(56, 50 * (canvas.height / canvas.width)), vista: { z: 0, r: 3 } },
+};
+const FIG = [20, 36, 66], FIG_CELL = [0.024, 0.045, 0.09, 0.16];
+const FADE = 1.1, LETTERS = 0.7; // detik: pindah area, ganti ukuran huruf
+const D0 = -155, D1 = 65; // rentang depth bersama
 
 const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
-const player = { x: 0, y: 0, z: 10.5, yaw: 180 }, follow = { x: 0, z: 10.5 }, keys = new Set(), look = { x: 0, y: 0, tx: 0, ty: 0 };
+const player = { x: 0, y: -2, z: 121, yaw: 180 }, follow = { x: 0, z: 121 }, keys = new Set(), look = { x: 0, y: 0, tx: 0, ty: 0 };
 let zoom = START, target = START, shown = START, vista = 0, vistaOff = false, destination = null, moving = false, stuck = 0, time = 0;
-let still = null, map, lods, hero, progs, empty, moteVao, moteBuf, ppu = 60, cam = [0, 0], lod = 0, old = 0, swap = 1;
-const widest = () => Math.max(56, 50 * (canvas.height / canvas.width)); // jendela utuh, juga di layar HP
+let map, hero, progs, empty, moteVao, moteBuf, ppu = 60, cam = [0, 0], swap = 1, fading = false;
+let area = AREAS.front, now = { area, lod: 0 }, old = now, shift = [0, 0]; // shift = sisa selisih kamera setelah pindah area
+const widest = () => area.max();
 const toMap = (x, y, z) => [x, y * map.cos - z * map.sin];
 const fail = (e) => { console.error(e); $('loading').classList.remove('done'); $('loading').textContent = 'The hall could not be drawn here. Try a newer browser.'; };
 
@@ -34,10 +42,11 @@ function program(vs, fs) {
 }
 const gunzip = async (url) => { const res = await fetch(url); if (!res.ok) throw new Error(`${url} is missing.`); return new Uint8Array(await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); };
 
-async function loadHall() {
-  const buf = await gunzip(AREA ? `./${AREA}.cells` : new URL('./nave.cells', import.meta.url)), len = new DataView(buf.buffer).getUint32(0, true);
-  map = JSON.parse(new TextDecoder().decode(buf.subarray(4, 4 + len))); let o = 4 + len; lods = [];
-  for (const grids of map.lods) {
+async function loadArea(a) {
+  const buf = await gunzip(a.url), len = new DataView(buf.buffer).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(buf.subarray(4, 4 + len))), lods = [];
+  let o = 4 + len; map ??= head;
+  const [dy, dz] = a.off; a.dv = dy * head.cos - dz * head.sin; a.dd = -dy * head.sin - dz * head.cos;
+  for (const grids of head.lods) {
     lods.push(grids.map((g, i) => {
       const { cols, rows } = g, n = cols * rows, P = Array.from({ length: 7 }, () => buf.subarray(o, (o += n)));
       for (const p of P) for (let y = 0; y < rows; y++) for (let x = 1, k = y * cols + 1; x < cols; x++, k++) p[k] += p[k - 1];
@@ -47,10 +56,11 @@ async function loadHall() {
       const tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, tex);
       gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG32UI, cols, rows, 0, gl.RG_INTEGER, gl.UNSIGNED_INT, d);
       for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
-      return { tex, grid: [g.x0, g.y0, g.w, i * 0.0003] };
+      return { tex, grid: [g.x0, g.y0, g.w, i * 0.0003], box: g.box ?? [head.u0, head.v0, head.width, head.height] };
     }));
     await new Promise((f) => setTimeout(f));
   }
+  Object.assign(a, { map: head, lods });
 }
 
 // Atlas 32×16, susunannya sama dengan Castle Gate: per baris satu bahan, 8 tingkat terang × 4 variasi huruf.
@@ -74,17 +84,37 @@ function buildAtlas() {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 3);
 }
 
-// Tinggi lantai: empat anak tangga di kaki jendela (scene.mjs).
-const ground = (x, z) => { for (let i = 0; i < 4; i++) if (z < -14.1 + i * 0.9 && Math.abs(x) < 15 + i * 0.8) return (4 - i) * 0.3; return 0; };
-function collide(p) {
-  p.x = clamp(p.x, -26, 26); p.z = clamp(p.z, -14.7, 16);
-  for (const [x, z, r] of map.colliders) { const dx = p.x - x, dz = p.z - z, d = Math.hypot(dx, dz), R = r + 0.28; if (d < R) { const k = d > 0.001 ? R / d : 1; p.x = x + dx * k; p.z = z + dz * k; } }
-  for (const [x0, z0, x1, z1] of map.boxes) {
-    const out = [p.x - x0 + 0.28, x1 + 0.28 - p.x, p.z - z0 + 0.28, z1 + 0.28 - p.z], m = Math.min(...out), i = out.indexOf(m);
-    if (m > 0) { if (i === 0) p.x -= m; else if (i === 1) p.x += m; else if (i === 2) p.z -= m; else p.z += m; }
+// Tinggi lantai dunia: tangga luar (5 anak, scene-front.mjs) dan tangga di kaki jendela (4 anak, scene.mjs).
+function ground(x, z) {
+  if (z > 58.9) { for (let i = 0; i < 5; i++) if (z - 59 < 1.3 + i * 1.1 && Math.abs(x) < 11 + i * 1.2) return -0.4 * i; return -2; }
+  for (let i = 0; i < 4; i++) if (z < -14.1 + i * 0.9 && Math.abs(x) < 15 + i * 0.8) return (4 - i) * 0.3;
+  return 0;
+}
+// Bukaan: [z, setengah lebar, sisi lapang]. Dari sisi lapang hanya bisa masuk lewat lebar bukaan.
+const DOORS = [[22.2, 2.65, -1], [25.8, 2.65, 1], [54, 1.45, -1], [58.4, 1.45, 1]];
+const RIBS = [3, 3.9, 5, 6.3, 7.8, 9.6]; // setengah lebar lorong tiap 5,2 unit mulai z 24
+function pushOut(p, { off: [, dz], map: m }) {
+  if (!m) return;
+  for (const [x, z, r] of m.colliders) { const dx = p.x - x, dy = p.z - dz - z, d = Math.hypot(dx, dy), R = r + 0.28; if (d < R) { const k = d > 0.001 ? R / d : 1; p.x = x + dx * k; p.z = z + dz + dy * k; } }
+  for (const [x0, z0, x1, z1] of m.boxes) {
+    const out = [p.x - x0 + 0.28, x1 + 0.28 - p.x, p.z - dz - z0 + 0.28, z1 + 0.28 - p.z + dz], k = Math.min(...out), i = out.indexOf(k);
+    if (k > 0) { if (i === 0) p.x -= k; else if (i === 1) p.x += k; else if (i === 2) p.z -= k; else p.z += k; }
   }
-  p.x = clamp(p.x, -26, 26); p.z = clamp(p.z, -14.7, 16);
+}
+function collide(p, from = player) {
+  if (p.z > 58) pushOut(p, AREAS.front); else if (p.z > 25) pushOut(p, AREAS.tunnel); else pushOut(p, AREAS.nave);
+  for (const [z, half, side] of DOORS) if (Math.abs(p.x) > half && (from.z - z) * side >= 0 && (p.z - z) * side < 0) p.z = z;
+  const back = !AREAS.tunnel.lods ? 57.4 : !AREAS.nave.lods ? 27 : -14.7; // area berikutnya belum selesai dimuat
+  p.z = clamp(p.z, Math.min(back, from.z), 123);
+  const half = p.z >= 58.4 ? 23 : p.z > 54 ? 1.45 : p.z >= 25.8 ? RIBS[Math.min(5, Math.ceil((p.z - 25.6) / 5.2))] - 0.35 : p.z > 22.2 ? 2.65 : 26;
+  p.x = clamp(p.x, -half, half);
   return p;
+}
+/** Area menurut posisi, dengan jeda kecil supaya berdiri di ambang tidak bolak-balik. */
+function areaAt(z) {
+  if (area === AREAS.front) return z < 56.2 && AREAS.tunnel.lods ? AREAS.tunnel : area;
+  if (area === AREAS.tunnel) return z > 57 ? AREAS.front : z < 22.6 && AREAS.nave.lods ? AREAS.nave : area;
+  return z > 56.6 ? AREAS.front : z > 23.4 ? AREAS.tunnel : area;
 }
 const stick = { on: false, id: -1, x0: 0, y0: 0, x: 0, y: 0, at: 0 };
 function update(dt) {
@@ -104,47 +134,66 @@ function update(dt) {
   player.y += (ground(player.x, player.z) - player.y) * at(14);
   follow.x += (player.x - follow.x) * at(5); follow.z += (player.z - follow.z) * at(5); look.x += (look.tx - look.x) * at(5); look.y += (look.ty - look.y) * at(5);
   zoom += (target - zoom) * at(5);
-  // Titik pandang di tengah aula. Zoom manual di dalamnya menang sampai pemain pergi.
-  const inside = Math.hypot(player.x - VISTA.x, player.z - VISTA.z) < VISTA.r; if (!inside) vistaOff = false;
+  enter(areaAt(player.z), dt);
+  // Titik pandang. Zoom manual di dalamnya menang sampai pemain pergi.
+  const inside = Math.hypot(player.x, player.z - area.vista.z) < area.vista.r; if (!inside) vistaOff = false;
   vista += ((inside && !vistaOff ? 1 : 0) - vista) * at(1.3); if (vista < 0.001) vista = 0;
+}
+/** Pindah area: gambar lama memudar, kamera menyusul pelan dari bidikan lama. */
+function enter(next) {
+  if (next === area) return;
+  const was = aim(shown); area = next; const is = aim(shown); shift = shift.map((v, i) => v + was[i] - is[i]);
+  zoom = shown; vista = 0; vistaOff = false; target = Math.min(target, widest());
+  if (fading && swap < 1 && old.area === next) { [now, old] = [old, now]; swap = 1 - swap; } else { old = now; now = { area, lod: lodFor(area, 0) }; swap = 0; }
+  fading = true; if (reduced) { swap = 1; shift = [0, 0]; }
 }
 const zoomBy = (k) => { if (vista > 0.05 && !vistaOff) { vistaOff = true; zoom = target = shown; vista = 0; } target = clamp(target * k, MIN, widest()); $('in').disabled = target <= MIN; $('out').disabled = target >= widest(); };
 
-function camera(w, h) {
-  const max = widest(); target = Math.min(target, max); zoom = Math.min(zoom, max);
+const lodFor = ({ edges }, was) => { let i = 0; while (i < edges.length && shown > edges[i] * (was > i ? 0.94 : 1.06)) i++; return i; };
+/** Pusat kamera di peta dunia untuk tinggi layar h: karakter di sepertiga bawah, lalu bergeser ke bidikan jauh area. */
+function aim(h) {
+  const [u, v] = toMap(follow.x, player.y, follow.z), { far } = area, wide = smooth(START, far.h, h), close = clamp((4.5 - h) / 2.5, 0, 1);
+  return [mix(u, 0, wide) + look.x * 1.2 * close, mix(v + Math.max(1.3, h * 0.32), area.dv + far.v + Math.max(0, h - far.h) * far.up, wide) + look.y * close];
+}
+function camera(w, h, dt) {
+  const max = widest(); target = Math.min(target, max);
   // Campuran logaritmik: mundurnya terasa rata dari dekat sampai jauh.
   shown = Math.exp(mix(Math.log(zoom), Math.log(Math.max(max, zoom)), vista * vista * (3 - 2 * vista))); ppu = h / shown;
-  const [u, v] = toMap(follow.x, player.y, follow.z), wide = smooth(START, 56, shown), close = clamp((4.5 - shown) / 2.5, 0, 1);
-  cam = [mix(u, 0, wide) + look.x * 1.2 * close, mix(v + Math.max(1.3, shown * 0.32), WINDOW_V + (shown - 56) * 0.26, wide) + look.y * close];
-  if (still) { cam = still.cam; shown = still.h; ppu = h / shown; lod = old = still.lod ?? 2; swap = 1; return; }
+  shift = shift.map((v) => v * Math.exp(-dt * 2.2)); cam = aim(shown).map((v, i) => v + shift[i]);
   // Pergantian ukuran huruf, dengan jeda di sekitar batas supaya tidak bolak-balik.
-  if (swap >= 1) { const want = shown > EDGES[1] * (lod === 2 ? 0.94 : 1.06) ? 2 : shown > EDGES[0] * (lod >= 1 ? 0.94 : 1.06) ? 1 : 0; if (want !== lod) { old = lod; lod = want; swap = reduced ? 1 : 0; } }
+  if (swap < 1) swap = Math.min(1, swap + dt / (fading ? FADE : LETTERS));
+  if (swap >= 1) { const want = lodFor(area, now.lod); fading = false; if (want !== now.lod) { old = now; now = { area, lod: want }; swap = reduced ? 1 : 0; } }
 }
 function render() {
   const w = canvas.width, h = canvas.height, flick = (k) => (reduced ? 0 : Math.sin(time * 9 + k * 4) * 0.05 + Math.sin(time * 23 + k * 9) * 0.04);
-  const near = swap < 0.5 ? old : lod, c = hero.center, glow = c ? [player.x + c[0], player.y + c[1] * map.cos - c[2] * map.sin, player.z - c[1] * map.sin - c[2] * map.cos] : [0, -50, 0];
-  const at = [...map.lights.flat(), ...glow, 0, -50, 0], pow = [1 + flick(0), 1 + flick(1), 1, c ? 0.9 : 0, 0], col = [1.75, 0.72, 0.2, 2.1, 0.92, 0.28, 2.1, 0.92, 0.28, ...hero.glow, 0, 0, 0];
-  const use = ({ p, u }, kind) => {
-    gl.useProgram(p); gl.uniform1i(u.uAtlas, 0); gl.uniform1i(u.uFig, 1);
-    gl.uniform4f(u.uMap, map.u0, map.v0, map.width, map.height); gl.uniform4f(u.uProj, map.sin, map.cos, map.near, map.far); gl.uniform4f(u.uView, cam[0], cam[1], ppu, reduced ? 3 : time); gl.uniform2f(u.uRes, w, h);
-    gl.uniform3fv(u.uMoon, map.moon); gl.uniform3f(u.uPlayer, player.x, player.y, player.z); gl.uniform3fv(u.uLight, at); gl.uniform1fv(u.uPower, pow); gl.uniform3fv(u.uCol, col); gl.uniform3f(u.uBack, 0, 0, 0); gl.uniform1f(u.uFar, 0); gl.uniform1f(u.uArea, AREA === 'front' ? 1 : AREA ? 2 : 0);
+  // Selama pindah area, tokoh dan api ikut area lama sampai setengah jalan.
+  const on = fading && swap < 0.5 ? old.area : area, m = on.map, [dy, dz] = on.off, here = [player.x, player.y - dy, player.z - dz], size = FIG.filter((e) => shown > e).length;
+  const c = hero.center, glow = c ? [here[0] + c[0], here[1] + c[1] * map.cos - c[2] * map.sin, here[2] - c[1] * map.sin - c[2] * map.cos] : [0, -50, 0];
+  const at = [...m.lights.flat(), ...glow, 0, -50, 0], pow = [1 + flick(0), 1 + flick(1), 1, c ? 0.9 : 0, 0], col = [1.75, 0.72, 0.2, 2.1, 0.92, 0.28, 2.1, 0.92, 0.28, ...hero.glow, 0, 0, 0];
+  const use = ({ p, u }, kind, world = false) => {
+    gl.useProgram(p); gl.uniform1i(u.uAtlas, 0); gl.uniform1i(u.uFig, 1); const dv = world ? 0 : on.dv, dd = world ? 0 : on.dd;
+    gl.uniform4f(u.uProj, map.sin, map.cos, D0 - dd, D1 - dd); gl.uniform4f(u.uView, cam[0], cam[1] - dv, ppu, reduced ? 3 : time); gl.uniform2f(u.uRes, w, h);
+    gl.uniform3fv(u.uMoon, map.moon); gl.uniform3fv(u.uPlayer, here); gl.uniform3fv(u.uLight, at); gl.uniform1fv(u.uPower, pow); gl.uniform3fv(u.uCol, col); gl.uniform3f(u.uBack, 0, 0, 0); gl.uniform1f(u.uFar, 0); gl.uniform1f(u.uArea, on.id);
     if (kind !== undefined) gl.uniform2f(u.uKind, kind, 0);
     return u;
   };
   gl.viewport(0, 0, w, h); gl.enable(gl.DEPTH_TEST); gl.depthFunc(gl.LEQUAL); gl.depthMask(true); gl.disable(gl.BLEND); gl.clear(gl.DEPTH_BUFFER_BIT); gl.bindVertexArray(empty);
-  { const u = use(progs.hall);
-    for (const [name, set, unit] of [['Now', lods[lod], 2], ['Old', lods[old], 6]]) { set.forEach((g, i) => { gl.activeTexture(gl.TEXTURE0 + unit + i); gl.bindTexture(gl.TEXTURE_2D, g.tex); gl.uniform1i(u[`u${name}${i}`], unit + i); }); gl.uniform4fv(u['uGrid' + name], set.flatMap((g) => g.grid)); }
-    gl.uniform1f(u.uSwap, swap); gl.uniform1f(u.uCalm, smooth(START, 30, shown)); gl.uniform2f(u.uFlick, flick(0) * 2, flick(1) * 2); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+  { const u = use(progs.hall, undefined, true), sets = [now, old], grids = sets.map((q) => q.area.lods[q.lod]);
+    grids.forEach((set, k) => set.forEach((g, i) => { const unit = 2 + k * 4 + i; gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, g.tex); gl.uniform1i(u[`u${k ? 'Old' : 'Now'}${i}`], unit); }));
+    gl.uniform4fv(u.uGrid, grids.flatMap((set) => set.flatMap((g) => g.grid))); gl.uniform4fv(u.uBox, grids.flatMap((set) => set[0].box));
+    gl.uniform4fv(u.uSet, sets.flatMap(({ area: a }) => [a.map.near, a.map.far, a.dv, a.id])); gl.uniform2fv(u.uDepth, sets.flatMap(({ area: a }) => [(a.map.far - a.map.near) / (D1 - D0), (a.map.near + a.dd - D0) / (D1 - D0)]));
+    gl.uniform3fv(u.uHero, sets.flatMap(({ area: a }) => [player.x, player.y - a.off[0], player.z - a.off[1]])); gl.uniform3fv(u.uFires, sets.flatMap(({ area: a }) => a.map.lights.slice(0, 2).flat()));
+    gl.uniform1f(u.uFade, +fading); gl.uniform1f(u.uSwap, swap); gl.uniform1f(u.uCalm, smooth(START, 30, shown)); gl.uniform2f(u.uFlick, flick(0) * 2, flick(1) * 2); gl.drawArrays(gl.TRIANGLES, 0, 3); }
   { const u = use(progs.fig), F = hero.header;
     gl.uniform4fv(u.uBox, F.box); gl.uniform1f(u.uFrame, frameNo()); gl.uniform1f(u.uRange, F.range); gl.uniform3fv(u.uTint, hero.tint); gl.uniform1fv(u.uRow, hero.row);
-    gl.uniform4f(u.uEnv, 1, 1, 0, hero.blade); gl.uniform3f(u.uEnvVis, 1, 1, 1); gl.uniform3fv(u.uBladeGlow, hero.glow.map((v) => v * 0.5)); gl.uniform2f(u.uLook, still?.cell ?? FIG_CELL[near], still?.gain ?? FIG_GAIN[near]);
+    gl.uniform4f(u.uEnv, [1, 0.6, 0.8][on.id], [1, 0, smooth(38, 31, player.z)][on.id], 0, hero.blade); gl.uniform3f(u.uEnvVis, 1, 1, 1); gl.uniform3fv(u.uBladeGlow, hero.glow.map((v) => v * 0.5)); gl.uniform2f(u.uLook, FIG_CELL[size], on.gain[size]);
     gl.uniform3f(u.uHilt, -1, 0, 0); gl.uniform4f(u.uBlade, 0, 0, 1, 0); gl.uniform4f(u.uBladeSize, 0, 0, 1, 1);
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
-  gl.depthMask(false);
+  gl.depthMask(false); { const k = fading ? Math.abs(swap * 2 - 1) : 1; gl.blendColor(k, k, k, k); gl.blendFunc(gl.CONSTANT_COLOR, gl.ONE_MINUS_SRC_ALPHA); }
   use(progs.fire, 1); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 170); use(progs.fire, 0); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 3);
   if (hero.list.length) {
-    hero.fill(map.near, map.far, [1, 1.3, 2][near]); gl.bindVertexArray(moteVao); gl.bindBuffer(gl.ARRAY_BUFFER, moteBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, hero.floats, 0, hero.list.length * 8);
-    for (const k of [0, 1]) { use(progs.mote, k); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, hero.list.length); } gl.bindVertexArray(empty);
+    hero.fill(D0, D1, [1, 1.3, 2, 3][size]); gl.bindVertexArray(moteVao); gl.bindBuffer(gl.ARRAY_BUFFER, moteBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, hero.floats, 0, hero.list.length * 8);
+    for (const k of [0, 1]) { use(progs.mote, k, true); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, hero.list.length); } gl.bindVertexArray(empty);
   }
   use(progs.dust, 0.1 * Math.max(1, shown / 18)); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 260);
   // Penanda kecil di atas kepala saat karakter tinggal beberapa huruf.
@@ -158,9 +207,9 @@ function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000), dpr = Math.min(devicePixelRatio || 1, 2), w = Math.round(stage.clientWidth * dpr), h = Math.round(stage.clientHeight * dpr); last = now; time += dt;
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
-  update(dt); if (swap < 1) swap = Math.min(1, swap + dt / 0.7);
+  update(dt);
   hero.motes(dt, frameNo(), toMap(player.x, player.y, player.z), -player.y * map.sin - player.z * map.cos, reduced);
-  camera(w, h); render();
+  camera(w, h, dt); render();
 }
 
 const KEYS = { arrowup: 'w', arrowdown: 's', arrowleft: 'a', arrowright: 'd', w: 'w', a: 'a', s: 's', d: 'd' };
@@ -168,7 +217,7 @@ addEventListener('keydown', (e) => { if (e.ctrlKey || e.metaKey) return; const k
 addEventListener('keyup', (e) => keys.delete(KEYS[e.key.toLowerCase()])); addEventListener('blur', () => keys.clear());
 stage.addEventListener('wheel', (e) => { e.preventDefault(); zoomBy(1.15 ** clamp(e.deltaY / 100, -2, 2)); }, { passive: false });
 $('in').onclick = () => zoomBy(1 / 1.5); $('out').onclick = () => zoomBy(1.5);
-const walkTo = (e) => { const r = canvas.getBoundingClientRect(), k = shown / r.height, v = cam[1] + (r.height / 2 - (e.clientY - r.top)) * k; destination = collide({ x: cam[0] + (e.clientX - r.left - r.width / 2) * k, z: -v / map.sin }); stuck = 0; };
+const walkTo = (e) => { const r = canvas.getBoundingClientRect(), k = shown / r.height, v = cam[1] + (r.height / 2 - (e.clientY - r.top)) * k; destination = { x: cam[0] + (e.clientX - r.left - r.width / 2) * k, z: Math.max(-14.7, (player.y * map.cos - v) / map.sin) }; stuck = 0; };
 // Layar sentuh: satu jari = analog bebas, dua jari = zoom. Mouse: klik lantai untuk berjalan.
 const REACH = 56, touches = new Map(); let pinch = 0;
 const spread = () => { const [a, b] = [...touches.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
@@ -196,13 +245,15 @@ stage.addEventListener('pointerup', letGo); stage.addEventListener('pointercance
 
 async function start() {
   if (!gl) throw new Error('WebGL 2 is not available.');
-  [hero] = await Promise.all([loadHero(gl, gunzip), loadHall(), document.fonts.load('700 40px "JetBrains Mono"')]);
+  [hero] = await Promise.all([loadHero(gl, gunzip), loadArea(AREAS.front), document.fonts.load('700 40px "JetBrains Mono"')]);
   buildAtlas(); progs = { hall: program(SH.FULL_VERT, SH.HALL_FRAG), fig: program(SH.FIG_VERT, SH.FIG_FRAG), fire: program(SH.FIRE_VERT, SH.FIRE_FRAG), mote: program(SH.MOTE_VERT, SH.MOTE_FRAG), dust: program(SH.DUST_VERT, SH.MOTE_FRAG) };
   empty = gl.createVertexArray(); moteVao = gl.createVertexArray(); moteBuf = gl.createBuffer(); gl.bindVertexArray(moteVao); gl.bindBuffer(gl.ARRAY_BUFFER, moteBuf); gl.bufferData(gl.ARRAY_BUFFER, hero.floats.byteLength, gl.DYNAMIC_DRAW);
   for (const i of [0, 1]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, i * 16); gl.vertexAttribDivisor(i, 1); }
   requestAnimationFrame((t) => { last = t; frame(t); $('loading').classList.add('done'); });
+  // Lorong dan aula dimuat diam-diam. Sampai selesai, karakter tertahan di pintu.
+  loadArea(AREAS.tunnel).then(() => loadArea(AREAS.nave)).catch((e) => console.error(e));
 }
 canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); fail('context lost'); });
 // Untuk pemeriksaan otomatis (check.mjs).
-window.__nave = { still(o) { still = o; }, player, get state() { return { shown, target, lod, swap, vista, moving, y: player.y, x: player.x, z: player.z, error: gl.getError() }; }, set(o) { Object.assign(player, o); follow.x = player.x; follow.z = player.z; destination = null; }, step(n, dt = 0.05) { for (let i = 0; i < n; i++) { time += dt; update(dt); swap = Math.min(1, swap + dt / 0.7); camera(canvas.width, canvas.height); } return this.state; }, keys, zoom(h) { vistaOff = true; vista = 0; zoom = target = h; } };
+window.__nave = { player, get ready() { return !!AREAS.nave.lods; }, get state() { return { cam: [...cam], area: area.id, fading, shown, target, lod: now.lod, swap, vista, moving, y: player.y, x: player.x, z: player.z, error: gl.getError() }; }, set(o) { Object.assign(player, o); follow.x = player.x; follow.z = player.z; destination = null; area = areaAt(player.z); area = areaAt(player.z); now = old = { area, lod: 0 }; swap = 1; fading = false; shift = [0, 0]; vista = 0; player.y = ground(player.x, player.z); }, step(n, dt = 0.05) { for (let i = 0; i < n; i++) { time += dt; update(dt); camera(canvas.width, canvas.height, dt); } return this.state; }, keys, zoom(h) { vistaOff = true; vista = 0; zoom = target = h; } };
 start().catch(fail);
