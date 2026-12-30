@@ -13,7 +13,7 @@ export function growBlades(gl, area, count) {
     const u = map.u0 + (px + rnd()) / map.ppu, v = map.v0 + (py + rnd()) / map.ppu;
     const d = near + ((b[o] * 256 + b[o + 1]) / 65535) * (far - near);
     const x = u, y = v * cos - d * sin, z = -v * sin - d * cos;
-    if (z < -17) continue;
+    if (z < -45) continue;
     const nx = (a[o + 2] / 255) * 2 - 1, ny = (a[o + 3] / 255) * 2 - 1, nz = Math.sqrt(Math.max(0, 1 - nx * nx - ny * ny));
     out.set([x, y, z, rnd(), (b[o + 2] >> 4) / 15, (a[o] & 15) / 15, mat === 6 ? 1 : 0, mat === 2 ? 0.7 : a[o + 1] / 255, (b[o + 2] & 15) / 15, (b[o + 3] >> 4) / 15, (b[o + 3] & 15) / 15, nx, ny * cos + nz * sin, -ny * sin + nz * cos], n * 14);
     n++;

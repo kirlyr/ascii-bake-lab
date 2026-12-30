@@ -68,6 +68,16 @@ vec3 beam(vec3 p){if(mod(uArea,2.)==1.)return vec3(0.); // cahaya di udara antar
   return s/float(BEAM);
 }
 vec3 shade(vec3 p,vec3 n,float sky,float moon,vec3 vis,float wrap,bool self){
+  if(uArea==7.){ // rawa: datar, dingin, makin jauh makin hilang di kabut. y < 0 = pantulan di air
+    bool ref=p.y<-.03&&!self;if(ref){p.y=-p.y;n.y=-n.y;sky=.75;moon=0.;vis=vec3(.35);}
+    vec3 c=vec3(.17,.20,.24)*(.25+.75*sky)*(.55+.45*n.y)+vec3(.24,.27,.32)*max(0.,n.z)*(.3+.7*sky)+vec3(.30,.31,.34)*max(0.,n.x)*(.3+.7*sky)+vec3(.8,.85,.95)*moon*max(0.,dot(n,uMoon))*.35;
+    if(self)c+=vec3(.42,.44,.50);
+    for(int i=1;i<3;i++){vec3 q=uLight[i]-p;float r2=dot(q,q);c+=uCol[i]*uPower[i]*(self?1.:vis[i])*max(0.,mix(dot(n,q)/sqrt(r2),.6,wrap))*1.9/(1.+r2*.16);}
+    if(self)return c;float bank=vn(vec2(p.x*.04+2.,p.z*.08+p.y*.07));
+    float d=clamp(smoothstep(-10.,-74.,p.z)*.74+smoothstep(-4.,-26.,p.z)*(.04+.55*bank*exp(-p.y*.30)),0.,.93);if(p.z>-50.&&p.y>.6)c*=.72;
+    c=mix(c,vec3(.27,.305,.36)*(.7+.6*vn(p.xy*vec2(.05,.2)+2.)),d);
+    return ref?c*(.60+.4*vn(p.xz*vec2(.5,2.))):c;
+  }
   if(uArea>=3.){ // jalan ke barat: makin ke kiri makin berkabut
     float f=smoothstep(56.,-22.,p.x),low=step(p.y,1.),road=low*max(smoothstep(5.4,3.6,abs(p.z-11.))*smoothstep(-40.,-38.,p.x),smoothstep(4.4,2.8,abs(p.x+36.))*step(p.z,12.));
     vec3 c=vec3(.15,.17,.21)*(.2+.8*sky)*(.5+.5*n.y)+vec3(.27,.30,.35)*max(0.,n.z)*(.2+.8*sky)*mix(.30,1.15,exp(-max(0.,p.y)*.05))+vec3(.16,.17,.20)*max(0.,n.x)*(1.-f*.6);
@@ -121,7 +131,11 @@ void main(){ // satu piksel target = satu sel huruf
     c=mix(c,c*.55+vec3(.045,.065,.12)*(.4+rip),w);
     for(int i=0;i<3;i++){vec3 q=uLight[i]-p;c+=vec3(1.,.42,.12)*uPower[i]*s.vis[i]*w*exp(-abs(q.x)*1.6)*exp(-abs(q.z)*.32)*rip*.55;}
   }
-  if(own==10&&uArea==5.&&p.z>-50.)c=vec3(1.5,.86,.30)*(.75+.5*vn(p.xy*2.));
+  bool water=uArea==7.&&p.y<-.03;if(water)edge=255;
+  if(own==10&&uArea==7.&&p.z>-76.)c=vec3(1.3,.72,.26)*(water?.5:1.);
+  else if(own==10&&uArea==7.){vec3 q=vec3(p.x,abs(p.y),0.);vec2 g=(q.xy-vec2(16.,14.))*vec2(.6,1.);float b=vn(q.xy*vec2(.02,.09)+3.)*.65+vn(q.xy*vec2(.05,.22)+9.)*.35;
+    c=vec3(.045,.053,.072)+vec3(.95,1.02,1.14)*exp(-dot(g,g)/380.)*(.25+1.1*b)+vec3(.30,.35,.43)*exp(-q.y*.085)*(.55+.9*b)+vec3(.10,.115,.14)*b;if(water){float rp=vn(vec2(mid.x*.10+3.,mid.y*.75))*.6+vn(vec2(mid.x*.35,mid.y*2.6))*.4;c*=mix(.10,.92,smoothstep(.30,.72,rp))*mix(.55,1.,smoothstep(-8.,14.,mid.y));}}
+  else if(own==10&&uArea==5.&&p.z>-50.)c=vec3(1.5,.86,.30)*(.75+.5*vn(p.xy*2.));
   else if(own==10&&uArea>=3.)c=westSky(p);
   else if(own==10&&uArea==1.)c=p.z>-40.?doorAt(p):skyAt(p);
   else if(own==10){c=glass(p.xy)*.8+.01;if(sky_>.5){float cl=vn(p.xy*vec2(.5,.9)+uView.w*.05);c=mix(vec3(.035,.05,.085),vec3(.13,.17,.25),cl*cl)*step(.02,c.b);}}
@@ -132,8 +146,9 @@ void main(){ // satu piksel target = satu sel huruf
   if(has&&(own==2||own==8||own==15)&&!(uArea>=3.&&own==8&&p.z<-12.)){float f=smoothstep(-.3,.62,inner+(r-.5)*.2);lv*=mix(.16,1.,f);c*=mix(.4,1.,f);lum*=mix(.4,1.,f);}
   float row=own==2?1.:own==5||own==13?2.:own==15?3.:own==4||own==8||(own==10&&mod(uArea,2.)==1.)?4.:own==11||own==14?5.:own==7?6.:0.;
   float level=floor(clamp(lv*8.+(r-.5)*.4,0.,7.99)),var=own==2||own==3?floor(h21(cell+3.7)*4.):mod(cell.x+cell.y,2.);
+  if(water){row=9.;level=min(level,own==10?4.:3.);var=floor(h21(cell*vec2(.34,1.)+1.7)*4.);}
   if(edge<255){row=15.;level=0.;var=float(edge);c=c*1.3+vec3(.018,.022,.034);lum=dot(c,vec3(.3,.55,.15));lv=clamp(pow(lum*1.55,.5),0.,1.);}
-  else if(own==4||own==5||own==13||(own==3&&mod(uArea,2.)==1.)){ // benda di depan benda lain dari bahan yang sama
+  else if(!water&&(own==4||own==5||own==13||(own==3&&mod(uArea,2.)==1.))){ // benda di depan benda lain dari bahan yang sama
     float dl=fetchS(mid-vec2(cs.x,0.)).d-s.d,dr=fetchS(mid+vec2(cs.x,0.)).d-s.d,e=.55/(uProj.w-uProj.z);
     if(dl>e||dr>e){row=7.;level=0.;var=dl>e?0.:1.;c=c*1.35+vec3(.018,.022,.034);if(mod(uArea,2.)==1.){c+=vec3(.07,.075,.09)*(uArea>=3.?.4:1.);lum=dot(c,vec3(.3,.55,.15));lv=clamp(pow(lum*1.55,.5),0.,1.);}}
   }
@@ -219,6 +234,7 @@ vec3 letter(int k,vec2 m){
   vec3 c=vec3(float((e.r>>16)&31u),float((e.r>>21)&31u),float((e.r>>26)&31u))/31.;
   vec2 mid=(c0+.5)*cs;float dd=mix(uSet[k].x,uSet[k].y,zed),area=uSet[k].w;vec3 p=vec3(mid.x,mid.y*uProj.y-dd*uProj.x,-mid.y*uProj.x-dd*uProj.y);
   if((e.g&32u)!=0u)c*=.80+.45*vn(mid*vec2(.22,.3)*(mod(area,2.)==1.?.35:1.)+vec2(uView.w*.11,-uView.w*.05)); // cahaya di luar kaca dan kabut langit bergerak pelan
+  else if((e.r&15u)==9u&&area==7.)c*=.72+.56*vn(vec2(mid.x*.4+uView.w*.12,mid.y*2.4-uView.w*.35)); // riak
   else{
     vec2 sq=uHero[k].xz-p.xz;float far=dot(sq,sq);bool floor_=(e.r&15u)==1u;
     // Lantai lebih redup dari kaca, paling tenang di sekitar karakter dan di tepi depan, supaya karakter tetap terbaca.

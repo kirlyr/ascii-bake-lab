@@ -15,7 +15,11 @@ const WEST = { near: -85, far: 95, sun: 150, lights: [[-41.6, 3.2, -5], [-30.4, 
 // Rainhold dari sudut kamera jalan (gambar contoh). Lampu: api unggun, dua obor gerbang. `castle` = letak peta gerbang di area ini.
 export const CASTLE = [-36, -4];
 const HOLD = { near: -85, far: 95, sun: 150, lights: [[-41.2, 0.75, -3.4], [-38.75, 2.75, -10.45], [-33.25, 2.75, -10.45]], build: hold, area: 5, slab: [4.2, 2.1], castle: CASTLE };
+// Rawa berkabut di antara jalan saluran air dan Rainhold (gambar contoh).
+const MARSH = { near: -85, far: 95, sun: 120, lights: [[0, -120, 0], [-17, 3.05, 8.2], [31, 3.05, 8.2]], build: marsh, area: 7, slab: [3.6, 1.8], water: true };
 export const AREAS = {
+  marsh: { ...MARSH, map: { u0: -70, v0: -20, u1: 70, v1: 52 }, ppu: 24, parts: [{ world: 'marshnear', lods: [1] }, { world: 'marsh', lods: [1.7, 2.6] }] },
+  marshnear: { ...MARSH, map: { u0: -36, v0: -10, u1: 20, v1: 26 }, ppu: 36 },
   hold: { ...HOLD, map: { u0: -100, v0: -18, u1: 60, v1: 68 }, ppu: 22, parts: [{ world: 'holdnear', lods: [1] }, { world: 'hold', lods: [2, 3] }] },
   holdnear: { ...HOLD, map: { u0: -66, v0: -8, u1: -6, v1: 32 }, ppu: 34 },
   front: { ...OUT, map: { u0: -96, v0: -22, u1: 96, v1: 122 }, ppu: 14, parts: [{ world: 'road', lods: [1, 1.9] }, { world: 'front', lods: [3.6, 6.2] }] },
@@ -65,6 +69,36 @@ function tunnel() {
   for (const q of [-1, 1]) { box(M.trim, q * 6.4, 0.5, 44, 1.2, 1, 1.2); add(new THREE.CylinderGeometry(0.6, 0.35, 0.7, 8), M.iron, q * 6.4, 1.3, 44, { shadow: false }); }
   for (let i = 0; i < 46; i++) { const a = 0.15 + rnd() ** 2 * 0.95, q = rnd() < 0.72 ? 1 : -1, x = q * (3.6 + rnd() * 4.6), z = 36 + rnd() * 16; if (a > 0.45) colliders.push([x, z, a * 0.6]); box(i % 3 ? M.wall : M.trim, x, a * 0.3, z, a * 1.3, a * 0.8, a, { rot: [rnd() - 0.5, rnd() * 3, rnd() - 0.5] }); }
   scene.updateMatrixWorld(true); return { scene, colliders, drips: [[0, 0, -90]], boxes: [] };
+}
+/** Rawa: jalan batu yang setengah tenggelam. Genangan = lubang di tanah (bake.mjs), pantulannya = seluruh scene yang dicerminkan di bawah y 0. */
+function marsh() {
+  const scene = new THREE.Scene(), world = new THREE.Group(), { add, box, rnd } = kit(world);
+  // Cincin batu raksasa yang setengah tenggelam, seukuran jendela The Glass Nave; pantulannya melengkapi lingkarannya.
+  const R = 17, CX = -5, CY = 2.4, N = 56, Z = -22;
+  for (let i = 0; i < N; i++) { const a = ((i + 0.5) / N) * Math.PI * 2; if (Math.sin(a) < -0.3 || (a > 0.62 && a < 1.02)) continue; box(M.wall, CX + Math.cos(a) * R, CY + Math.sin(a) * R, Z, 3, 2.05, 3.4, { rot: [0, 0, a], tone: 0.9 + rnd() * 0.15 }); if (i % 7 === 0) box(M.trim, CX + Math.cos(a) * R, CY + Math.sin(a) * R, Z, 4, 1.1, 4.2, { rot: [0, 0, a] }); }
+  for (const [a, l] of [[1.57, 9], [2.36, 6], [0.2, 4.5]]) box(M.wall, CX + Math.cos(a) * (R - l / 2 - 1), CY + Math.sin(a) * (R - l / 2 - 1), Z, l, 0.9, 1.4, { rot: [0, 0, a] }); // sisa jari-jari
+  [[9, 1, -15, 3.4, 3, 3.6, 0.5], [13.5, 0.4, -12, 2.8, 2.6, 3.2, 1.1], [4, 0.3, -11, 2.4, 1.8, 2.8, 0.3]].forEach(([x, y, z, w, h, d, r]) => box(M.wall, x, y, z, w, h, d, { rot: [r * 0.6, r, r] }));
+  // Balok miring dan menara yang tenggelam
+  [[23, 2, -30, 4.4, 10, 5, -0.2], [-41, 2, -22, 4, 9, 4, 0.22], [-50, 1, -29, 7, 5, 6, -0.08], [46, 3, -20, 5, 11, 5, 0.24], [-56, 3, -16, 6, 10, 6, -0.12], [-26, 0.6, -9, 3, 3.2, 3, 0.3], [40, 0.4, -5, 3.6, 3, 3, -0.35], [16, 0.4, 24, 3, 2.4, 3, 0.4], [-22, 0.3, 27, 4, 2.2, 3, -0.3]].forEach(([x, y, z, w, h, d, r]) => box(M.wall, x, y, z, w, h, d, { rot: [r * 0.4, r * 2, r] }));
+  // Jalan batu: lempeng miring dengan celah
+  for (let i = 0, x = 72; x > -72; i++) { const w = 3 + rnd() * 2.6, low = i % 7 === 3; box(M.path, x - w / 2, low ? -0.12 : 0.1, 11 + (rnd() - 0.5) * 0.5, w, 0.55, 5 + rnd() * 0.8, { rot: [(rnd() - 0.5) * 0.05, (rnd() - 0.5) * 0.08, (rnd() - 0.5) * 0.06] }); x -= w + (low ? 0.7 : 0.16); }
+  // Tiang lentera di tepi jalan
+  for (const x of [-17, 31]) { box(M.wood, x, 1.7, 8, 0.16, 3.4, 0.16); box(M.wood, x, 3.35, 8.1, 0.14, 0.14, 0.7); }
+  // Pohon mati
+  for (const [x, z, h, r] of [[-13, 1, 6, 0.1], [20, -3, 7, -0.12], [-30, 3, 5, 0.16], [37, 2, 6.4, 0.08], [-48, -4, 7, -0.1], [8, 20, 4.4, 0.14], [54, 0, 6, -0.1]]) {
+    add(new THREE.CylinderGeometry(0.09, 0.32, h, 6), M.bark, x, h / 2 - 0.2, z, { rot: [0, 0, r] });
+    for (let i = 0; i < 6; i++) { const t = 0.45 + i * 0.09, q = i % 2 ? 1 : -1, l = 1.9 - i * 0.2; add(new THREE.CylinderGeometry(0.03, 0.08, l, 5), M.bark, x - Math.sin(r) * h * (t - 0.5) + q * l * 0.35, h * t + l * 0.3, z + (rnd() - 0.5) * 0.5, { rot: [(rnd() - 0.5) * 0.6, 0, -q * (0.75 + rnd() * 0.4)] }); }
+  }
+  for (let i = 0; i < 38; i++) { const a = 0.2 + rnd() ** 2 * 1.1, x = -68 + rnd() * 136, z = i % 3 ? -34 + rnd() * 40 : 16 + rnd() * 18; box(i % 3 ? M.wall : M.trim, x, a * 0.1, z, a * 1.4, a * 0.8, a, { rot: [rnd() - 0.5, rnd() * 3, rnd() - 0.5] }); }
+  // Cakrawala: Rainhold masih sangat kecil di barat, The Glass Nave dan saluran airnya sudah jauh di timur.
+  const FAR = -73; for (const [x, w, h] of [[-31, 2, 2.7], [-31.6, 0.9, 4.2], [-30.2, 0.7, 3.4], [-32.8, 0.8, 3.1], [-29, 0.8, 2.6], [-34, 1.8, 1.5], [-28, 2.2, 1.2]]) box(M.wall, x, h / 2, FAR, w, h, 1, { tone: 0.9 });
+  for (const [x, y] of [[-31.6, 3.4], [-30.7, 1.9], [-31.4, 1.9], [-32.8, 2.4]]) box(M.glow, x, y, FAR + 0.6, 0.22, 0.42, 0.1, { shadow: false });
+  for (const [x, w, h] of [[33.6, 1.5, 3.9], [35.4, 1.5, 3.3], [32.2, 1.1, 2.7], [36.9, 1.3, 1.9], [34.5, 5.6, 1.2]]) box(M.wall, x, h / 2, FAR, w, h, 1); for (let i = 0; i < 5; i++) box(M.wall, 31.2 - i * 1.5, 0.9, FAR, 0.4, 1.8, 0.6); box(M.wall, 29, 2, FAR, 6, 0.4, 0.6);
+  scene.add(world); world.updateMatrixWorld(true);
+  const mirror = world.clone(true); mirror.scale.y = -1; mirror.traverse((m) => { if (m.isMesh) m.userData = { ...m.userData, shadow: false }; }); scene.add(mirror);
+  { const m = new THREE.Mesh(new THREE.PlaneGeometry(500, 160).rotateX(-Math.PI / 2)); m.position.set(0, 0, 2); m.userData = { mat: M.rock, shadow: true, tone: 0.81 }; scene.add(m); }
+  { const m = new THREE.Mesh(new THREE.PlaneGeometry(500, 400)); m.position.set(0, 0, -78); m.userData = { mat: M.glow, shadow: false, tone: 1 }; scene.add(m); }
+  scene.updateMatrixWorld(true); return { scene, colliders: [], drips: [[0, 0, -90]], boxes: [] };
 }
 /** Rainhold menyatu dengan jalan: gerbang yang sama (../gate/scene.mjs), di belakangnya benteng raksasa yang terlihat dari jauh. */
 function hold() {

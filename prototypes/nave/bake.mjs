@@ -40,10 +40,13 @@ float seg(vec2 p,vec2 a,vec2 b){vec2 q=p-a,d=b-a;return length(q-d*clamp(dot(q,d
 ${inVillage ? PATH_VILLAGE : PATH_GATE}
   return d+(fbm(vec3(p*1.1,2.))-.5)*1.9;
 }
+// Genangan = lubang di tanah, dipakai semua langkah (warna, depth, cahaya).
+float pool(vec2 g){return fbm(vec3(g*vec2(.055,.10),5.))+.10*fbm(vec3(g*.6,8.))-.10*smoothstep(4.5,2.,abs(g.y-11.))+.05*smoothstep(-10.,-40.,g.y)-.3*smoothstep(-60.+6.*vn(vec3(g.x*.12,1.,1.)),-66.,g.y);}
+void hole(){${AREA?.water ? 'if(mat==8&&abs(vP.y)<.001&&pool(vP.xz)>.49)discard;' : ''}}
 void surface(out int m,out float detail,out vec3 n){
   m=mat;n=normalize(vN);if(!gl_FrontFacing)n=-n;
   float f=fbm(vP*2.3);detail=.55+.45*f;
-  if(mat==1){
+${AREA?.water ? '  if(mat==8&&abs(vP.y)<.001){float w=pool(vP.xz);detail=.3+.6*f;if(w>.405+.05*vn(vec3(vP.xz*1.7,3.))&&vP.z>-45.)m=1;}\n' : ''}  if(mat==1){
     ${AREA?.castle ? `vec2 gp=vP.xz-vec2(${AREA.castle.map((v) => v.toFixed(1))});float d=pathMask(gp);if(gp.y>9.5||gp.y<-9.)d=9.;` : 'float d=pathMask(vP.xz);'}
     ${AREA?.castle ? 'if(d>=0.&&length(gp*vec2(1.,1.35)-vec2(0.,1.))+fbm(vec3(gp*.5,3.))*9.>25.||gp.y<-9.){m=8;detail=.35+.5*f;}else ' : ''}if(d<0.){
       m=2;vec2 g=vP.xz*vec2(1.7,2.1);vec2 c=floor(g);float a=9.,b=9.;vec2 id=c;
@@ -70,7 +73,7 @@ void surface(out int m,out float detail,out vec3 n){
   detail=clamp(detail*tone,0.,1.);
 }`;
 const make = (body, extra = {}) => new THREE.ShaderMaterial({
-  uniforms: { mat: { value: 0 }, tone: { value: 1 }, ...extra }, vertexShader: VERT, fragmentShader: SURFACE + body, side: THREE.DoubleSide,
+  uniforms: { mat: { value: 0 }, tone: { value: 1 }, ...extra }, vertexShader: VERT, fragmentShader: SURFACE + body.replace('void main(){', 'void main(){hole();'), side: THREE.DoubleSide,
 });
 
 async function run() {
