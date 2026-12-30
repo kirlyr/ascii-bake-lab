@@ -252,7 +252,7 @@ int bits(int v){v=v-((v>>1)&0x5555);v=(v&0x3333)+((v>>2)&0x3333);v=(v+(v>>4))&0x
 // Satu huruf utuh per sel. Sel badan sejajar layar; bilah lurus punya baris huruf sendiri yang mengikuti arahnya.
 void main(){
   F px=fig(vQ),s;s.on=false;int blade=int(uEnv.w),mask=0,cov=0;bool strip=uBladeSize.x>0.,onBlade=false;
-  vec2 cs=vec2(.040,.040*1.62),cell,mid,uv,du=dFdx(vQ),dv=dFdy(vQ);
+  vec2 cs=vec2(.030,.030*1.62),cell,mid,uv,du=dFdx(vQ),dv=dFdy(vQ);
   if(strip){
     vec2 ax=uBlade.zw,nr=vec2(-ax.y,ax.x),d=vQ-uBlade.xy,l=vec2(dot(d,ax)+uBladeSize.x,dot(d,nr)+uBladeSize.y),b=uBladeSize.zw,k=floor(l/b);
     if(k.y>=0.&&k.y<floor(uBladeSize.y*2./b.y+.5)&&l.x>=0.&&k.x<floor(uBladeSize.x*2./b.x+.5)){
@@ -281,7 +281,7 @@ void main(){
   light+=vec3(.085,.095,.125)*(.55+.45*s.n.y)+vec3(.10,.13,.19)*rim*(.4+.6*uEnv.x);
   vec3 c=uTint[s.part]*light*mix(.2,1.,s.ao*s.ao);
   if(feather){ // lapisan bulu: pangkal gelap, ujung terang, dari perubahan arah permukaan
-    F a=fig(mid+vec2(cs.x*1.5,-cs.y)),b=fig(mid-vec2(cs.x*1.5,-cs.y));
+    F a=fig(mid+vec2(.06,-.065)),b=fig(mid-vec2(.06,-.065));
     float fold=a.on&&b.on?length(a.n.xy-b.n.xy)+abs(a.z-b.z)*3.:.5;c*=.34+.8*smoothstep(.05,.7,fold)*.6+.22*h21(vec2(floor(cell.x/2.),floor(cell.y+cell.x*.5)));
   }
   if(metal)for(int i=0;i<5;i++){ // kilau logam
@@ -292,7 +292,7 @@ void main(){
   if(uRow[s.part]>99.)c=uTint[s.part];
   if(s.part==int(uEnv.w))c+=uBladeGlow*(.55+.45*vn(vec2(cell.y*.35-uView.w*3.,cell.x*.3)));
   float lum=dot(c,vec3(.3,.55,.15)),lv=clamp(pow(lum*1.5,.5),0.,1.);
-  float level=floor(clamp(lv*8.+(r-.5)*.8,1.,7.99)),var=floor(h21(cell+5.3)*4.);
+  float level=floor(clamp(lv*8.+(r-.5)*.15,1.,7.99)),var=mod(cell.x+cell.y,2.);
   float grow=float(row),col0=level*4.+var;
   if(onBlade){
     // Ujung lancip, sisi tajam terang, dan alur di tengah.

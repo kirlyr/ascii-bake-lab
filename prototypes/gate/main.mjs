@@ -147,7 +147,7 @@ function bladeAxis({ width: w, height: h, box, parts }, spots) {
       if (ax * cx + ay * (cy - 0.8) < 0) { ax = -ax; ay = -ay; }
       const a = pts.map(([x, y]) => (x - cx) * ax + (y - cy) * ay), b = pts.map(([x, y]) => (y - cy) * ax - (x - cx) * ay), lo = Math.min(...a), hi = Math.max(...a), px = box[2] / w;
       const wide = Math.sqrt(b.reduce((s, v) => s + v * v, 0) / n) * 3.46 + px * 0.5, bent = Math.max(...b) - Math.min(...b), len = hi - lo + px;
-      if (len > wide * 3 && bent < wide * 1.9) { const mid = (lo + hi) / 2, rows = Math.max(1, Math.round(wide / 0.085)), ch = Math.max(wide / rows, 0.062), cw = len / Math.max(3, Math.round(len / (ch / 1.62))); out = [[cx + ax * mid, cy + ay * mid, ax, ay], [len / 2, (rows * ch) / 2, cw, ch]]; }
+      if (len > wide * 3 && bent < wide * 1.9) { const mid = (lo + hi) / 2, rows = Math.max(1, Math.round(wide / 0.064)), ch = Math.max(wide / rows, 0.0465), cw = len / Math.max(3, Math.round(len / (ch / 1.62))); out = [[cx + ax * mid, cy + ay * mid, ax, ay], [len / 2, (rows * ch) / 2, cw, ch]]; }
     }
     cache.set(f, out); return out;
   };
