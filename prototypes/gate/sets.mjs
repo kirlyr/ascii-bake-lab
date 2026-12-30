@@ -15,6 +15,12 @@ export const SETS = {
     equip: { hair: 'hair_long', helmet: 'helmet2', torso: 'ranger_torso', shoulder: 'ranger_pauldron', legs: 'ranger_legs', feet: 'ranger_feet', back: 'cloak', weapon: 'sword' },
     dye: { cloak: 'crimson', cloth: 'charcoal', armor: 'steel', hair: 'grey' }, blade: 'steel', rune: null, auras: {},
   },
+  // Tokoh bawaan situs: sama dengan SITE_LOADOUT di ascii-portfolio (src/site-loadout.ts). Dipakai intro portfolio.
+  site: {
+    label: 'Site Hero',
+    equip: { hair: 'hair_long', beard: 'beard', torso: 'ranger_torso', legs: 'ranger_legs', feet: 'ranger_feet', shoulder: 'ranger_pauldron', back: 'cloak', helmet: 'crown', weapon: 'flail', offhand: 'shield_round' },
+    dye: { cloth: 'charcoal', leather: 'raven', linen: 'parchment', wool: 'moss', armor: 'black', helmet: 'iron', trim: 'gold', cloak: 'raven', hair: 'black' }, blade: 'bloodiron', rune: 'blood', auras: {},
+  },
   // Penduduk desa: hanya berdiri, jadi cukup di-bake idle.
   keeper: {
     label: 'Gatekeeper', npc: true,
