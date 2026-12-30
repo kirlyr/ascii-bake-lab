@@ -1,17 +1,18 @@
 // nave.world → nave.cells: huruf, warna, dan depth tiap sel untuk tiga jarak pandang, cahaya sudah dihitung.
 // Runtime tinggal menempel huruf, jadi jendela sebesar ini tetap ringan. Pergantian jarak pandang ada di main.mjs.
 import { unpackWorld } from './format.mjs';
-import { FULL_VERT, CELL_FRAG } from './shaders.mjs';
+import { FULL_VERT, CELL_FRAG, withRegion } from './shaders.mjs';
 import { RATIO, SIZES, buildCells } from './cells.mjs';
-import { AREAS } from './scene-front.mjs';
+import { AREAS } from './regions/scenes.mjs';
 import { b64encode } from '/src/shared/format.ts';
 
 const NAME = new URLSearchParams(location.search).get('area'), AREA = AREAS[NAME], PARTS = AREA?.parts ?? [{ world: 'nave', lods: [1, 1.9, 3.6] }]; // pengali ukuran huruf: dekat, sedang, jauh
 async function run() {
+  const R = AREA?.region, cell = withRegion(R?.cell?.(CELL_FRAG, AREA) ?? CELL_FRAG, R?.bakeGlsl?.(AREA) ?? R?.glsl);
   const load = async (name) => { const buf = await (await fetch(`./${name}.world`)).blob(); return unpackWorld(new Uint8Array(await new Response(buf.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())); };
   const maps = await Promise.all(PARTS.map((p) => load(p.world))), H = maps.at(-1).header;
   const gl = document.createElement('canvas').getContext('webgl2'), p = gl.createProgram();
-  for (const [type, src] of [[gl.VERTEX_SHADER, FULL_VERT], [gl.FRAGMENT_SHADER, CELL_FRAG]]) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); }
+  for (const [type, src] of [[gl.VERTEX_SHADER, FULL_VERT], [gl.FRAGMENT_SHADER, cell]]) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); }
   gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); gl.useProgram(p);
   const tex = (unit, w, h, data) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, data); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST); return t; };
   const u = (n) => gl.getUniformLocation(p, n), mapW = H.width / H.ppu, mapH = H.height / H.ppu;
@@ -23,7 +24,7 @@ async function run() {
   for (const [part, zoom] of PARTS.flatMap((p, i) => p.lods.map((z) => [i, z]))) {
     const map = maps[part], h = map.header, box = [h.u0, h.v0, h.width / h.ppu, h.height / h.ppu]; tex(0, h.width, h.height, map.a); tex(1, h.width, h.height, map.b); gl.uniform4f(u('uMap'), ...box);
     gl.uniform1f(u('uArea'), AREA?.area ?? 0); gl.uniform1f(u('uFar'), !AREA && zoom > 1 ? (zoom > 3 ? 1 : 0.6) : 0); const grids = [];
-    buildCells(map, zoom).forEach((g, k) => {
+    buildCells(map, zoom, AREA?.soft).forEach((g, k) => {
       const { cols, rows } = g, n = cols * rows, fb = gl.createFramebuffer(), color = [3, 4, 5].map((i) => tex(i, cols, rows, null)); tex(2, cols, rows, g.data);
       gl.bindFramebuffer(gl.FRAMEBUFFER, fb); color.forEach((t, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0)); gl.drawBuffers([0, 1, 2].map((i) => gl.COLOR_ATTACHMENT0 + i));
       gl.viewport(0, 0, cols, rows); gl.uniform4f(u('uGrid'), g.x0, g.y0, SIZES[k] * zoom, 0); gl.drawArrays(gl.TRIANGLES, 0, 3);

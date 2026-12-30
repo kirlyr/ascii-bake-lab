@@ -1,5 +1,5 @@
 // Rainhold = Castle Gate + desa (../gate), dipasang di shadow root supaya id dan CSS-nya tidak bertabrakan dengan halaman ini.
-// Sudut kameranya berbeda (34° vs 14°, tertanam di bake), jadi pergantiannya disembunyikan di dalam terowongan gelap.
+// Sudut kameranya berbeda (34° vs 14°, tertanam di bake), jadi pergantiannya terjadi di balik kabut di tepi rawa.
 import page from '../gate/index.html?raw';
 import { createGate } from '../gate/world.mjs';
 

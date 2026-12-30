@@ -1,6 +1,7 @@
-// Rute timur, gambar contoh: `chronicle` = The Chronicle Road (peta 1), `drift` = The Long Drift (peta 2), `reach` = The Buried Reach.
+// Rute timur (hanya untuk bake): `chronicle` = The Chronicle Road, `drift` = The Long Drift, `reach` = The Buried Reach.
 import * as THREE from 'three';
-import { M } from './scene.mjs';
+import { M } from '../scene.mjs';
+import { HEIGHT, mix, smooth } from './east.mjs';
 
 const kit = (scene, seed = 23) => {
   const cube = new THREE.BoxGeometry(1, 1, 1);
@@ -8,17 +9,6 @@ const kit = (scene, seed = 23) => {
   const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   return { add, rnd, box: (mat, x, y, z, w, h, d, o = {}) => add(cube, mat, x, y, z, { ...o, scale: [w, h, d] }) };
 };
-const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, mix = (a, b, t) => a + (b - a) * t;
-const hash = (x, y) => { const s = Math.sin(x * 127.1 + y * 311.7) * 43758.5453; return s - Math.floor(s); };
-const noise = (x, y) => { const i = Math.floor(x), j = Math.floor(y), f = x - i, g = y - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g); return mix(mix(hash(i, j), hash(i + 1, j), u), mix(hash(i, j + 1), hash(i + 1, j + 1), u), v); };
-const bump = (x, z, cx, cz, rx, rz) => Math.exp(-(((x - cx) / rx) ** 2) - ((z - cz) / rz) ** 2);
-
-/** Bukit pasir dengan punggung tajam. Kameranya ortografik, jadi bukit di kejauhan dibuat makin kecil dan rapat supaya terasa jauh. */
-function dune(x, z, amp) {
-  const far = Math.max(0, -z), s = 1 / (1 + far * 0.045), X = x * (1 + far * 0.03), Z = z - 0.0225 * far * far;
-  const wave = (kx, kz, w, o) => { const p = X * kx + Z * kz + w * noise(X * 0.035 + o, Z * 0.05 + o), t = p - Math.floor(p); return (t < 0.7 ? smooth(0, 0.7, t) : 1 - smooth(0.7, 1, t)) * (0.35 + 0.95 * noise(X * 0.05 + o + 9, Z * 0.06)); };
-  return amp * s * (wave(0.022, 0.062, 1.5, 3) + 0.35 * wave(-0.05, 0.13, 1.1, 40));
-}
 function sand(add, height, map) {
   const x0 = map.u0 - 4, x1 = map.u1 + 4, z0 = -77, z1 = 86, d = 0.4, nx = Math.ceil((x1 - x0) / d), nz = Math.ceil((z1 - z0) / d);
   const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0, nx, nz).rotateX(-Math.PI / 2), p = g.attributes.position; g.translate((x0 + x1) / 2, 0, (z0 + z1) / 2);
@@ -26,7 +16,7 @@ function sand(add, height, map) {
   g.computeVertexNormals(); add(g, M.ash, 0, 0, 0);
   add(new THREE.PlaneGeometry(600, 400), M.glow, 0, 0, -78, { shadow: false });
 }
-const done = (scene, height) => { scene.updateMatrixWorld(true); return { scene, height, colliders: [], drips: [[0, 0, -90]], boxes: [] }; };
+const done = (scene, height, colliders, boxes = []) => { scene.updateMatrixWorld(true); return { scene, height, colliders, drips: [[0, 0, -90]], boxes }; };
 
 /** Sosok berjubah dalam relief, menghadap ke timur. Sebagian membawa piringan. */
 function figure({ box, add }, x, y, z, h, disc) {
@@ -43,14 +33,8 @@ function figure({ box, add }, x, y, z, h, disc) {
 /** Peta 1: tembok relief sepanjang jalan. Temboknya tetap setinggi itu; pasirnyalah yang naik ke arah timur. */
 const CHRON = { u0: -72, v0: -16, u1: 72, v1: 50 };
 function chronicle() {
-  const scene = new THREE.Scene(), k = kit(scene), { box, add, rnd } = k, Z = -22;
-  const rise = (x) => 19 * smooth(-6, 66, x);
-  const height = (x, z) => {
-    const e = smooth(-46, 34, x), wall = rise(x) * smooth(-6, -21, z) * (z < -30 ? 0.75 : 1), open = smooth(3.4, 7.5, Math.abs(z - 11));
-    const drift = smooth(0.5, 0.68, noise(x * 0.09 + 5, z * 0.16) + 0.42 * smooth(8, 66, x)) * 0.55 * smooth(-14, 14, x); // lidah pasir di atas jalan
-    return -0.12 + wall + dune(x, z, 3.4 * e) * mix(0.03, 1, open) * (z > 11 ? 0.45 : 1) + 0.5 * noise(x * 0.2, z * 0.3) * open + drift * (1 - open);
-  };
-  sand(add, height, CHRON);
+  const scene = new THREE.Scene(), colliders = [[-36, 7, 0.2], [16, 7, 0.2]], k = kit(scene), { box, add, rnd } = k, Z = -22;
+  const height = HEIGHT.chronicle; sand(add, height, CHRON);
   for (let i = 0, x = -76; x < 76; i++) { const w = 2.6 + rnd() * 2.2; for (const q of [-1, 0, 1]) if (rnd() > 0.05 + 0.2 * smooth(0, 60, x)) box(M.path, x + w / 2, 0.02, 11 + q * 2.7 + (rnd() - 0.5) * 0.2, w - 0.12, 0.34, 2.55, { rot: [(rnd() - 0.5) * 0.03, 0, (rnd() - 0.5) * 0.03] }); x += w; }
   // Tembok: panel antar pilaster, beberapa bagian atas runtuh
   const cut = { [-3]: 0, [-2]: 6, [-1]: 0, 0: 0, 1: 11, 2: 0, 3: 3 };
@@ -68,9 +52,9 @@ function chronicle() {
   });
   // Runtuhan panel ke-1
   [[15, 3.4, -14, 8, 6, 3.4, 0.5], [22, 3.4, -11, 5, 4, 3, -0.4], [9, 1.6, -12, 4, 3, 3, 0.9]].forEach(([x, y, z, w, h, d, r]) => box(M.wall, x, y, z, w, h, d, { rot: [r * 0.5, r, r * 0.7] }));
-  for (let i = 0; i < 60; i++) { const a = 0.25 + rnd() ** 2 * 1.3, x = -70 + rnd() * 140, z = i % 3 ? -16 + rnd() * 17 : 18 + rnd() * 14; box(i % 3 ? M.wall : M.trim, x, height(x, z) + a * 0.15, z, a * 1.3, a * 0.8, a, { rot: [rnd() - 0.5, rnd() * 3, rnd() - 0.5] }); }
+  for (let i = 0; i < 60; i++) { const a = 0.25 + rnd() ** 2 * 1.3, x = -70 + rnd() * 140, z = i % 3 ? -16 + rnd() * 17 : 18 + rnd() * 14; if (a > 0.5) colliders.push([x, z, a * 0.65]); box(i % 3 ? M.wall : M.trim, x, height(x, z) + a * 0.15, z, a * 1.3, a * 0.8, a, { rot: [rnd() - 0.5, rnd() * 3, rnd() - 0.5] }); }
   for (const x of [-36, 16]) { box(M.wood, x, 1.7, 7, 0.16, 3.4, 0.16); }
-  return done(scene, height);
+  return done(scene, height, colliders);
 }
 
 /** Jari: tabung menerus yang menekuk ke depan, menebal di sendi, membulat di ujung. curl = tekukan tiap sendi. */
@@ -104,9 +88,8 @@ function pole({ box, add, scene }, x, y, z, h, r = 0, cloth = true) {
 /** Peta 2: tidak ada jalan lagi, hanya tiang berpanji. Tujuan masih sangat kecil di cakrawala kanan. */
 const DRIFT = { u0: -72, v0: -20, u1: 72, v1: 52 };
 function drift() {
-  const scene = new THREE.Scene(), k = { ...kit(scene, 31), scene }, { box, add, rnd } = k;
-  const height = (x, z) => dune(x, z, 7.5) * mix(0.2, 1, smooth(2, 11, Math.abs(z - 11))) * (z > 11 ? 0.55 : 1) + 3.6 * bump(x, z, -6, -22, 15, 7) + 0.35 * noise(x * 0.12, z * 0.2);
-  sand(add, height, DRIFT);
+  const scene = new THREE.Scene(), colliders = [[12, -11, 3], [6, -11, 2.4], [-46, -2, 1.9], [-24, 1, 1.9], [22, -1, 1.9], [47, -4, 1.9]], k = { ...kit(scene, 31), scene }, { box, add, rnd } = k;
+  const height = HEIGHT.drift; sand(add, height, DRIFT);
   // Tangan patung raksasa
   const g = new THREE.Group(); g.position.set(-7, 2.4, -23); g.rotation.set(-0.12, 0.3, 0.12); scene.add(g);
   { const p = new THREE.SphereGeometry(1, 40, 28); add(p, M.wall, 0, 1.5, -0.4, { to: g, scale: [7.4, 9, 2.9], tone: 1.1 }); add(p, M.wall, -4.4, 0, 1.4, { to: g, scale: [3.2, 6, 2.6], tone: 1.1 }); } // telapak dan pangkal ibu jari
@@ -118,11 +101,11 @@ function drift() {
   [[-66, 5.4, 12], [-52, 3.4, 11], [-39, 1.8, 9]].forEach(([x, h, w], i) => { const y = height(x, -30); box(M.wall, x, y + h / 2 - 1.5, -31, w, h + 3, 4, { rot: [0, 0, -0.02 * i] }); box(M.trim, x, y + h, -30.8, w + 0.5, 1.3, 5, { rot: [0, 0, -0.02 * i] }); });
   // Batu bertulis yang tinggal kepalanya
   [[-46, 2.6, -2, 0.12], [-24, 2, 1, -0.2], [22, 2.2, -1, 0.3], [47, 1.6, -4, -0.25]].forEach(([x, h, z, r]) => { const q = new THREE.Group(); q.position.set(x, height(x, z), z); q.rotation.set(r * 0.4, r * 1.6, r); scene.add(q); box(M.wall, 0, h / 2 - 1, 0, 3.1, h + 2, 1.1, { to: q, tone: 1.1 }); box(M.roof, 0, h / 2 - 0.7, 0.6, 2.5, h + 0.8, 0.16, { to: q }); box(M.trim, 0, h + 0.15, 0, 3.6, 0.5, 1.5, { to: q }); });
-  [[-62, 7.4], [-47, 7.8], [-31, 7.2], [-15, 7.6], [2, 7.3], [18, 7.8], [34, 7.2], [50, 7.7], [65, 7.4]].forEach(([x, z], i) => pole(k, x, height(x, z), z, 4.6 + rnd() * 0.6, (rnd() - 0.5) * 0.22, i !== 3));
-  for (let i = 0; i < 22; i++) { const a = 0.25 + rnd() ** 2 * 1.1, x = -68 + rnd() * 136, z = -30 + rnd() * 55; box(M.wall, x, height(x, z) + a * 0.1, z, a * 1.3, a * 0.8, a, { rot: [rnd() - 0.5, rnd() * 3, rnd() - 0.5] }); }
+  [[-62, 7.4], [-47, 7.8], [-31, 7.2], [-15, 7.6], [2, 7.3], [18, 7.8], [34, 7.2], [50, 7.7], [65, 7.4]].forEach(([x, z], i) => colliders.push([x, z, 0.2]) && pole(k, x, height(x, z), z, 4.6 + rnd() * 0.6, (rnd() - 0.5) * 0.22, i !== 3));
+  for (let i = 0; i < 22; i++) { const a = 0.25 + rnd() ** 2 * 1.1, x = -68 + rnd() * 136, z = -30 + rnd() * 55; if (a > 0.5) colliders.push([x, z, a * 0.65]); box(M.wall, x, height(x, z) + a * 0.1, z, a * 1.3, a * 0.8, a, { rot: [rnd() - 0.5, rnd() * 3, rnd() - 0.5] }); }
   // Cakrawala: ujung menara The Buried Reach
   const F = -75, y = 1.1; [[32, 0.8, 2.2, -0.05], [33.6, 1.15, 4, 0.03], [38.6, 0.85, 2.7, 0.14], [41.4, 0.6, 1.5, -0.12]].forEach(([x, w, h, r]) => { box(M.wall, x, y + h / 2, F, w, h + 1, 0.8, { rot: [0, 0, r], tone: 0.9 }); box(M.wall, x - Math.sin(r) * h * 0.5, y + h + 0.45, F, w * 1.25, 0.35, 0.9, { rot: [0, 0, r], tone: 0.9 }); }); add(new THREE.SphereGeometry(1.45, 20, 12), M.wall, 36.2, y + 0.4, F, { tone: 0.9 });
-  return done(scene, height);
+  return done(scene, height, colliders, [[-17, -29, 1.5, -17]]);
 }
 
 /** Wajah patung: elipsoid yang didorong oleh hidung, alis, kelopak mata tertutup, bibir, dan dagu. */
@@ -141,9 +124,8 @@ function face(W, H, D) {
 /** Tujuan: yang terlihat hanya puncak kastil, wajah patung, dan tembok jendela yang sedang digali. */
 const REACH = { u0: -72, v0: -20, u1: 72, v1: 54 };
 function reach() {
-  const scene = new THREE.Scene(), k = { ...kit(scene, 47), scene }, { box, add, rnd } = k;
-  const height = (x, z) => dune(x, z, 5.6) * mix(0.16, 1, smooth(3, 12, Math.abs(z - 10))) * (z > 11 ? 0.5 : 1) * (1 - 0.85 * bump(x, z, -18, -4, 15, 11)) + 5 * bump(x, z, -10, -36, 26, 9) + 2.4 * bump(x, z, 28, -15, 14, 7) + 3 * bump(x, z, 2, -17, 7, 8) + 0.3 * noise(x * 0.14, z * 0.2);
-  sand(add, height, REACH);
+  const scene = new THREE.Scene(), colliders = [[-28, 4, 1.2], [-39, 1.5, 2.4], [-33.6, 0.2, 2], [-4.5, 2, 2.2], [-20, -5, 0.2], [-7, -5, 0.2]], k = { ...kit(scene, 47), scene }, { box, add, rnd } = k;
+  const height = HEIGHT.reach; sand(add, height, REACH);
   // Puncak kastil: menara utama masih tinggi, yang lain miring
   towerTop(k, -5, 1, -38, 11, 31, [0, 0.12, 0.025], { n: 4, broken: 1 }); towerTop(k, 12.5, 2, -42, 7.5, 18, [0.05, -0.3, -0.16]); towerTop(k, -20.5, 2, -45, 6, 21, [0, 0.2, 0.05], { n: 3 });
   towerTop(k, 51, 1, -34, 8, 20, [0.06, -0.25, -0.2], { broken: 1 }); towerTop(k, -58, 1, -40, 8, 13, [0, 0.4, 0.26], { n: 3, broken: 1 }); towerTop(k, 62, 1, -44, 6, 11, [0, 0.2, 0.12], { n: 3, tone: 0.9 }); towerTop(k, -65, 0, -52, 5, 8, [0, 0, -0.1], { n: 3, tone: 0.9 });
@@ -167,18 +149,19 @@ function reach() {
   for (let i = 0; i < 7; i++) { const a = i / 7 * 6.28; box(M.rock, 12 + Math.cos(a) * 0.95, at(12, 4) + 0.12, 4 + Math.sin(a) * 0.95, 0.5, 0.4, 0.5, { rot: [0, a, 0] }); }
   for (const x of [20, 33]) box(M.wood, x, at(x, -5) + 1.4, -5, 0.16, 3, 0.16);
   }
-  [[-64, 7], [-50, 7.4], [-6, 7], [9, 7.4], [24, 7.2], [39, 7.5], [54, 7.2]].forEach(([x, z]) => pole(k, x, height(x, z), z, 4.8, (rnd() - 0.5) * 0.2)); for (const [x, z] of [[-3, -9]]) pole(k, x, height(x, z), z, 5, 0.06);
-  for (let i = 0; i < 46; i++) { const a = 0.25 + rnd() ** 2 * 1.2, x = -68 + rnd() * 136, z = i % 2 ? -30 + rnd() * 34 : 17 + rnd() * 14; box(i % 3 ? M.wall : M.trim, x, height(x, z) + a * 0.1, z, a * 1.3, a * 0.8, a, { rot: [rnd() - 0.5, rnd() * 3, rnd() - 0.5] }); }
-  return done(scene, height);
+  [[-64, 7], [-50, 7.4], [-6, 7], [9, 7.4], [24, 7.2], [39, 7.5], [54, 7.2]].forEach(([x, z]) => colliders.push([x, z, 0.2]) && pole(k, x, height(x, z), z, 4.8, (rnd() - 0.5) * 0.2)); for (const [x, z] of [[-3, -9]]) pole(k, x, height(x, z), z, 5, 0.06);
+  for (let i = 0; i < 46; i++) { const a = 0.25 + rnd() ** 2 * 1.2, x = -68 + rnd() * 136, z = i % 2 ? -30 + rnd() * 34 : 17 + rnd() * 14; if (a > 0.5) colliders.push([x, z, a * 0.65]); box(i % 3 ? M.wall : M.trim, x, height(x, z) + a * 0.1, z, a * 1.3, a * 0.8, a, { rot: [rnd() - 0.5, rnd() * 3, rnd() - 0.5] }); }
+  return done(scene, height, colliders, [[-33, -18, -3.5, -10.6], [-14.6, -10.6, -3.4, -6.2]]);
 }
 
+const NEAR = { u0: -72, v0: -17, u1: 72, v1: 25 }; // jarak dekat: seluruh jalur yang bisa dijalani
 const SUN = [0.8, 0.4, 0.34], base = { near: -85, far: 95, sun: 120, moon: SUN, slab: [4.2, 2.1], sand: true };
 const wide = (name, build, area, lights, map, near) => ({
   [name]: { ...base, build, area, lights, map, ppu: 24, parts: [{ world: name + 'near', lods: [1] }, { world: name, lods: [1.7, 2.6] }] },
-  [name + 'near']: { ...base, build, area, lights, map: near, ppu: 36 },
+  [name + 'near']: { ...base, build, area, lights, map: near, ppu: 30 },
 });
-export const EAST = {
-  ...wide('chronicle', chronicle, 9, [[0, -120, 0], [-36, 3.45, 7], [16, 3.45, 7]], CHRON, { u0: -4, v0: -9, u1: 48, v1: 26 }),
-  ...wide('drift', drift, 11, [[0, -120, 0], [0, -120, 0], [0, -120, 0]], DRIFT, { u0: -34, v0: -10, u1: 20, v1: 26 }),
-  ...wide('reach', reach, 13, [[-28, 0.75, 4], [-20, 3.1, -5], [-7, 3.1, -5]], REACH, { u0: -48, v0: -10, u1: 6, v1: 26 }),
+export const AREAS = {
+  ...wide('chronicle', chronicle, 9, [[0, -120, 0], [-36, 3.45, 7], [16, 3.45, 7]], CHRON, NEAR),
+  ...wide('drift', drift, 11, [[0, -120, 0], [0, -120, 0], [0, -120, 0]], DRIFT, NEAR),
+  ...wide('reach', reach, 13, [[-28, 0.75, 4], [-20, 3.1, -5], [-7, 3.1, -5]], REACH, NEAR),
 };

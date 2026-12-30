@@ -1,7 +1,7 @@
 // Bake environment (dev only): scene Three.js → material, detail, normal, depth, dan visibilitas cahaya per piksel peta.
 import * as THREE from 'three';
 import { buildScene, FIRE, TORCHES } from './scene.mjs';
-import { AREAS } from './scene-front.mjs';
+import { AREAS } from './regions/scenes.mjs';
 import { packWorld, PLANES } from './format.mjs';
 import { b64encode } from '/src/shared/format.ts';
 
@@ -33,7 +33,7 @@ float fbm(vec3 p){return vn(p)*.5+vn(p*2.1)*.3+vn(p*4.3)*.2;}
 `;
 const VERT = `varying vec3 vP;varying vec3 vN;
 void main(){vec4 w=modelMatrix*vec4(position,1.);vP=w.xyz;vN=normalize(mat3(transpose(inverse(modelMatrix)))*normal);gl_Position=projectionMatrix*viewMatrix*w;}`;
-const SURFACE = `
+const BASE_SURFACE = `
 uniform int mat;uniform float tone;varying vec3 vP;varying vec3 vN;
 ${NOISE}
 float seg(vec2 p,vec2 a,vec2 b){vec2 q=p-a,d=b-a;return length(q-d*clamp(dot(q,d)/dot(d,d),0.,1.));}
@@ -47,8 +47,8 @@ void surface(out int m,out float detail,out vec3 n){
   m=mat;n=normalize(vN);if(!gl_FrontFacing)n=-n;
   float f=fbm(vP*2.3);detail=.55+.45*f;
 ${AREA?.water ? '  if(mat==8&&abs(vP.y)<.001){float w=pool(vP.xz);detail=.3+.6*f;if(w>.405+.05*vn(vec3(vP.xz*1.7,3.))&&vP.z>-45.)m=1;}\n' : ''}  if(mat==1){
-    ${AREA?.castle ? `vec2 gp=vP.xz-vec2(${AREA.castle.map((v) => v.toFixed(1))});float d=pathMask(gp);if(gp.y>9.5||gp.y<-9.)d=9.;` : 'float d=pathMask(vP.xz);'}
-    ${AREA?.castle ? 'if(d>=0.&&length(gp*vec2(1.,1.35)-vec2(0.,1.))+fbm(vec3(gp*.5,3.))*9.>25.||gp.y<-9.){m=8;detail=.35+.5*f;}else ' : ''}if(d<0.){
+    float d=pathMask(vP.xz);
+    if(d<0.){
       m=2;vec2 g=vP.xz*vec2(1.7,2.1);vec2 c=floor(g);float a=9.,b=9.;vec2 id=c;
       for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 o=c+vec2(x,y);vec2 q=o+.5+(vec2(h21(o),h21(o+9.))-.5)*.7;float r=length(g-q);if(r<a){b=a;a=r;id=o;}else b=min(b,r);}
       float joint=smoothstep(.03,.2,b-a);
@@ -59,21 +59,20 @@ ${AREA?.water ? '  if(mat==8&&abs(vP.y)<.001){float w=pool(vP.xz);detail=.3+.6*f
   }else if(mat==2){vec2 g=vP.xz/vec2(2.4,1.9);g.x+=mod(floor(g.y),2.)*.5;vec2 id=floor(g),q=fract(g);float e=min(min(q.x,1.-q.x)*2.4,min(q.y,1.-q.y)*1.9);detail=(.6+.3*h21(id))*mix(.3,1.,smoothstep(.03,.12,e))*(.75+.35*f);
   }else if(mat==3||mat==4||mat==12){
     vec2 q;if(abs(n.y)>.6)q=vP.xz;else q=vec2(dot(vP.xz,normalize(vec2(n.z,-n.x)+1e-5)),vP.y);
-    vec2 s=mat==4?vec2(1.6,.8):vec2(${SLAB.map((v) => v.toFixed(2))});${AREA?.castle ? 'if(vP.z>-16.&&vP.x<-10.&&vP.x>-62.&&vP.y<13.)s=mat==4?vec2(.8,.5):vec2(.92,.44);' : ''}float row=floor(q.y/s.y);q.x+=mod(row,2.)*s.x*.5+h21(vec2(row,3.))*.2;
+    vec2 s=mat==4?vec2(1.6,.8):vec2(${SLAB.map((v) => v.toFixed(2))});float row=floor(q.y/s.y);q.x+=mod(row,2.)*s.x*.5+h21(vec2(row,3.))*.2;
     vec2 id=vec2(floor(q.x/s.x),row),r=fract(vec2(q.x/s.x,q.y/s.y));
     float e=min(min(r.x,1.-r.x)*s.x,min(r.y,1.-r.y)*s.y);
     float brick=.72+.28*h21(id);
     float moss=smoothstep(1.2,0.,vP.y)*fbm(vP*1.7);
-    ${AREA?.sand ? 'if(mat==12){vec2 g=vec2(q.x*2.1,q.y*1.55),c=floor(g),r2=fract(g);float k=h21(c),a=step(abs(r2.x-.5),.13)*step(abs(r2.y-.5),.36),b=step(abs(r2.y-.5),.14)*step(abs(r2.x-.5),.34),d2=step(abs(length(r2-.5)-.26),.1);float gl=k<.3?a:k<.5?b:k<.7?max(a,b):k<.88?d2:0.;detail=mix(.95,.10,gl);n=normalize(vN);if(!gl_FrontFacing)n=-n;return;}moss=0.;' : ''}
     detail=brick*mix(.22,1.,smoothstep(.02,.075,e))*(.7+.5*f)*(1.-moss*.55);
     if(abs(n.y)<.6)detail*=.78+.22*vn(vec3(q.x*3.,vP.y*.35,1.)); // bekas aliran air
     n=normalize(n+(vec3(h21(id),h21(id+4.),h21(id+8.))-.5)*.22);
   }else if(mat==5||mat==13)detail=.4+.6*vn(vP*vec3(9.,2.2,9.));
   else if(mat==6){detail=.35+.65*fbm(vP*2.);n=normalize(n+(vec3(vn(vP*4.),vn(vP*4.+7.),vn(vP*4.+13.))-.5)*1.1);}
-  else if(mat==9){${AREA?.sand ? 'float rp=sin(vP.x*.55+vP.z*2.1+5.*fbm(vec3(vP.xz*vec2(.10,.2),2.)));detail=.52+.22*f+.20*rp*smoothstep(-40.,0.,vP.z);' : ''}}
   else if(mat==15)detail=.6+.4*vn(vP*vec3(7.,1.,7.));
   detail=clamp(detail*tone,0.,1.);
 }`;
+const SURFACE = AREA?.region?.surface?.(BASE_SURFACE, AREA) ?? BASE_SURFACE;
 const make = (body, extra = {}) => new THREE.ShaderMaterial({
   uniforms: { mat: { value: 0 }, tone: { value: 1 }, ...extra }, vertexShader: VERT, fragmentShader: SURFACE + body.replace('void main(){', 'void main(){hole();'), side: THREE.DoubleSide,
 });
