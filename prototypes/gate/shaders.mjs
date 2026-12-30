@@ -252,7 +252,7 @@ int bits(int v){v=v-((v>>1)&0x5555);v=(v&0x3333)+((v>>2)&0x3333);v=(v+(v>>4))&0x
 // Satu huruf utuh per sel. Sel badan sejajar layar; bilah lurus punya baris huruf sendiri yang mengikuti arahnya.
 void main(){
   F px=fig(vQ),s;s.on=false;int blade=int(uEnv.w),mask=0,cov=0;bool strip=uBladeSize.x>0.,onBlade=false;
-  vec2 cs=vec2(.030,.030*1.62),cell,mid,uv,du=dFdx(vQ),dv=dFdy(vQ);
+  vec2 cs=vec2(.024,.024*1.62),cell,mid,uv,du=dFdx(vQ),dv=dFdy(vQ);
   if(strip){
     vec2 ax=uBlade.zw,nr=vec2(-ax.y,ax.x),d=vQ-uBlade.xy,l=vec2(dot(d,ax)+uBladeSize.x,dot(d,nr)+uBladeSize.y),b=uBladeSize.zw,k=floor(l/b);
     if(k.y>=0.&&k.y<floor(uBladeSize.y*2./b.y+.5)&&l.x>=0.&&k.x<floor(uBladeSize.x*2./b.x+.5)){
@@ -292,18 +292,15 @@ void main(){
   if(uRow[s.part]>99.)c=uTint[s.part];
   if(s.part==int(uEnv.w))c+=uBladeGlow*(.55+.45*vn(vec2(cell.y*.35-uView.w*3.,cell.x*.3)));
   float lum=dot(c,vec3(.3,.55,.15)),lv=clamp(pow(lum*1.5,.5),0.,1.);
-  float level=floor(clamp(lv*8.+(r-.5)*.15,1.,7.99)),var=mod(cell.x+cell.y,2.);
+  float level=floor(clamp(lv*8.+(r-.5)*.15,1.,7.99)),var=0.;
   float grow=float(row),col0=level*4.+var;
   if(onBlade){
     // Ujung lancip, sisi tajam terang, dan alur di tengah.
     float n=floor(uBladeSize.x*2./cs.x+.5),k=cell.x-90.;c=c*1.35+vec3(.11,.125,.15);lum=dot(c,vec3(.3,.55,.15));lv=clamp(pow(lum*1.5,.5),.6,1.);
     grow=15.;col0=k>=n-1.?float(${BLADE_AT})+3.:float(${BLADE_AT})+mod(k,3.);
-  }else if(cov<14){ // tepi: huruf yang bentuknya paling mirip isi sel
+  }else if(cov<8||(cov<14&&lv<.3)){ // tepi tipis atau terlalu gelap: huruf yang bentuknya paling mirip isi sel
     int best=99;for(int i=0;i<${SHAPES.length};i++){int d=bits(uShape[i].x^mask);if(d<best){best=d;col0=float(uShape[i].y);}}
-    grow=15.;c=c*1.3+vec3(.014,.016,.022);lum=dot(c,vec3(.3,.55,.15));lv=clamp(pow(lum*1.5,.5),0.,1.);
-  }else if(!feather){ // benda yang menutupi benda lain
-    F L=fig(mid-vec2(cs.x,0.)),R=fig(mid+vec2(cs.x,0.));
-    bool el=L.on&&L.z-s.z>.16,er=R.on&&R.z-s.z>.16;if(el!=er){grow=7.;col0=el?0.:1.;}
+    grow=15.;c=c*1.1+vec3(.014,.016,.022);lum=dot(c,vec3(.3,.55,.15));lv=clamp(pow(lum*1.5,.5),0.,1.);
   }
   vec2 g=(vec2(col0,grow)+vec2(uv.x,1.-uv.y))/vec2(32.,16.);
   float ink=textureGrad(uAtlas,g,du/cs/vec2(32.,16.),dv/cs/vec2(32.,16.)).r,body=px.on?1.:0.;
