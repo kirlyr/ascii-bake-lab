@@ -13,6 +13,7 @@ const OUT = { near: -95, far: 95, sun: 130, lights: [[-6.5, 2.6, 8], [6.5, 2.6, 
 export const AREAS = {
   front: { ...OUT, map: { u0: -96, v0: -22, u1: 96, v1: 122 }, ppu: 14, parts: [{ world: 'road', lods: [1, 1.9] }, { world: 'front', lods: [3.6, 6.2] }] },
   road: { ...OUT, map: { u0: -46, v0: -22, u1: 46, v1: 32 }, ppu: 24 },
+  west: { map: { u0: -78, v0: -18, u1: 78, v1: 66 }, ppu: 19, near: -90, far: 95, sun: 120, lights: [[-41.6, 3.2, -5], [-30.4, 3.2, -5], [0, -120, 0]], build: west, parts: [{ world: 'west', lods: [1.4, 2.4] }], area: 3, slab: [6.4, 3] }, // gambar contoh jalan ke Rainhold
   tunnel: { map: { u0: -34, v0: -20, u1: 34, v1: 20 }, ppu: 24, near: -75, far: 60, sun: 85, lights: [[-6.4, 2.1, 44], [6.4, 2.1, 44], [0, -90, 0]], build: tunnel, parts: [{ world: 'tunnel', lods: [1, 1.7] }], area: 2, slab: [3.2, 1.5] },
 };
 function front() {
@@ -55,4 +56,26 @@ function tunnel() {
   for (const q of [-1, 1]) { box(M.trim, q * 6.4, 0.5, 44, 1.2, 1, 1.2); add(new THREE.CylinderGeometry(0.6, 0.35, 0.7, 8), M.iron, q * 6.4, 1.3, 44, { shadow: false }); }
   for (let i = 0; i < 46; i++) { const a = 0.15 + rnd() ** 2 * 0.95, q = rnd() < 0.72 ? 1 : -1, x = q * (3.6 + rnd() * 4.6), z = 36 + rnd() * 16; if (a > 0.45) colliders.push([x, z, a * 0.6]); box(i % 3 ? M.wall : M.trim, x, a * 0.3, z, a * 1.3, a * 0.8, a, { rot: [rnd() - 0.5, rnd() * 3, rnd() - 0.5] }); }
   scene.updateMatrixWorld(true); return { scene, colliders, drips: [[0, 0, -90]], boxes: [] };
+}
+/** Jalan ke barat: iklim berganti dari malam terang (kanan) ke kabut dan hujan (kiri), lalu mulut terowongan menuju Rainhold. */
+function west() {
+  const scene = new THREE.Scene(), { add, box, rnd } = kit(scene);
+  add(new THREE.PlaneGeometry(400, 240).rotateX(-Math.PI / 2), M.rock, 0, 0, 30, { tone: 0.8 }); add(new THREE.PlaneGeometry(400, 300), M.glow, 0, 60, -78, { shadow: false });
+  box(M.path, 22, 0.05, 11, 124, 0.12, 8.8); box(M.path, -36, 0.05, 4, 7, 0.13, 20);
+  // Saluran air raksasa yang patah: dulu membawa air dari Rainhold ke The Glass Nave.
+  for (let i = 0; i < 6; i++) { const x = -6 + i * 15, h = i === 3 ? 13 : 27; box(M.wall, x, h / 2, -24, 5, h, 7, { tone: 0.9 }); box(M.trim, x, 0.8, -24, 6.4, 1.6, 8.4); if (i !== 3) box(M.trim, x, h - 1, -24, 6, 1.2, 8); }
+  box(M.wall, -9, 30, -24, 38, 6, 8, { tone: 0.95 }); box(M.wall, 13, 29.4, -24, 9, 4.8, 7.4, { rot: [0, 0, -0.03] }); box(M.wall, 59, 30, -24, 22, 6, 8, { tone: 0.95 });
+  box(M.wall, 32, 2.6, -13, 13, 5, 7, { rot: [0.1, 0.4, 0.22] }); box(M.wall, 41.5, 1.8, -9, 6, 3.6, 5, { rot: [0.2, -0.5, -0.1] });
+  // Tebing berundak dan mulut terowongan: bingkai dalam bingkai, seperti lorong The Glass Nave.
+  const F = -8; [[8.6, 21, 4.4], [6.6, 17, 2.6], [4.9, 13.4, 0.8]].forEach(([w, h, d], i) => { for (const q of [-1, 1]) box(M.wall, -36 + q * (w + 1.5), h / 2, F + d - 3, 3.4, h, 6, { tone: 1 - i * 0.08 }); box(M.wall, -36, h - 1.4, F + d - 3, w * 2 + 6, 2.8, 6, { tone: 1 - i * 0.08 }); });
+  box(M.void, -36, 6, F - 3, 9.6, 12, 0.6);
+  for (const [x, w, h, z] of [[-51, 14, 31, -14], [-64, 14, 43, -17], [-76, 12, 36, -12], [-36, 26, 38, -19], [-22.5, 7, 29, -15], [-44, 9, 47, -26], [-27, 13, 45, -27]]) box(M.wall, x, h / 2, z, w, h, 14, { tone: 0.9 });
+  box(M.wall, -36, 28, F - 4, 21, 16, 8, { tone: 0.9 });
+  for (const q of [-1, 1]) { box(M.trim, -36 + q * 5.6, 1.1, -5, 1.3, 2.2, 1.3); add(new THREE.CylinderGeometry(0.62, 0.36, 0.7, 8), M.iron, -36 + q * 5.6, 2.5, -5, { shadow: false }); }
+  // Kaki The Glass Nave di ujung kanan, pilon di sepanjang jalan
+  box(M.wall, 78, 34, -10, 16, 68, 26); box(M.wall, 66, 17, -8, 9, 34, 20, { tone: 0.9 });
+  [[52, 9], [32, 13], [3, 4], [-17, 11]].forEach(([x, h]) => { box(M.trim, x, 0.4, 3.4, 3.4, 0.8, 3.4); box(M.wall, x, h / 2 + 0.8, 3.4, 2.2, h, 2.2, { rot: [0, 0, h < 8 ? 0.05 : 0] }); });
+  box(M.wall, 13, 1.1, 3.8, 7.6, 2.2, 2.2, { rot: [0.04, 0.22, 0.03] });
+  for (let i = 0; i < 90; i++) { const a = 0.25 + rnd() ** 2 * 1.7, x = -72 + rnd() * 136, z = i % 4 ? -17 + rnd() * 16 : 17 + rnd() * 14; if (Math.abs(x + 36) < 7) continue; box(i % 3 ? M.wall : M.trim, x, a * 0.3, z, a * 1.3, a * 0.8, a, { rot: [rnd() - 0.5, rnd() * 3, rnd() - 0.5] }); }
+  scene.updateMatrixWorld(true); return { scene, colliders: [], drips: [[0, 0, -90]], boxes: [] };
 }

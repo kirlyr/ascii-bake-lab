@@ -8,3 +8,6 @@ WASD/klik/analog, zoom scroll/tombol/cubit, kamera mundur sendiri di jalan luar,
   huruf, warna, dan depth tiap sel yang sudah diterangi. Tambahkan `cells` untuk hanya mengulang langkah huruf dan cahaya.
 - `scene.mjs` = aula, `scene-front.mjs` = luar + lorong. `main.mjs` = runtime WebGL2 tanpa Three.js. `hero.mjs` = tokoh dari `../gate/layers`.
 - `node prototypes/nave/check.mjs [url] [hall|touch|path|still]` = uji gerak, tangga, tabrakan, perjalanan penuh, zoom, dan sentuhan.
+
+Gambar contoh jalan ke Rainhold (belum tersambung): `cli.mjs west`, buka `/prototypes/nave/?peek=west` lalu
+`__nave.peek({ cam: [18, 18.5], h: 54, lod: 1, p: { x: 20, z: 11, yaw: 90 } })` atau `{ cam: [-36, 6.5], h: 25, lod: 0, p: { x: -36, z: 8, yaw: 180 } }`.
