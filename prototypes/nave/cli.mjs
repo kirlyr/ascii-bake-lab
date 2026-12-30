@@ -7,5 +7,5 @@ const run = async (html, file) => { const page = await browser.newPage(); page.o
 // Luar memakai dua peta: node cli.mjs road, lalu front. Jalan ke barat: lane, lalu west.
 const area = process.argv.slice(2).find((a) => a !== 'cells'), q = area ? '?area=' + area : '', name = area ?? 'nave';
 if (!process.argv.includes('cells')) await run('bake.html' + q, name + '.world');
-if (area !== 'road' && area !== 'lane' && area !== 'marshnear') await run('export.html' + q, name + '.cells');
+if (area !== 'road' && area !== 'lane' && !area?.endsWith('near')) await run('export.html' + q, name + '.cells');
 await browser.close();

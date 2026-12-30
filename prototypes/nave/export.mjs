@@ -3,7 +3,10 @@
 import { unpackWorld } from './format.mjs';
 import { FULL_VERT, CELL_FRAG } from './shaders.mjs';
 import { RATIO, SIZES, buildCells } from './cells.mjs';
-import { AREAS } from './scene-front.mjs';
+import { AREAS as FRONT } from './scene-front.mjs';
+import { SOUTH } from './scene-south.mjs';
+import { southCells } from './south-shaders.mjs';
+const AREAS = { ...FRONT, ...SOUTH };
 import { b64encode } from '/src/shared/format.ts';
 
 const NAME = new URLSearchParams(location.search).get('area'), AREA = AREAS[NAME], PARTS = AREA?.parts ?? [{ world: 'nave', lods: [1, 1.9, 3.6] }]; // pengali ukuran huruf: dekat, sedang, jauh
@@ -11,7 +14,7 @@ async function run() {
   const load = async (name) => { const buf = await (await fetch(`./${name}.world`)).blob(); return unpackWorld(new Uint8Array(await new Response(buf.stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer())); };
   const maps = await Promise.all(PARTS.map((p) => load(p.world))), H = maps.at(-1).header;
   const gl = document.createElement('canvas').getContext('webgl2'), p = gl.createProgram();
-  for (const [type, src] of [[gl.VERTEX_SHADER, FULL_VERT], [gl.FRAGMENT_SHADER, CELL_FRAG]]) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); }
+  for (const [type, src] of [[gl.VERTEX_SHADER, FULL_VERT], [gl.FRAGMENT_SHADER, AREA?.area >= 9 ? southCells(CELL_FRAG, AREA.area) : CELL_FRAG]]) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s)); gl.attachShader(p, s); }
   gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p)); gl.useProgram(p);
   const tex = (unit, w, h, data) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, w, h, 0, gl.RGBA, gl.UNSIGNED_BYTE, data); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST); return t; };
   const u = (n) => gl.getUniformLocation(p, n), mapW = H.width / H.ppu, mapH = H.height / H.ppu;

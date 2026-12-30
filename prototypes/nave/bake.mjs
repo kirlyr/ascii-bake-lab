@@ -1,7 +1,10 @@
 // Bake environment (dev only): scene Three.js → material, detail, normal, depth, dan visibilitas cahaya per piksel peta.
 import * as THREE from 'three';
 import { buildScene, FIRE, TORCHES } from './scene.mjs';
-import { AREAS } from './scene-front.mjs';
+import { AREAS as FRONT } from './scene-front.mjs';
+import { SOUTH } from './scene-south.mjs';
+import { southSurface } from './south-shaders.mjs';
+const AREAS = { ...FRONT, ...SOUTH };
 import { packWorld, PLANES } from './format.mjs';
 import { b64encode } from '/src/shared/format.ts';
 
@@ -72,8 +75,9 @@ ${AREA?.water ? '  if(mat==8&&abs(vP.y)<.001){float w=pool(vP.xz);detail=.3+.6*f
   else if(mat==15)detail=.6+.4*vn(vP*vec3(7.,1.,7.));
   detail=clamp(detail*tone,0.,1.);
 }`;
+const GROUND = AREA?.area >= 9 ? southSurface(SURFACE, AREA.area) : SURFACE;
 const make = (body, extra = {}) => new THREE.ShaderMaterial({
-  uniforms: { mat: { value: 0 }, tone: { value: 1 }, ...extra }, vertexShader: VERT, fragmentShader: SURFACE + body.replace('void main(){', 'void main(){hole();'), side: THREE.DoubleSide,
+  uniforms: { mat: { value: 0 }, tone: { value: 1 }, ...extra }, vertexShader: VERT, fragmentShader: GROUND + body.replace('void main(){', 'void main(){hole();'), side: THREE.DoubleSide,
 });
 
 async function run() {
