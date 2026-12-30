@@ -131,12 +131,12 @@ async function loadFigure(key) {
       };
     };
     const wing = ['plume', 'feather'];
-    return { key, header, data, tex, tint, row, axis: bladeAxis(header, spots(['blade'], false)), blade: header.parts.indexOf('blade'), rune: set.rune && { def: RUNES[set.rune], spots: spots(['blade'], false), rate: 1.5 }, aura: set.auras.back && { def: AURAS[set.auras.back], spots: spots(wing, true), rate: 1.1 } };
+    return { key, header, data, tex, tint, row, axis: set.equip.weapon === 'scythe' ? () => null : bladeAxis(header, spots(['blade'], false), spots(['hilt'], false)), blade: header.parts.indexOf('blade'), rune: set.rune && { def: RUNES[set.rune], spots: spots(['blade'], false), rate: 1.5 }, aura: set.auras.back && { def: AURAS[set.auras.back], spots: spots(wing, true), rate: 1.1 } };
   })());
   return figures.get(key);
 }
-/** Sumbu bilah lurus per frame [pusat, arah], [panjang/2, lebar/2, sel]. Bilah melengkung atau terlalu pendek = null. */
-function bladeAxis({ width: w, height: h, box, parts }, spots) {
+/** Sumbu bilah lurus per frame [pusat, arah], [panjang/2, lebar/2, sel]. Terlalu pendek (menghadap kamera) = null. */
+function bladeAxis({ width: w, height: h, box, parts }, spots, hilts) {
   const cache = new Map(); if (!parts.includes('blade')) return () => null;
   return (f) => {
     if (cache.has(f)) return cache.get(f);
@@ -149,7 +149,15 @@ function bladeAxis({ width: w, height: h, box, parts }, spots) {
       if (ax * cx + ay * (cy - 0.8) < 0) { ax = -ax; ay = -ay; }
       const a = pts.map(([x, y]) => (x - cx) * ax + (y - cy) * ay), b = pts.map(([x, y]) => (y - cy) * ax - (x - cx) * ay), lo = Math.min(...a), hi = Math.max(...a), px = box[2] / w;
       const wide = Math.sqrt(b.reduce((s, v) => s + v * v, 0) / n) * 3.46 + px * 0.5, bent = Math.max(...b) - Math.min(...b), len = hi - lo + px;
-      if (len > wide * 3 && bent < wide * 1.9) { const mid = (lo + hi) / 2, rows = Math.max(1, Math.round(wide / 0.064)), ch = Math.max(wide / rows, 0.0465), cw = len / Math.max(3, Math.round(len / (ch / 1.62))); out = [[cx + ax * mid, cy + ay * mid, ax, ay], [len / 2, (rows * ch) / 2, cw, ch]]; }
+      if (len > wide * 3 && bent < wide * 1.9) {
+        // Tiga baris (mata, alur, mata) kalau bilah cukup lebar di layar, selain itu satu baris.
+        const three = wide > 0.06, ch = three ? Math.max(wide / 3, 0.03) : Math.max(wide, 0.04), cw = len / Math.max(4, Math.round(len / (ch / 1.62)));
+        // Gagang pedang ikut sumbu bilah; kalau tertutup tangan, hanya bilahnya.
+        const grip = hilts(f).map((i) => [box[0] + ((i % w + 0.5) / w) * box[2] - cx, box[1] + ((Math.floor(i / w) + 0.5) / h) * box[3] - cy]).map(([x, y]) => [x * ax + y * ay, y * ax - x * ay]);
+        const far = Math.min(lo, ...grip.map((p) => p[0])), side = Math.max(0, ...grip.map((p) => Math.abs(p[1]))), sword = grip.length > 4 && lo - far < 0.75 && side < 0.45 && Math.max(...grip.map((p) => p[0])) < lo + len * 0.3;
+        const back = sword ? Math.ceil((lo - far) / cw) : 0, half = Math.max(three ? 1 : 0, sword ? Math.round(side / ch) : 0), mid = (lo + hi - back * cw) / 2;
+        out = [[cx + ax * mid, cy + ay * mid, ax, ay], [(len + back * cw) / 2, ((half * 2 + 1) * ch) / 2, cw, ch], [sword ? parts.indexOf('hilt') : -1, back, three ? 1 : 0]];
+      }
     }
     cache.set(f, out); return out;
   };
@@ -337,7 +345,8 @@ function render() {
     gl.uniform3fv(u.uTint, figure.tint); gl.uniform1fv(u.uRow, figure.row);
     gl.uniform4f(u.uEnv, e[0], e[1], 0, figure.blade); gl.uniform3f(u.uEnvVis, e[2], e[3], e[4]);
     gl.uniform3fv(u.uBladeGlow, figure.rune ? glows[0].color.map((v) => v * 0.5) : [0, 0, 0]);
-    const ax = figure.axis(figureFrame()) ?? [[0, 0, 1, 0], [0, 0, 1, 1]];
+    const ax = figure.axis(figureFrame()) ?? [[0, 0, 1, 0], [0, 0, 1, 1], [-1, 0, 0]];
+    gl.uniform3fv(u.uHilt, ax[2]);
     gl.uniform4fv(u.uBlade, ax[0]); gl.uniform4fv(u.uBladeSize, ax[1]); gl.uniform2iv(u.uShape, SH.SHAPES.flat());
     gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
     gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.disable(gl.BLEND);

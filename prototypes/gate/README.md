@@ -21,5 +21,6 @@ Contoh satu area (gerbang, api unggun, pedang, rumput saat hujan) untuk menguji 
 Batasan: susunan karakter dipilih saat bake (item belum bisa diganti di runtime seperti Tavern), belum ada pathfinding, gerbang belum menuju area lain, label lokasi belum membuka halaman, FPS di perangkat nyata
 belum diukur. Prototype ini tidak masuk build produksi.
 
-Huruf karakter selalu utuh: tiap sel dihitung sekali (15 sampel), tanpa garis luar; tepi yang tipis atau gelap memakai huruf sesuai bentuk isi sel (`SHAPES`), dan bilah
-lurus digambar sebagai satu baris huruf yang mengikuti arah bilah (`bladeAxis`). Batu, api unggun, dan gerbang belum memakai cara ini.
+Huruf karakter selalu utuh: tiap sel dihitung sekali (15 sampel), tanpa garis luar; tepi yang tipis atau gelap memakai huruf sesuai bentuk isi sel (`SHAPES`), dan pedang
+lurus digambar dalam arahnya sendiri: dua mata bilah, alur tengah, ujung, pelindung tangan, gagang (`bladeAxis`). Zoom sampai 0,8 unit;
+mulai 4,5 unit kamera bergeser mengikuti kursor. Batu, api unggun, dan gerbang belum memakai cara ini.
