@@ -73,7 +73,9 @@ void main(){
   }
   vec3 c=BASE[own]*light*(own==2?.1+1.45*s.detail*s.detail+.25*s.detail:.25+1.05*s.detail);
   if(own==2)c*=.45+.95*vn(p.xz*.9+20.);
-  float t=uView.w,r=h21(cell+float(own)*17.);
+  float t=uView.w,r=h21(cell+float(own)*17.),whole=1.;
+  // Jalan: huruf hanya digambar kalau hampir seluruh selnya batu, jadi tidak ada huruf terpotong di tepi rumput.
+  if(own==2)for(int i=0;i<4;i++)if(fetchS(mid+cs*vec2(i%2==0?-.34:.34,i<2?-.3:.3)).mat!=2)whole=0.;
   if(own==2){ // batu basah: genangan memantulkan cahaya api
     float w=smoothstep(.52,.72,vn(p.xz*.8+3.))*uBack.y;
     float rip=vn(p.xz*vec2(5.,9.)+vec2(0.,t*1.3));
@@ -97,7 +99,7 @@ void main(){
   vec2 g=(tile+vec2(uv.x,1.-uv.y))/vec2(32.,16.);
   float ink=textureGrad(uAtlas,g,dFdx(m)/cs/vec2(32.,16.),dFdy(m)/cs/vec2(32.,16.)).r;
   vec3 col=c/(lum+.05)*mix(.05,1.,lv)*(.55+.45*lv);
-  o=vec4(col*ink*1.12+c*.20,1.);
+  o=vec4(col*ink*1.12*whole+c*.20,1.);
   if(own==10)o.rgb+=vec3(.5,.22,.05);
 }`;
 
@@ -212,15 +214,31 @@ export const HERO_FRAG = `${COMMON}
 uniform sampler2D uHero;uniform vec3 uGlow;in vec2 vUv;in float vH;out vec4 o;
 void main(){vec4 c=texture(uHero,vUv);if(c.a<.3)discard;o=vec4(pow(c.rgb/max(c.a,.01),vec3(1.3,1.5,1.5))*uGlow*1.25,1.);}`;
 
+// Bentuk isi sel (3x5, baris atas dulu) dan huruf yang mewakilinya di tepi siluet.
+const SHAPE_LIST = [
+  ['/', '001 001 010 100 100', '001 011 011 111 111', '111 111 110 110 100', '000 001 011 111 111', '111 110 110 100 000', '000 001 010 110 100'],
+  ['\\', '100 100 010 001 001', '100 110 110 111 111', '111 111 011 011 001', '000 100 110 111 111', '111 011 011 001 000', '000 100 010 011 001'],
+  ['|', '010 010 010 010 010', '110 110 110 110 110', '011 011 011 011 011', '100 100 100 100 100', '001 001 001 001 001'],
+  ['_', '000 000 000 000 111', '000 000 000 111 111'], ['-', '000 000 111 000 000', '000 111 111 000 000', '000 000 111 111 000'],
+  ['"', '111 111 000 000 000', '111 000 000 000 000'], ['u', '000 000 111 111 111'], ['*', '111 111 111 000 000', '010 111 111 010 000'],
+  ['.', '000 000 000 010 010', '000 000 000 000 011'], [',', '000 000 000 110 100', '000 000 000 011 010'], ["'", '010 010 000 000 000', '011 011 000 000 000', '110 110 000 000 000'],
+  ['^', '010 111 101 000 000', '000 010 111 101 000'], ['A', '010 010 111 111 111', '000 010 010 111 111'], ['V', '111 111 111 010 010', '111 111 010 010 000'], ['v', '000 000 111 111 010'],
+  ['<', '001 011 111 011 001'], ['>', '100 110 111 110 100'], ['#', '111 111 111 111 111'],
+];
+export const SHAPES = SHAPE_LIST.flatMap(([, ...m], g) => m.map((v) => [v.split(' ').reverse().reduce((n, row, j) => n | ([...row].reduce((b, c, i) => b | (+c << i), 0) << (j * 3)), 0), g]));
+export const BLADE_AT = SHAPE_LIST.length;
+export const SHAPE_ROW = [...SHAPE_LIST.map((e) => e[0]), '=', '#', '%', '>'];
+
 // Karakter versi world: huruf dipilih dari material dan cahaya saat itu, sama seperti dinding.
 // Grid huruf menempel ke karakter, jadi tidak berenang saat berjalan.
 export const FIG_VERT = `${COMMON}
 uniform vec4 uBox;out vec2 vQ;
-void main(){vec2 c=vec2(float(gl_VertexID&1),float(gl_VertexID>>1));vQ=uBox.xy+c*uBox.zw;gl_Position=clip(toMap(uPlayer)+vQ,.5);}`;
+void main(){vec2 c=vec2(float(gl_VertexID&1),float(gl_VertexID>>1))*1.06-.03;vQ=uBox.xy+c*uBox.zw;gl_Position=clip(toMap(uPlayer)+vQ,.5);}`;
 export const FIG_FRAG = `${COMMON}
 precision highp sampler2DArray;
 uniform sampler2DArray uFig;uniform sampler2D uAtlas;uniform vec4 uBox;uniform float uFrame,uRange;
 uniform vec3 uTint[16];uniform float uRow[16];uniform vec4 uEnv;uniform vec3 uEnvVis,uBladeGlow;
+uniform vec4 uBlade,uBladeSize;uniform ivec2 uShape[${SHAPES.length}];
 in vec2 vQ;out vec4 o;
 struct F{int part;float ao;vec3 n;float z;bool on;};
 F fig(vec2 q){
@@ -230,12 +248,31 @@ F fig(vec2 q){
   f.part=a.r>>4;f.ao=float(a.r&15)/15.;vec2 v=vec2(a.gb)/255.*2.-1.;
   f.n=vec3(v,sqrt(max(0.,1.-dot(v,v))));f.z=(float(a.a-1)/253.*2.-1.)*uRange;return f;
 }
+int bits(int v){v=v-((v>>1)&0x5555);v=(v&0x3333)+((v>>2)&0x3333);v=(v+(v>>4))&0x0f0f;return (v+(v>>8))&31;}
+// Satu huruf utuh per sel. Sel badan sejajar layar; bilah lurus punya baris huruf sendiri yang mengikuti arahnya.
 void main(){
-  F px=fig(vQ);if(!px.on)discard;
-  vec2 cs=vec2(.040,.040*1.62),cell=floor(vQ/cs),mid=(cell+.5)*cs,uv=vQ/cs-cell;
-  F s=fig(mid);if(!s.on||s.part!=px.part)s=px;
+  F px=fig(vQ),s;s.on=false;int blade=int(uEnv.w),mask=0,cov=0;bool strip=uBladeSize.x>0.,onBlade=false;
+  vec2 cs=vec2(.040,.040*1.62),cell,mid,uv,du=dFdx(vQ),dv=dFdy(vQ);
+  if(strip){
+    vec2 ax=uBlade.zw,nr=vec2(-ax.y,ax.x),d=vQ-uBlade.xy,l=vec2(dot(d,ax)+uBladeSize.x,dot(d,nr)+uBladeSize.y),b=uBladeSize.zw,k=floor(l/b);
+    if(k.y>=0.&&k.y<floor(uBladeSize.y*2./b.y+.5)&&l.x>=0.&&k.x<floor(uBladeSize.x*2./b.x+.5)){
+      vec2 m=(k+.5)*b-uBladeSize.xy;m=uBlade.xy+ax*m.x+nr*m.y;
+      for(int i=0;i<5&&!onBlade;i++){F f=fig(m+(i==0?vec2(0.):(i<3?ax*b.x:nr*b.y)*(i%2==0?.3:-.3)));if(f.on&&f.part==blade){s=f;onBlade=true;}}
+      if(onBlade){cell=k+90.;mid=m;uv=l/b-k;cs=b;du=vec2(dot(du,ax),dot(du,nr));dv=vec2(dot(dv,ax),dot(dv,nr));cov=15;}
+    }
+  }
+  if(!onBlade){
+    cell=floor(vQ/cs);mid=(cell+.5)*cs;uv=vQ/cs-cell;float best=9.;
+    for(int j=0;j<5;j++)for(int i=0;i<3;i++){
+      vec2 e=(vec2(float(i),float(j))+.5)/vec2(3.,5.)-.5;F f=fig(mid+e*cs);
+      if(!f.on||(strip&&f.part==blade))continue;
+      mask|=1<<(j*3+i);cov++;float d=dot(e,e)-f.z*.4;if(d<best){best=d;s=f;}
+    }
+    if(cov<3)discard;
+    if(!px.on||(strip&&px.part==blade))px.on=false;
+  }
   vec3 up=vec3(0.,uProj.y,-uProj.x),back=vec3(0.,uProj.x,uProj.y);
-  gl_FragDepth=depth01(uPlayer+up*vQ.y+vec3(vQ.x,0.,0.)-back*px.z);
+  gl_FragDepth=depth01(uPlayer+up*vQ.y+vec3(vQ.x,0.,0.)-back*(px.on?px.z:s.z));
   vec3 p=uPlayer+vec3(mid.x,0.,0.)+up*mid.y-back*s.z,n=normalize(vec3(s.n.x,0.,0.)+up*s.n.y+back*s.n.z);
   int row=int(uRow[s.part]);bool metal=row==5,feather=row==8;
   vec3 light=shade(p,n,max(uEnv.x,.35),uEnv.y,uEnvVis,feather?.3:.12,true)*1.45;
@@ -256,19 +293,23 @@ void main(){
   if(s.part==int(uEnv.w))c+=uBladeGlow*(.55+.45*vn(vec2(cell.y*.35-uView.w*3.,cell.x*.3)));
   float lum=dot(c,vec3(.3,.55,.15)),lv=clamp(pow(lum*1.5,.5),0.,1.);
   float level=floor(clamp(lv*8.+(r-.5)*.8,1.,7.99)),var=floor(h21(cell+5.3)*4.);
-  // Garis tepi pada siluet dan pada benda yang menutupi benda lain.
-  F L=fig(mid-vec2(cs.x,0.)),R=fig(mid+vec2(cs.x,0.)),U=fig(mid+vec2(0.,cs.y));float far=.16;
-  bool el=!L.on||L.z-s.z>far,er=!R.on||R.z-s.z>far,eu=!U.on||U.z-s.z>far;
-  float grow=float(row);
-  if((el||er||eu)&&!feather){
-    c=c*1.25+vec3(.012,.014,.02);
-    if(el&&!er&&!eu){grow=7.;level=0.;var=0.;}else if(er&&!el&&!eu){grow=7.;level=0.;var=1.;}
-    else if(eu&&el&&!er){grow=11.;level=0.;var=0.;}else if(eu&&er&&!el){grow=11.;level=0.;var=1.;}
+  float grow=float(row),col0=level*4.+var;
+  if(onBlade){
+    // Ujung lancip, sisi tajam terang, dan alur di tengah.
+    float n=floor(uBladeSize.x*2./cs.x+.5),k=cell.x-90.;c=c*1.35+vec3(.11,.125,.15);lum=dot(c,vec3(.3,.55,.15));lv=clamp(pow(lum*1.5,.5),.6,1.);
+    grow=15.;col0=k>=n-1.?float(${BLADE_AT})+3.:float(${BLADE_AT})+mod(k,3.);
+  }else if(cov<14){ // tepi: huruf yang bentuknya paling mirip isi sel
+    int best=99;for(int i=0;i<${SHAPES.length};i++){int d=bits(uShape[i].x^mask);if(d<best){best=d;col0=float(uShape[i].y);}}
+    grow=15.;c=c*1.3+vec3(.014,.016,.022);lum=dot(c,vec3(.3,.55,.15));lv=clamp(pow(lum*1.5,.5),0.,1.);
+  }else if(!feather){ // benda yang menutupi benda lain
+    F L=fig(mid-vec2(cs.x,0.)),R=fig(mid+vec2(cs.x,0.));
+    bool el=L.on&&L.z-s.z>.16,er=R.on&&R.z-s.z>.16;if(el!=er){grow=7.;col0=el?0.:1.;}
   }
-  vec2 g=(vec2(level*4.+var,grow)+vec2(uv.x,1.-uv.y))/vec2(32.,16.);
-  float ink=textureGrad(uAtlas,g,dFdx(vQ)/cs/vec2(32.,16.),dFdy(vQ)/cs/vec2(32.,16.)).r;
+  vec2 g=(vec2(col0,grow)+vec2(uv.x,1.-uv.y))/vec2(32.,16.);
+  float ink=textureGrad(uAtlas,g,du/cs/vec2(32.,16.),dv/cs/vec2(32.,16.)).r,body=px.on?1.:0.;
   vec3 col=c/(lum+.05)*mix(.08,1.,lv)*(.55+.5*lv);
-  o=vec4(col*ink*1.18+c*.26+vec3(.004,.004,.007),1.);
+  float a=max(body,ink);if(a<.08)discard;
+  o=vec4(col*ink*1.18+(c*.2+vec3(.004,.004,.007))*body,a);
 }`;
 
 // Partikel rune dan aura: posisi dihitung CPU (peta u, v + depth), huruf dari baris 12 atlas ke bawah.

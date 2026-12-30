@@ -69,6 +69,7 @@ function buildAtlas() {
   [...'^*"\'A^&*'].forEach((g, i) => put(g, 16 + i, 7));
   [...'*o°.'].forEach((g, i) => put(g, 28 + i, 7));
   [...'/\\'].forEach((g, i) => put(g, i, 11));
+  SH.SHAPE_ROW.forEach((g, i) => put(g, i, 15));
   for (const def of [...Object.values(RUNES), ...Object.values(AURAS)]) for (const g of def.glyphs) if (!motes.glyphs.includes(g)) motes.glyphs.push(g);
   motes.glyphs.forEach((g, i) => put(g, i % 32, 12 + (i >> 5)));
   const t = texture(2, 0, 0, null, gl.LINEAR);
@@ -128,9 +129,28 @@ async function loadFigure(key) {
       };
     };
     const wing = ['plume', 'feather'];
-    return { key, header, data, tex, tint, row, blade: header.parts.indexOf('blade'), rune: set.rune && { def: RUNES[set.rune], spots: spots(['blade'], false), rate: 1.5 }, aura: set.auras.back && { def: AURAS[set.auras.back], spots: spots(wing, true), rate: 1.1 } };
+    return { key, header, data, tex, tint, row, axis: bladeAxis(header, spots(['blade'], false)), blade: header.parts.indexOf('blade'), rune: set.rune && { def: RUNES[set.rune], spots: spots(['blade'], false), rate: 1.5 }, aura: set.auras.back && { def: AURAS[set.auras.back], spots: spots(wing, true), rate: 1.1 } };
   })());
   return figures.get(key);
+}
+/** Sumbu bilah lurus per frame [pusat, arah], [panjang/2, lebar/2, sel]. Bilah melengkung atau terlalu pendek = null. */
+function bladeAxis({ width: w, height: h, box, parts }, spots) {
+  const cache = new Map(); if (!parts.includes('blade')) return () => null;
+  return (f) => {
+    if (cache.has(f)) return cache.get(f);
+    const pts = spots(f).map((i) => [box[0] + ((i % w + 0.5) / w) * box[2], box[1] + ((Math.floor(i / w) + 0.5) / h) * box[3]]), n = pts.length; let out = null;
+    if (n > 20) {
+      const cx = pts.reduce((a, p) => a + p[0], 0) / n, cy = pts.reduce((a, p) => a + p[1], 0) / n; let xx = 0, yy = 0, xy = 0;
+      for (const [x, y] of pts) { xx += (x - cx) ** 2; yy += (y - cy) ** 2; xy += (x - cx) * (y - cy); }
+      const t = Math.atan2(2 * xy, xx - yy) / 2; let ax = Math.cos(t), ay = Math.sin(t);
+      // Ujung bilah = sisi yang jauh dari tengah badan.
+      if (ax * cx + ay * (cy - 0.8) < 0) { ax = -ax; ay = -ay; }
+      const a = pts.map(([x, y]) => (x - cx) * ax + (y - cy) * ay), b = pts.map(([x, y]) => (y - cy) * ax - (x - cx) * ay), lo = Math.min(...a), hi = Math.max(...a), px = box[2] / w;
+      const wide = Math.sqrt(b.reduce((s, v) => s + v * v, 0) / n) * 3.46 + px * 0.5, bent = Math.max(...b) - Math.min(...b), len = hi - lo + px;
+      if (len > wide * 3 && bent < wide * 1.9) { const mid = (lo + hi) / 2, rows = Math.max(1, Math.round(wide / 0.085)), ch = Math.max(wide / rows, 0.062), cw = len / Math.max(3, Math.round(len / (ch / 1.62))); out = [[cx + ax * mid, cy + ay * mid, ax, ay], [len / 2, (rows * ch) / 2, cw, ch]]; }
+    }
+    cache.set(f, out); return out;
+  };
 }
 function figureFrame() {
   const { clips, views } = figure.header, c = clips[moving ? 'walk' : 'idle'], v = views.indexOf(((Math.round(player.yaw / 45) * 45) % 360 + 360) % 360);
@@ -314,7 +334,10 @@ function render() {
     gl.uniform3fv(u.uTint, figure.tint); gl.uniform1fv(u.uRow, figure.row);
     gl.uniform4f(u.uEnv, e[0], e[1], 0, figure.blade); gl.uniform3f(u.uEnvVis, e[2], e[3], e[4]);
     gl.uniform3fv(u.uBladeGlow, figure.rune ? glows[0].color.map((v) => v * 0.5) : [0, 0, 0]);
-    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    const ax = figure.axis(figureFrame()) ?? [[0, 0, 1, 0], [0, 0, 1, 1]];
+    gl.uniform4fv(u.uBlade, ax[0]); gl.uniform4fv(u.uBladeSize, ax[1]); gl.uniform2iv(u.uShape, SH.SHAPES.flat());
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.disable(gl.BLEND);
   } else {
     const u = use(progs.hero), g = hero.grid, hhU = HERO_HEIGHT * H.cos, wU = (hhU * g.cols * hero.view.cellW) / (g.rows * hero.view.cellH), foot = 1 - (hero.file.origin?.[1] ?? g.rows) / g.rows;
     gl.uniform4f(u.uBox, -wU / 2, -foot * hhU, wU, hhU); gl.uniform3fv(u.uGlow, heroGlow(power));
