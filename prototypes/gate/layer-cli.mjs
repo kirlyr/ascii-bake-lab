@@ -1,9 +1,9 @@
-// Bake item karakter world: node prototypes/gate/layer-cli.mjs [all]. Tanpa `all` = item yang dipakai di sets.mjs. Butuh playwright dan dev server.
+// Bake item karakter world: node prototypes/gate/layer-cli.mjs [all] [female]. Tanpa `all` = item yang dipakai di sets.mjs; `female` → layers/female/. Butuh playwright dan dev server.
 import { createRequire } from 'node:module';
 import { mkdir, writeFile } from 'node:fs/promises';
 const { chromium } = createRequire(import.meta.url)('playwright');
-const base = process.env.URL ?? 'http://127.0.0.1:5201', dir = new URL('./layers/', import.meta.url);
-const PAGES = Number(process.env.PAGES ?? 4), all = process.argv[2] === 'all' ? 'all=1&' : '';
+const base = process.env.URL ?? 'http://127.0.0.1:5201', female = process.argv.includes('female'), dir = new URL(female ? './layers/female/' : './layers/', import.meta.url);
+const PAGES = Number(process.env.PAGES ?? 4), all = (process.argv.includes('all') ? 'all=1&' : '') + (female ? 'preset=hero-female&' : '');
 await mkdir(dir, { recursive: true });
 await Promise.all(Array.from({ length: PAGES }, async (_, i) => {
   const browser = await chromium.launch({ args: ['--enable-unsafe-swiftshader', '--use-angle=swiftshader'] }), page = await browser.newPage();
