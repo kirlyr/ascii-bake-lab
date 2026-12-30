@@ -42,25 +42,42 @@ function program(vs, fs) {
 }
 const gunzip = async (url) => { const res = await fetch(url); if (!res.ok) throw new Error(`${url} is missing.`); return new Uint8Array(await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); };
 
-async function loadArea(a) {
-  const buf = await gunzip(a.url), len = new DataView(buf.buffer).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(buf.subarray(4, 4 + len))), lods = [];
-  let o = 4 + len; map ??= head;
+// Dikerjakan sedikit demi sedikit (maksimal ±5 ms per giliran), karena lorong dan aula dimuat saat pemain sudah berjalan.
+async function loadArea(a, calm = true) {
+  const buf = await gunzip(a.url), len = new DataView(buf.buffer).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(buf.subarray(4, 4 + len))), lods = [], BAND = 24;
+  let o = 4 + len, t0 = performance.now(); map ??= head;
   const [dy, dz] = a.off; a.dv = dy * head.cos - dz * head.sin; a.dd = -dy * head.sin - dz * head.cos;
   for (const grids of head.lods) {
-    lods.push(grids.map((g, i) => {
-      const { cols, rows } = g, n = cols * rows, P = Array.from({ length: 7 }, () => buf.subarray(o, (o += n)));
-      for (const p of P) for (let y = 0; y < rows; y++) for (let x = 1, k = y * cols + 1; x < cols; x++, k++) p[k] += p[k - 1];
-      // R: baris atlas 4 | depth 12 | merah 5 | hijau 5 | biru 5. G: kolom 5 | kaca 1 | terisi 1 | (kosong) | isian 4.
-      const d = new Uint32Array(n * 2);
-      for (let k = 0; k < n; k++) if (P[6][k]) { d[k * 2] = ((P[5][k] & 15) | ((P[4][k] >> 4) << 4) | (P[3][k] << 8) | (P[0][k] << 16) | (P[1][k] << 21) | (P[2][k] << 26)) >>> 0; d[k * 2 + 1] = P[6][k] | ((P[5][k] >> 4) << 8); }
-      const tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, tex);
-      gl.texImage2D(gl.TEXTURE_2D, 0, gl.RG32UI, cols, rows, 0, gl.RG_INTEGER, gl.UNSIGNED_INT, d);
+    const set = []; lods.push(set);
+    for (const [i, g] of grids.entries()) {
+      const { cols, rows } = g, n = cols * rows, P = Array.from({ length: 7 }, () => buf.subarray(o, (o += n))), tex = gl.createTexture(), d = new Uint32Array(cols * BAND * 2), v = new Uint8Array(7);
+      gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RG32UI, cols, rows);
       for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.NEAREST);
-      return { tex, grid: [g.x0, g.y0, g.w, i * 0.0003], box: g.box ?? [head.u0, head.v0, head.width, head.height] };
-    }));
-    await new Promise((f) => setTimeout(f));
+      for (let y = 0; y < rows; y += BAND) {
+        const h = Math.min(BAND, rows - y);
+        for (let r = 0, q = 0; r < h; r++) {
+          v.fill(0); // tiap plane = selisih mendatar
+          for (let x = 0, k = (y + r) * cols; x < cols; x++, k++, q += 2) {
+            for (let c = 0; c < 7; c++) v[c] += P[c][k];
+            // R: baris atlas 4 | depth 12 | merah 5 | hijau 5 | biru 5. G: kolom 5 | kaca 1 | terisi 1 | (kosong) | isian 4.
+            d[q] = v[6] ? (v[5] & 15) | ((v[4] >> 4) << 4) | (v[3] << 8) | (v[0] << 16) | (v[1] << 21) | (v[2] << 26) : 0; d[q + 1] = v[6] ? v[6] | ((v[5] >> 4) << 8) : 0;
+          }
+        }
+        gl.activeTexture(gl.TEXTURE2); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, y, cols, h, gl.RG_INTEGER, gl.UNSIGNED_INT, d, 0);
+        if (calm && performance.now() - t0 > 5) { await new Promise((f) => setTimeout(f)); t0 = performance.now(); }
+      }
+      set.push({ tex, grid: [g.x0, g.y0, g.w, i * 0.0003], box: g.box ?? [head.u0, head.v0, head.width, head.height] });
+    }
   }
   Object.assign(a, { map: head, lods });
+}
+/** Pola kaca → tekstur 1024², sekali saat mulai. */
+function drawGlass() {
+  const { p } = program(SH.FULL_VERT, SH.GLASS_FRAG), tex = gl.createTexture(), fb = gl.createFramebuffer();
+  gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D, tex); gl.texStorage2D(gl.TEXTURE_2D, 1, gl.RGBA8, 1024, 1024);
+  for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, gl.LINEAR); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, tex, 0); gl.viewport(0, 0, 1024, 1024); gl.useProgram(p); gl.bindVertexArray(empty); gl.drawArrays(gl.TRIANGLES, 0, 3);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb); gl.deleteProgram(p);
 }
 
 // Atlas 32×16, susunannya sama dengan Castle Gate: per baris satu bahan, 8 tingkat terang × 4 variasi huruf.
@@ -171,7 +188,7 @@ function render() {
   const c = hero.center, glow = c ? [here[0] + c[0], here[1] + c[1] * map.cos - c[2] * map.sin, here[2] - c[1] * map.sin - c[2] * map.cos] : [0, -50, 0];
   const at = [...m.lights.flat(), ...glow, 0, -50, 0], pow = [1 + flick(0), 1 + flick(1), 1, c ? 0.9 : 0, 0], col = [1.75, 0.72, 0.2, 2.1, 0.92, 0.28, 2.1, 0.92, 0.28, ...hero.glow, 0, 0, 0];
   const use = ({ p, u }, kind, world = false) => {
-    gl.useProgram(p); gl.uniform1i(u.uAtlas, 0); gl.uniform1i(u.uFig, 1); const dv = world ? 0 : on.dv, dd = world ? 0 : on.dd;
+    gl.useProgram(p); gl.uniform1i(u.uAtlas, 0); gl.uniform1i(u.uFig, 1); gl.uniform1i(u.uGlass, 10); const dv = world ? 0 : on.dv, dd = world ? 0 : on.dd;
     gl.uniform4f(u.uProj, map.sin, map.cos, D0 - dd, D1 - dd); gl.uniform4f(u.uView, cam[0], cam[1] - dv, ppu, reduced ? 3 : time); gl.uniform2f(u.uRes, w, h);
     gl.uniform3fv(u.uMoon, map.moon); gl.uniform3fv(u.uPlayer, here); gl.uniform3fv(u.uLight, at); gl.uniform1fv(u.uPower, pow); gl.uniform3fv(u.uCol, col); gl.uniform3f(u.uBack, 0, 0, 0); gl.uniform1f(u.uFar, 0); gl.uniform1f(u.uArea, on.id);
     if (kind !== undefined) gl.uniform2f(u.uKind, kind, 0);
@@ -202,10 +219,20 @@ function render() {
 }
 const frameNo = () => hero.frame(player.yaw, moving, reduced ? 0 : time);
 
+// Ketajaman menyesuaikan perangkat: turun setingkat kalau gambar di bawah ±45 fps, dan kembali kalau itu ternyata tidak menolong
+// (misalnya layar yang memang dibatasi 30 fps).
+const SHARP = [2, 1.6, 1.3, 1], pace = { level: matchMedia('(pointer: coarse)').matches ? 1 : 0, n: 0, sum: 0, was: 0, done: false };
+function tune(ms) {
+  if (pace.done || ms > 250 || !AREAS.nave.lods) return; // jeda tab dan pemuatan tidak dihitung
+  pace.sum += ms; if (++pace.n < 50) return;
+  const mean = pace.sum / pace.n; pace.n = pace.sum = 0;
+  if (pace.was) { if (mean > pace.was * 0.92) { pace.level--; pace.done = true; return; } pace.was = 0; }
+  if (mean > 22 && pace.level < SHARP.length - 1) { pace.was = mean; pace.level++; }
+}
 let last = 0;
 function frame(now) {
-  requestAnimationFrame(frame);
-  const dt = Math.min(0.05, (now - last) / 1000), dpr = Math.min(devicePixelRatio || 1, 2), w = Math.round(stage.clientWidth * dpr), h = Math.round(stage.clientHeight * dpr); last = now; time += dt;
+  requestAnimationFrame(frame); tune(now - last);
+  const dt = Math.min(0.05, (now - last) / 1000), dpr = Math.min(devicePixelRatio || 1, SHARP[pace.level]), w = Math.round(stage.clientWidth * dpr), h = Math.round(stage.clientHeight * dpr); last = now; time += dt;
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
   update(dt);
   hero.motes(dt, frameNo(), toMap(player.x, player.y, player.z), -player.y * map.sin - player.z * map.cos, reduced);
@@ -245,9 +272,9 @@ stage.addEventListener('pointerup', letGo); stage.addEventListener('pointercance
 
 async function start() {
   if (!gl) throw new Error('WebGL 2 is not available.');
-  [hero] = await Promise.all([loadHero(gl, gunzip), loadArea(AREAS.front), document.fonts.load('700 40px "JetBrains Mono"')]);
+  [hero] = await Promise.all([loadHero(gl, gunzip), loadArea(AREAS.front, false), document.fonts.load('700 40px "JetBrains Mono"')]);
   buildAtlas(); progs = { hall: program(SH.FULL_VERT, SH.HALL_FRAG), fig: program(SH.FIG_VERT, SH.FIG_FRAG), fire: program(SH.FIRE_VERT, SH.FIRE_FRAG), mote: program(SH.MOTE_VERT, SH.MOTE_FRAG), dust: program(SH.DUST_VERT, SH.MOTE_FRAG) };
-  empty = gl.createVertexArray(); moteVao = gl.createVertexArray(); moteBuf = gl.createBuffer(); gl.bindVertexArray(moteVao); gl.bindBuffer(gl.ARRAY_BUFFER, moteBuf); gl.bufferData(gl.ARRAY_BUFFER, hero.floats.byteLength, gl.DYNAMIC_DRAW);
+  empty = gl.createVertexArray(); drawGlass(); moteVao = gl.createVertexArray(); moteBuf = gl.createBuffer(); gl.bindVertexArray(moteVao); gl.bindBuffer(gl.ARRAY_BUFFER, moteBuf); gl.bufferData(gl.ARRAY_BUFFER, hero.floats.byteLength, gl.DYNAMIC_DRAW);
   for (const i of [0, 1]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, i * 16); gl.vertexAttribDivisor(i, 1); }
   requestAnimationFrame((t) => { last = t; frame(t); $('loading').classList.add('done'); });
   // Lorong dan aula dimuat diam-diam. Sampai selesai, karakter tertahan di pintu.
@@ -255,5 +282,5 @@ async function start() {
 }
 canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); fail('context lost'); });
 // Untuk pemeriksaan otomatis (check.mjs).
-window.__nave = { player, get ready() { return !!AREAS.nave.lods; }, get state() { return { cam: [...cam], area: area.id, fading, shown, target, lod: now.lod, swap, vista, moving, y: player.y, x: player.x, z: player.z, error: gl.getError() }; }, set(o) { Object.assign(player, o); follow.x = player.x; follow.z = player.z; destination = null; area = areaAt(player.z); area = areaAt(player.z); now = old = { area, lod: 0 }; swap = 1; fading = false; shift = [0, 0]; vista = 0; player.y = ground(player.x, player.z); }, step(n, dt = 0.05) { for (let i = 0; i < n; i++) { time += dt; update(dt); camera(canvas.width, canvas.height, dt); } return this.state; }, keys, zoom(h) { vistaOff = true; vista = 0; zoom = target = h; } };
+window.__nave = { draw: render, pace, player, get ready() { return !!AREAS.nave.lods; }, get state() { return { cam: [...cam], area: area.id, fading, shown, target, lod: now.lod, swap, vista, moving, y: player.y, x: player.x, z: player.z, error: gl.getError() }; }, set(o) { Object.assign(player, o); follow.x = player.x; follow.z = player.z; destination = null; area = areaAt(player.z); area = areaAt(player.z); now = old = { area, lod: 0 }; swap = 1; fading = false; shift = [0, 0]; vista = 0; player.y = ground(player.x, player.z); }, step(n, dt = 0.05) { for (let i = 0; i < n; i++) { time += dt; update(dt); camera(canvas.width, canvas.height, dt); } return this.state; }, keys, zoom(h) { vistaOff = true; vista = 0; zoom = target = h; } };
 start().catch(fail);

@@ -147,15 +147,20 @@ export const SHAPE_ROW = [...SHAPE_LIST.map((e) => e[0]), '=', '%', '/', '>', '#
 
 // ---- Runtime (main.mjs) ----
 // Tokoh, api, dan partikel memakai shader Castle Gate dengan cahaya aula ini. Jalur cahaya cukup 5 langkah untuk tokoh.
-const port = (src) => src.replace(GATE_COMMON, COMMON.replace('BEAM=16', 'BEAM=5'));
+// Pola kaca digambar sekali ke tekstur (GLASS_FRAG), jadi tokoh dan debu cukup membacanya, tidak menghitung ulang tiap piksel.
+const LIT = COMMON.replace('BEAM=16', 'BEAM=5').replace('uniform float uFar,', 'uniform sampler2D uGlass;uniform float uFar,').replace(/vec3 glass\(vec2 q\)\{[\s\S]*?\n\}/, 'vec3 glass(vec2 q){return texture(uGlass,(q-vec2(0.,CY))/72.+.5).rgb*2.;}');
+export const GLASS_FRAG = `${COMMON}
+out vec4 o;void main(){o=vec4(glass((gl_FragCoord.xy/1024.-.5)*72.+vec2(0.,CY))*.5,1.);}`;
+const port = (src) => src.replace(GATE_COMMON, LIT);
 export const FIG_VERT = port(GATE.FIG_VERT), MOTE_VERT = port(GATE.MOTE_VERT);
 export const FIG_FRAG = port(GATE.FIG_FRAG).replace('in vec2 vQ;', 'uniform vec2 uLook;in vec2 vQ;') // uLook: lebar huruf, penguat cahaya
+  .replace('textureGrad(uAtlas,g,du/cs/vec2(32.,16.),dv/cs/vec2(32.,16.))', 'textureLod(uAtlas,g,log2(32./(cs.x*uView.z)))') // jauh lebih ringan dari textureGrad
   .replace('vec2(.024,.024*1.62)', 'vec2(uLook.x,uLook.x*1.62)').replace('true)*1.45', 'true)*uLook.y');
 // Dua anglo sama besar (0 dan 1) + api unggun kecil di kemah (2).
 export const FIRE_VERT = port(GATE.FIRE_VERT).replace('id<110.?0:id<140.?1:2', 'id<72.?0:id<144.?1:2').replace('i==0?1.:.34', 'i==2?.34:1.25').replaceAll('(i==0?', '(i!=2?').replace('step(.5,float(i))', 'step(1.5,float(i))').replace('id<16.', 'mod(id,72.)<9.');
 export const { MOTE_FRAG, FIRE_FRAG } = GATE;
 // Debu di jalur cahaya: huruf kecil yang diwarnai kaca di tempatnya melayang.
-export const DUST_VERT = `${COMMON}
+export const DUST_VERT = `${LIT}
 uniform vec2 uKind;out vec2 vUv;out vec4 vC;flat out vec2 vG;
 void main(){
   float id=float(gl_InstanceID),t=uView.w;vec2 c=vec2(float(gl_VertexID&1),float(gl_VertexID>>1));vUv=c;
@@ -170,35 +175,42 @@ uniform sampler2D uAtlas;uniform usampler2D uNow0,uNow1,uNow2,uNow3,uOld0,uOld1,
 uniform vec4 uSet[2];   // near, far, geser v, area (0 aula, 1 luar, 2 lorong)
 uniform vec2 uDepth[2]; // depth area → depth layar bersama
 uniform vec3 uHero[2],uFires[4];uniform float uSwap,uFade,uCalm;uniform vec2 uFlick;out vec4 o;
-vec4 look(usampler2D s,vec4 g,int k,vec2 m,vec4 best,inout float back){
-  vec2 cs=vec2(g.z,g.z*1.62),c0=floor(m/cs);ivec2 t=ivec2(c0-g.xy),z=textureSize(s,0);if(t.x<0||t.y<0||t.x>=z.x||t.y>=z.y)return best;
-  uvec2 e=texelFetch(s,t,0).rg;if((e.g&64u)==0u)return best;
-  float d=float((e.r>>4)&4095u)/4095.;if(d+g.w>=best.w)return best;
+uvec2 hit;vec2 cs,c0;float near,zed; // sel terdepan sejauh ini
+void look(usampler2D s,vec4 g,vec2 m){
+  vec2 w=vec2(g.z,g.z*1.62),c=floor(m/w);ivec2 t=ivec2(c-g.xy),z=textureSize(s,0);if(t.x<0||t.y<0||t.x>=z.x||t.y>=z.y)return;
+  uvec2 e=texelFetch(s,t,0).rg;if((e.g&64u)==0u)return;
+  float d=float((e.r>>4)&4095u)/4095.;if(d+g.w<near){near=d+g.w;zed=d;hit=e;cs=w;c0=c;}
+}
+// Huruf dan cahaya bergerak dihitung sekali, hanya untuk sel terdepan.
+vec3 letter(int k,vec2 m){
+  if(near>8.)return vec3(0.);uvec2 e=hit;
   vec2 uv=m/cs-c0,a=vec2(float(e.g&31u),float(e.r&15u))+vec2(uv.x,1.-uv.y),r=vec2(32.,16.);
-  float ink=textureGrad(uAtlas,a/r,dFdx(m)/cs/r,dFdy(m)/cs/r).r,fill=float((e.g>>8)&15u)/15.;
+  float ink=textureLod(uAtlas,a/r,log2(32./(cs.x*uView.z))).r,fill=float((e.g>>8)&15u)/15.;
   vec3 c=vec3(float((e.r>>16)&31u),float((e.r>>21)&31u),float((e.r>>26)&31u))/31.;
-  vec2 mid=(c0+.5)*cs;float dd=mix(uSet[k].x,uSet[k].y,d),area=uSet[k].w;vec3 p=vec3(mid.x,mid.y*uProj.y-dd*uProj.x,-mid.y*uProj.x-dd*uProj.y);
+  vec2 mid=(c0+.5)*cs;float dd=mix(uSet[k].x,uSet[k].y,zed),area=uSet[k].w;vec3 p=vec3(mid.x,mid.y*uProj.y-dd*uProj.x,-mid.y*uProj.x-dd*uProj.y);
   if((e.g&32u)!=0u)c*=.80+.45*vn(mid*vec2(.22,.3)*(area==1.?.35:1.)+vec2(uView.w*.11,-uView.w*.05)); // cahaya di luar kaca dan kabut langit bergerak pelan
   else{
-    vec2 sd=normalize(uMoon.xz),sq=uHero[k].xz-p.xz;float al=dot(sq,sd),low=step(p.y,uHero[k].y+.6)*step(uHero[k].y-.6,p.y);
+    vec2 sq=uHero[k].xz-p.xz;float far=dot(sq,sq);bool floor_=(e.r&15u)==1u;
     // Lantai lebih redup dari kaca, paling tenang di sekitar karakter dan di tepi depan, supaya karakter tetap terbaca.
-    if((e.r&15u)==1u){
-      c*=mix(1.,mix(area==1.?.6:.42,1.,smoothstep(.5,2.6,length(sq*vec2(1.,.55)))),1.-uCalm);
-      if(area==0.){c*=mix(.62,.85,uCalm)*smoothstep(24.,12.,p.z);c+=vec3(.62,.34,.13)*smoothstep(3.2,1.6,abs(p.x))*smoothstep(15.,22.,p.z)*step(p.z,25.);} // cahaya api lorong menandai jalan keluar
+    if(floor_){
+      if(uCalm<1.)c*=mix(1.,mix(area==1.?.6:.42,1.,smoothstep(.5,2.6,length(sq*vec2(1.,.55)))),1.-uCalm);
+      if(area==0.){c*=mix(.62,.85,uCalm)*smoothstep(24.,12.,p.z);if(p.z>15.)c+=vec3(.62,.34,.13)*smoothstep(3.2,1.6,abs(p.x))*smoothstep(15.,22.,p.z)*step(p.z,25.);} // cahaya api lorong menandai jalan keluar
       else if(area==2.)c*=mix(.8,1.,uCalm);
     }
-    if(area!=1.)c*=1.-.72*low*step(0.,al)*smoothstep(.36,.2,length(sq-sd*al))*smoothstep(3.4,2.2,al);
-    c*=1.-.6*low*exp(-dot(sq*vec2(1.,1.2),sq*vec2(1.,1.2))*4.5);
-    for(int i=0;i<2;i++)c*=1.+uFlick[i]*smoothstep(8.,1.,length(p-uFires[k*2+i]));
+    if(far<16.&&abs(p.y-uHero[k].y)<.6){ // bayangan tokoh
+      vec2 sd=normalize(uMoon.xz);float al=dot(sq,sd);if(area!=1.)c*=1.-.72*step(0.,al)*smoothstep(.36,.2,length(sq-sd*al))*smoothstep(3.4,2.2,al);
+      c*=1.-.6*exp(-dot(sq*vec2(1.,1.2),sq*vec2(1.,1.2))*4.5);
+    }
+    for(int i=0;i<2;i++){vec3 q=p-uFires[k*2+i];float l=dot(q,q);if(l<64.)c*=1.+uFlick[i]*smoothstep(8.,1.,sqrt(l));}
   }
-  back=d;return vec4(c*(fill+(1.-fill)*ink*1.12),d+g.w);
+  return c*(fill+(1.-fill)*ink*1.12);
 }
 float rim(int k,vec2 m){vec4 b=uBox[k];float e=min(m.x-b.x,b.x+b.z-m.x);return smoothstep(0.,8.,e)*smoothstep(0.,6.,m.y-b.y)*smoothstep(0.,10.,b.y+b.w-m.y);}
 void main(){
   vec2 px=(gl_FragCoord.xy-uRes*.5)/uView.z,m=uView.xy+px,m0=m-vec2(0.,uSet[0].z),m1=m-vec2(0.,uSet[1].z);
   float a=1.;if(uSwap<1.){if(uFade>.5)a=smoothstep(0.,1.,uSwap);else{float h=uRes.y/uView.z;a=h21(floor(m/(h*.022*vec2(1.,1.62))))*.55+length(px)/h*.5<uSwap*1.4?1.:0.;}}
   vec3 sum=vec3(0.);float z=0.;
-  if(a>0.){vec4 c=vec4(0.,0.,0.,9.);float d=1.;c=look(uNow0,uGrid[0],0,m0,c,d);c=look(uNow1,uGrid[1],0,m0,c,d);c=look(uNow2,uGrid[2],0,m0,c,d);c=look(uNow3,uGrid[3],0,m0,c,d);sum+=c.rgb*rim(0,m0)*(uFade>.5?smoothstep(.25,1.,a):1.);z=d*uDepth[0].x+uDepth[0].y;}
-  if(a<1.){vec4 c=vec4(0.,0.,0.,9.);float d=1.;c=look(uOld0,uGrid[4],1,m1,c,d);c=look(uOld1,uGrid[5],1,m1,c,d);c=look(uOld2,uGrid[6],1,m1,c,d);c=look(uOld3,uGrid[7],1,m1,c,d);sum+=c.rgb*rim(1,m1)*(1.-smoothstep(0.,.75,a));z=max(z,d*uDepth[1].x+uDepth[1].y);}
+  if(a>0.){near=9.;zed=1.;look(uNow0,uGrid[0],m0);look(uNow1,uGrid[1],m0);look(uNow2,uGrid[2],m0);look(uNow3,uGrid[3],m0);sum+=letter(0,m0)*rim(0,m0)*(uFade>.5?smoothstep(.25,1.,a):1.);z=zed*uDepth[0].x+uDepth[0].y;}
+  if(a<1.){float w=1.-smoothstep(0.,.75,a);near=9.;zed=1.;if(w>0.){look(uOld0,uGrid[4],m1);look(uOld1,uGrid[5],m1);look(uOld2,uGrid[6],m1);look(uOld3,uGrid[7],m1);sum+=letter(1,m1)*rim(1,m1)*w;}z=max(z,zed*uDepth[1].x+uDepth[1].y);}
   gl_FragDepth=clamp(z,0.,1.);o=vec4(sum+vec3(.012,.012,.014),1.);
 }`;
