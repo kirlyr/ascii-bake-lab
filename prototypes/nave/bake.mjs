@@ -47,8 +47,8 @@ void surface(out int m,out float detail,out vec3 n){
   m=mat;n=normalize(vN);if(!gl_FrontFacing)n=-n;
   float f=fbm(vP*2.3);detail=.55+.45*f;
 ${AREA?.water ? '  if(mat==8&&abs(vP.y)<.001){float w=pool(vP.xz);detail=.3+.6*f;if(w>.405+.05*vn(vec3(vP.xz*1.7,3.))&&vP.z>-45.)m=1;}\n' : ''}  if(mat==1){
-    ${AREA?.castle ? `vec2 gp=vP.xz-vec2(${AREA.castle.map((v) => v.toFixed(1))});float d=pathMask(gp);if(gp.y>9.5||gp.y<-9.)d=9.;` : 'float d=pathMask(vP.xz);'}
-    ${AREA?.castle ? 'if(d>=0.&&length(gp*vec2(1.,1.35)-vec2(0.,1.))+fbm(vec3(gp*.5,3.))*9.>25.||gp.y<-9.){m=8;detail=.35+.5*f;}else ' : ''}if(d<0.){
+    float d=pathMask(vP.xz);
+    if(d<0.){
       m=2;vec2 g=vP.xz*vec2(1.7,2.1);vec2 c=floor(g);float a=9.,b=9.;vec2 id=c;
       for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 o=c+vec2(x,y);vec2 q=o+.5+(vec2(h21(o),h21(o+9.))-.5)*.7;float r=length(g-q);if(r<a){b=a;a=r;id=o;}else b=min(b,r);}
       float joint=smoothstep(.03,.2,b-a);
@@ -59,7 +59,7 @@ ${AREA?.water ? '  if(mat==8&&abs(vP.y)<.001){float w=pool(vP.xz);detail=.3+.6*f
   }else if(mat==2){vec2 g=vP.xz/vec2(2.4,1.9);g.x+=mod(floor(g.y),2.)*.5;vec2 id=floor(g),q=fract(g);float e=min(min(q.x,1.-q.x)*2.4,min(q.y,1.-q.y)*1.9);detail=(.6+.3*h21(id))*mix(.3,1.,smoothstep(.03,.12,e))*(.75+.35*f);
   }else if(mat==3||mat==4||mat==12){
     vec2 q;if(abs(n.y)>.6)q=vP.xz;else q=vec2(dot(vP.xz,normalize(vec2(n.z,-n.x)+1e-5)),vP.y);
-    vec2 s=mat==4?vec2(1.6,.8):vec2(${SLAB.map((v) => v.toFixed(2))});${AREA?.castle ? 'if(vP.z>-16.&&vP.x<-10.&&vP.x>-62.&&vP.y<13.)s=mat==4?vec2(.8,.5):vec2(.92,.44);' : ''}float row=floor(q.y/s.y);q.x+=mod(row,2.)*s.x*.5+h21(vec2(row,3.))*.2;
+    vec2 s=mat==4?vec2(1.6,.8):vec2(${SLAB.map((v) => v.toFixed(2))});float row=floor(q.y/s.y);q.x+=mod(row,2.)*s.x*.5+h21(vec2(row,3.))*.2;
     vec2 id=vec2(floor(q.x/s.x),row),r=fract(vec2(q.x/s.x,q.y/s.y));
     float e=min(min(r.x,1.-r.x)*s.x,min(r.y,1.-r.y)*s.y);
     float brick=.72+.28*h21(id);

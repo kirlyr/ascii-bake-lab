@@ -36,7 +36,7 @@ float heroShadow(vec3 l,vec3 p){
   if(t>.97||t<.03)return 1.;float y=mix(l.y,p.y,t);
   return mix(1.,smoothstep(.12,.42,length(l.xz+d*t-uPlayer.xz)),.85*smoothstep(2.5,1.9,y));
 }
-const float K=4.2553,CY=21.4;uniform float uFar,uArea; // uArea: 0 aula, 1 luar, 2 lorong
+const float K=4.2553,CY=21.4;uniform float uFar,uArea; // uArea: 0 aula, 1 luar, 2 lorong, 3 jalan barat, 7 rawa (ganjil = di luar)
 const float TAB[9]=float[9](4.7,6.2,5.8,7.3,6.7,8.,6.8,6.3,4.7);const vec3 NIGHT=vec3(.50,.62,.90);
 float sky_=0.;
 vec3 glass(vec2 q){sky_=0.;vec2 w=q;q=(q-vec2(0.,CY))/K+vec2(0.,10.9); // jendela mawar: lima cincin, dominan ambar pucat dengan aksen biru dan merah
@@ -79,11 +79,11 @@ vec3 shade(vec3 p,vec3 n,float sky,float moon,vec3 vis,float wrap,bool self){
     return ref?c*(.60+.4*vn(p.xz*vec2(.5,2.))):c;
   }
   if(uArea>=3.){ // jalan ke barat: makin ke kiri makin berkabut
-    float f=smoothstep(56.,-22.,p.x),low=step(p.y,1.),road=low*max(smoothstep(5.4,3.6,abs(p.z-11.))*smoothstep(-40.,-38.,p.x),smoothstep(4.4,2.8,abs(p.x+36.))*step(p.z,12.));
+    float f=smoothstep(56.,-22.,p.x),low=step(p.y,1.),road=low*smoothstep(5.4,3.6,abs(p.z-11.));
     vec3 c=vec3(.15,.17,.21)*(.2+.8*sky)*(.5+.5*n.y)+vec3(.27,.30,.35)*max(0.,n.z)*(.2+.8*sky)*mix(.30,1.15,exp(-max(0.,p.y)*.05))+vec3(.16,.17,.20)*max(0.,n.x)*(1.-f*.6);
     c+=vec3(.92,.96,1.08)*moon*max(0.,dot(n,uMoon))*mix(.9,.12,f)*mix(1.,.2,step(.7,n.y)*(1.-low));c+=vec3(.15,.155,.17)*road*(.6+.8*vn(p.xz*.4));if(self)c+=vec3(.45,.47,.52);
-    for(int i=0;i<3;i++){vec3 q=uLight[i]-p;float r2=dot(q,q);c+=uCol[i]*uPower[i]*(self?1.:vis[i])*max(0.,mix(dot(n,q)/sqrt(r2),.6,wrap))*1.9/(1.+r2*(uArea==5.?(i==0?.16:.2):.10));}
-    if(uArea==5.)c*=1.3;if(self)return c;float hz=low*smoothstep(-22.,-70.,p.z);float bank=vn(vec2(p.x*.035,p.z*.09+p.y*.06)+6.);float d=clamp(smoothstep(-6.,-60.,p.z)*mix(.5,1.,f)+f*(.15+.75*bank)*exp(-p.y*.05)*smoothstep(8.,-20.,p.z),0.,.95);if(uArea==5.)d=clamp(smoothstep(-22.,-60.,p.z)*.75+smoothstep(-22.,-29.,p.z)*(.36+.6*bank*exp(-p.y*.04))+.05,0.,.95);
+    for(int i=0;i<3;i++){vec3 q=uLight[i]-p;float r2=dot(q,q);c+=uCol[i]*uPower[i]*(self?1.:vis[i])*max(0.,mix(dot(n,q)/sqrt(r2),.6,wrap))*1.9/(1.+r2*.10);}
+    if(self)return c;float hz=low*smoothstep(-22.,-70.,p.z);float bank=vn(vec2(p.x*.035,p.z*.09+p.y*.06)+6.);float d=clamp(smoothstep(-6.,-60.,p.z)*mix(.5,1.,f)+f*(.15+.75*bank)*exp(-p.y*.05)*smoothstep(8.,-20.,p.z),0.,.95);
     return mix(c,mix(vec3(.13,.145,.18),vec3(.25,.285,.34),f)*(.55+.9*vn(p.xy*vec2(.035,.11)+2.))*mix(1.15,.5,smoothstep(2.,45.,p.y)),d)*(1.-hz)+westSky(vec3(p.x,-p.z*.05-3.5,0.))*hz;
   }
   if(uArea==1.){
@@ -135,7 +135,6 @@ void main(){ // satu piksel target = satu sel huruf
   if(own==10&&uArea==7.&&p.z>-76.)c=vec3(1.3,.72,.26)*(water?.5:1.);
   else if(own==10&&uArea==7.){vec3 q=vec3(p.x,abs(p.y),0.);vec2 g=(q.xy-vec2(16.,14.))*vec2(.6,1.);float b=vn(q.xy*vec2(.02,.09)+3.)*.65+vn(q.xy*vec2(.05,.22)+9.)*.35;
     c=vec3(.045,.053,.072)+vec3(.95,1.02,1.14)*exp(-dot(g,g)/380.)*(.25+1.1*b)+vec3(.30,.35,.43)*exp(-q.y*.085)*(.55+.9*b)+vec3(.10,.115,.14)*b;if(water){float rp=vn(vec2(mid.x*.10+3.,mid.y*.75))*.6+vn(vec2(mid.x*.35,mid.y*2.6))*.4;c*=mix(.10,.92,smoothstep(.30,.72,rp))*mix(.55,1.,smoothstep(-8.,14.,mid.y));}}
-  else if(own==10&&uArea==5.&&p.z>-50.)c=vec3(1.5,.86,.30)*(.75+.5*vn(p.xy*2.));
   else if(own==10&&uArea>=3.)c=westSky(p);
   else if(own==10&&uArea==1.)c=p.z>-40.?doorAt(p):skyAt(p);
   else if(own==10){c=glass(p.xy)*.8+.01;if(sky_>.5){float cl=vn(p.xy*vec2(.5,.9)+uView.w*.05);c=mix(vec3(.035,.05,.085),vec3(.13,.17,.25),cl*cl)*step(.02,c.b);}}
@@ -259,4 +258,17 @@ void main(){
   if(a>0.){near=9.;zed=1.;look(uNow0,uGrid[0],m0);look(uNow1,uGrid[1],m0);look(uNow2,uGrid[2],m0);look(uNow3,uGrid[3],m0);sum+=letter(0,m0)*rim(0,m0)*(uFade>.5?smoothstep(.25,1.,a):1.);z=zed*uDepth[0].x+uDepth[0].y;}
   if(a<1.){float w=1.-smoothstep(0.,.75,a);near=9.;zed=1.;if(w>0.){look(uOld0,uGrid[4],m1);look(uOld1,uGrid[5],m1);look(uOld2,uGrid[6],m1);look(uOld3,uGrid[7],m1);sum+=letter(1,m1)*rim(1,m1)*w;}z=max(z,zed*uDepth[1].x+uDepth[1].y);}
   gl_FragDepth=clamp(z,0.,1.);o=vec4(sum+vec3(.012,.012,.014),1.);
+}`;
+// Kabut di tepi peta: tirai huruf yang menebal ke arah tepi (uBank = x tepi kiri dan kanan), dan menutup seluruh layar saat tokoh
+// berdiri di tepi (uThick 1). Peta berganti tepat saat itu; uShift menjaga pola kabutnya tetap menyambung.
+export const MIST_FRAG = `${COMMON}
+uniform sampler2D uAtlas;uniform float uThick;uniform vec2 uBank,uShift;out vec4 o;
+void main(){
+  vec2 px=(gl_FragCoord.xy-uRes*.5)/uView.z,m=uView.xy+px;float w=.095*exp2(floor(log2(uRes.y/uView.z/13.)*2.+.5)*.5),t=uView.w;
+  vec2 cs=vec2(w,w*1.62),q=m+uShift,c0=floor(q/cs),mid=(c0+.5)*cs,uv=q/cs-c0;float x=mid.x-uShift.x;
+  float n=vn(mid*vec2(.09,.26)+vec2(t*.10,-t*.03))*.6+vn(mid*vec2(.33,.85)+vec2(t*.22,t*.02))*.4,b=max(smoothstep(uBank.x+15.,uBank.x-1.,x),smoothstep(uBank.y-15.,uBank.y+1.,x));
+  float a=max(smoothstep(n*.8,n*.8+.35,b*1.15),smoothstep(n*.8,n*.8+.35,uThick*1.15));if(a<=0.)discard;
+  float lv=clamp(floor(1.+n*6.+(h21(c0)-.5)*1.2),1.,6.),v=floor(h21(c0*vec2(.34,1.)+1.7)*4.);
+  float ink=textureLod(uAtlas,(vec2(lv*4.+v,9.)+vec2(uv.x,1.-uv.y))/vec2(32.,16.),log2(32./(cs.x*uView.z))).r;
+  vec3 c=vec3(.42,.47,.55)*(.50+1.05*n);o=vec4((c*.30+c*ink*.95)*a,a);
 }`;

@@ -14,7 +14,7 @@ import { composeLayers, unpackLayer } from './layers.mjs';
 
 /**
  * Pasang gerbang + desa ke `root` (document atau shadow root dengan markup index.html). Dipakai demo ini dan The Glass Nave.
- * opts: set = tokoh awal; figure = tokoh yang sudah ditumpuk ({ header, data, spots, tint }); onLeave = pemain pergi lewat jalan selatan;
+ * opts: set = tokoh awal; figure = tokoh yang sudah ditumpuk ({ header, data, spots, tint }); onLeave = pemain pergi lewat jalan timur;
  * paused = siapkan semuanya tanpa menggambar sampai resume().
  */
 export function createGate(root, opts = {}) {
@@ -322,7 +322,7 @@ function collide(p) {
   // Lorong gerbang: satu-satunya jalan tembus. Selama peta desa belum siap, pemain tertahan di ambang.
   const back = WALL - 1.2, was = player.z;
   if (was >= WALL) {
-    p.x = clamp(p.x, -13, 13); p.z = Math.min(p.z, 9.6); pushOut(p, gate.world, 0);
+    p.x = clamp(p.x, -13, opts.onLeave ? 14 : 13); p.z = Math.min(p.z, 9.6); pushOut(p, gate.world, 0);
     if (p.z < WALL && (Math.abs(p.x) > DOOR || !passable())) p.z = WALL;
   } else if (was <= back) {
     p.x = clamp(p.x, -15, 15); p.z = Math.max(p.z, -9 - VILLAGE_Z); pushOut(p, village.world, VILLAGE_Z);
@@ -348,7 +348,7 @@ function update(dt) {
     player.x = next.x; player.z = next.z;
     player.yaw = normYaw(Math.round((Math.atan2(-dx, dz) * 180) / Math.PI / 45) * 45);
   }
-  if (opts.onLeave && player.z > 9.3 && dz > 0 && moving) { opts.onLeave(); }
+  if (opts.onLeave && player.x > 13.4 && dx > 0) opts.onLeave();
   const ease = reduced ? 1 : 1 - Math.exp(-dt * 5);
   follow.x += (player.x - follow.x) * ease; follow.z += (player.z - follow.z) * ease;
   zoom += (targetZoom - zoom) * (reduced ? 1 : 1 - Math.exp(-dt * 5)); look.x += (look.tx - look.x) * ease; look.y += (look.ty - look.y) * ease; wet += ((raining ? 1 : 0.35) - wet) * dt * 0.4;
@@ -625,7 +625,7 @@ async function start() {
 function pause() { running = false; cancelAnimationFrame(raf); keys.clear(); destination = null; Object.assign(stick, { on: false, id: -1, x: 0, y: 0 }); drawStick(); endTalk(); }
 /** Lanjutkan. `at` = { x, z, to }: pemain muncul di x, z lalu berjalan sendiri ke `to`; input apa pun mengambil alih. */
 function resume(at) {
-  if (at) { Object.assign(player, { x: at.x, z: at.z, yaw: 180 }); follow.x = at.x; follow.z = at.z; destination = at.to ?? null; vista = 0; }
+  if (at) { Object.assign(player, { x: at.x, z: at.z, yaw: 90 }); follow.x = at.x; follow.z = at.z; destination = at.to ?? null; vista = 0; }
   if (running) return; running = true; raf = requestAnimationFrame((t) => { last = t; frame(t); });
 }
 const ready = start(); ready.catch((e) => { $('loading').hidden = false; $('loading').textContent = e.message; console.error(e); });
