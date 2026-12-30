@@ -27,9 +27,15 @@ p = await at(); assert.ok(p.z > -7 || Math.abs(p.x) < 1.3, 'castle wall blocks t
 await place(0.2, 1.9); await page.waitForTimeout(400);
 await page.mouse.click(560, 520); await page.waitForTimeout(3000);
 p = await at(); assert.ok(p.x > 0.6, 'click to walk ' + JSON.stringify(p));
-await place(-3.2, 1.6); await page.waitForTimeout(500);
-assert.equal(await page.evaluate(() => __gate.place), 'Campfire');
+await page.waitForFunction(() => !__gate.moving, null, { timeout: 15000 });
+await place(-3.2, 1.6); await page.waitForFunction(() => __gate.place === 'Campfire', null, { timeout: 10000 });
 await page.click('#rain'); assert.equal(await page.getAttribute('#rain', 'aria-pressed'), 'false');
+for (const [name, set] of [['Reaper', 'reaper'], ['Red Knight', 'knight'], ['Red Knight (old style)', 'old'], ['Fallen Angel', 'angel']]) {
+  const b = page.getByRole('button', { name, exact: true }); await b.click();
+  await page.waitForFunction((s) => __gate.set === s, set, { timeout: 15000 }); await page.waitForTimeout(1500);
+  assert.equal(await page.evaluate(() => __gate.error()), 0, set + ' has no GL error');
+  if (set !== 'old') assert.equal(await page.evaluate(() => __gate.motes > 0), set !== 'knight', set + ' rune and aura');
+}
 await place(-10.6, -4.3); await page.evaluate(() => (__gate.zoom = 9)); await page.waitForTimeout(600);
 if (out) await page.screenshot({ path: `${out}/behind-tree.png` });
 await page.close();
@@ -40,6 +46,6 @@ await phone.close();
 const still = await open({ viewport: { width: 960, height: 600 }, reducedMotion: 'reduce' });
 await still.waitForTimeout(500); assert.equal(await still.evaluate(() => __gate.error()), 0, 'no GL error');
 const shot = async () => (await still.screenshot()).toString('base64');
-assert.equal(await shot(), (await still.waitForTimeout(700), await shot()), 'reduced motion is still');
+assert.ok(await shot() === (await still.waitForTimeout(700), await shot()), 'reduced motion is still');
 assert.deepEqual(errors, []);
-await browser.close(); console.log('Gate: walk, collision, click, rain, phone and reduced motion passed.');
+await browser.close(); console.log('Gate: walk, collision, click, rain, characters, phone and reduced motion passed.');

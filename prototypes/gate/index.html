@@ -14,14 +14,17 @@ button{font:inherit;color:var(--text);background:#120e0ad9;border:1px solid var(
 button:hover,button[aria-pressed=true]{color:var(--gold);border-color:var(--gold)}
 button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 #tools{position:fixed;top:16px;right:16px;display:flex;gap:6px}
+#sets{position:fixed;top:16px;left:16px;display:flex;flex-wrap:wrap;gap:6px;max-width:calc(100% - 210px)}
 #help{position:fixed;left:16px;bottom:16px;margin:0;color:var(--muted);text-shadow:0 1px 4px #000;pointer-events:none}
-#place{position:fixed;left:50%;bottom:72px;translate:-50%;margin:0;font:600 22px Cinzel,Georgia,serif;color:var(--gold);text-shadow:0 2px 10px #000;opacity:0;transition:opacity .35s;pointer-events:none}
+#place{position:fixed;left:50%;bottom:28px;translate:-50%;margin:0;font:600 22px Cinzel,Georgia,serif;color:var(--gold);text-shadow:0 2px 10px #000;opacity:0;transition:opacity .35s;pointer-events:none}
 #place.on{opacity:1}
 #loading{position:fixed;inset:0;display:grid;place-items:center;background:#05060a;color:var(--gold);font:20px Cinzel,Georgia,serif;padding:24px;text-align:center}
 #loading[hidden]{display:none}
+@media (max-width:720px){#sets{top:auto;bottom:48px;max-width:none;right:16px}#sets button{padding:0 10px;font-size:12px}#place{bottom:160px}}
 @media (prefers-reduced-motion:reduce){#place{transition:none}}
 </style>
 <main id="stage" aria-label="Castle gate at night, drawn in text. Walk with the arrow keys or by clicking the ground."><canvas id="view"></canvas></main>
+<div id="sets" role="group" aria-label="Character"></div>
 <div id="tools"><button id="rain" aria-pressed="true">Rain</button><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button></div>
 <p id="help">WASD or click to walk · scroll to zoom</p>
 <p id="place" role="status"></p>

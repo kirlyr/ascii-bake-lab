@@ -1105,11 +1105,11 @@ export async function loadModel(p: BakeParams, renderer: THREE.WebGLRenderer): P
   return ctx;
 }
 
-function setVisible(ctx: BakeContext, names: Set<string> | null) {
+export function setVisible(ctx: BakeContext, names: Set<string> | null) {
   for (const [name, m] of ctx.meshes) m.visible = names ? names.has(name) : true;
 }
 
-function poseAt(ctx: BakeContext, clipName: string, t: number) {
+export function poseAt(ctx: BakeContext, clipName: string, t: number) {
   const clip = ctx.animations.find((a) => a.name === clipName);
   if (!clip) throw new Error(`Clip "${clipName}" tidak ada di model`);
   ctx.mixer.stopAllAction();

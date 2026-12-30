@@ -1,18 +1,21 @@
 // Runtime area gerbang: WebGL2 polos, tanpa Three.js. Environment dari gate.world, karakter dari .bake.
 import '@fontsource/jetbrains-mono/700.css';
-import { unpackWorld } from './format.mjs';
+import { unpackFrames, unpackWorld } from './format.mjs';
 import * as SH from './shaders.mjs';
 import { EMPTY_DEPTH, loadBake } from '/src/shared/format.ts';
 import { activeLayers, composeFrame, createGrid } from '/src/shared/compose.ts';
 import { AsciiCanvas } from '/src/shared/ascii-canvas.ts';
 import { normYaw, turnCols, turnSprites } from '/src/shared/turn.ts';
 import { loadLoadout, materialsFor } from '/src/shared/loadout.ts';
+import { DYEABLE, lookFor } from '/src/shared/materials.ts';
+import { AURAS, RUNES } from '/src/shared/runes.ts';
+import { SETS } from './sets.mjs';
 
 const $ = (id) => document.getElementById(id);
 const stage = $('stage'), canvas = $('view');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const ZOOM = { min: 7, max: 17, start: 13 }; // tinggi layar dalam unit dunia
+const ZOOM = { min: 4, max: 17, start: 13 }; // tinggi layar dalam unit dunia
 const SPEED = 3.4, HERO_HEIGHT = 2.75;
 const PLACES = [{ name: 'Campfire', x: -5.2, z: 0.6, r: 2.3 }, { name: 'Sword in the Stone', x: 5.3, z: 0.6, r: 2.3 }, { name: 'Castle Gate', x: 0, z: -7, r: 2.2 }];
 
@@ -51,9 +54,13 @@ const RAMPS = [
   [' .. ', '.:.-', ':-=:', '=+x=', 'xoa+', 'o8xa', '8&80', '@8&#'],       // batu halus
   ['.:.-', ':=-:', '=+*=', '*x#+', '#%#*', '%@#%', '@%@#', '@@%@'],       // logam terang
   ['....', '::.:', '|:|:', '+|+|', '#+|#', '#H#+', 'H#H#', '#H##'],       // besi
+  [],                                                                    // 7: garis tepi, api, percikan
+  ["..'.", ".',`", "',;`", '/;\\/', 'v/\\Y', 'vVYv', 'VWYV', 'WMVW'],  // 8: bulu
+  [' .. ', '.,.-', '-~:c', 'c~ov', 'ocao', 'aeoa', '0a8o', '80@8'],       // 9: kulit dan samak
+  [" .' ", ".|'/", '/|\\|', '|/\\(', '(|)/', '{|}(', 'S{}|', 'S&{}'],  // 10: rambut
 ];
 function buildAtlas() {
-  const tw = 32, th = 52, c = document.createElement('canvas'); c.width = tw * 32; c.height = th * 8;
+  const tw = 32, th = 52, c = document.createElement('canvas'); c.width = tw * 32; c.height = th * 16;
   const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height);
   x.fillStyle = '#fff'; x.font = '700 47px "JetBrains Mono", monospace'; x.textAlign = 'center'; x.textBaseline = 'middle';
   const put = (g, i, row) => { x.save(); x.beginPath(); x.rect(i * tw, row * th, tw, th); x.clip(); x.fillText(g, i * tw + tw / 2, row * th + th / 2 + 2); x.restore(); };
@@ -61,6 +68,9 @@ function buildAtlas() {
   [...'||‾‾'].forEach((g, i) => put(g, i, 7));
   [...'^*"\'A^&*'].forEach((g, i) => put(g, 16 + i, 7));
   [...'*o°.'].forEach((g, i) => put(g, 28 + i, 7));
+  [...'/\\'].forEach((g, i) => put(g, i, 11));
+  for (const def of [...Object.values(RUNES), ...Object.values(AURAS)]) for (const g of def.glyphs) if (!motes.glyphs.includes(g)) motes.glyphs.push(g);
+  motes.glyphs.forEach((g, i) => put(g, i % 32, 12 + (i >> 5)));
   const t = texture(2, 0, 0, null, gl.LINEAR);
   gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D);
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
@@ -91,6 +101,86 @@ function growBlades(count) {
   [[4, 0], [4, 4], [3, 8], [3, 11]].forEach(([size, off], i) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, size, gl.FLOAT, false, 56, off * 4); gl.vertexAttribDivisor(i, 1); });
   gl.bindVertexArray(null);
   return { vao, n };
+}
+
+// Karakter versi world: tumpukan frame data (part, normal, AO, depth) + tabel warna dan baris huruf per part.
+const ROW = { skin: 9, hair: 10, leather: 9, hilt: 9, wood: 2, cloth: 3, cloak: 3, wool: 3, linen: 3, feather: 8, plume: 8, gem: 5, armor: 5, helmet: 5, trim: 5, blade: 5, shield: 2 };
+const hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+const figures = new Map();
+let current = 'angel', figure = null;
+async function loadFigure(key) {
+  if (!figures.has(key)) figures.set(key, (async () => {
+    const urls = { angel: new URL('./angel.hero', import.meta.url), reaper: new URL('./reaper.hero', import.meta.url), knight: new URL('./knight.hero', import.meta.url) };
+    const res = await fetch(urls[key]); if (!res.ok) throw new Error(`${key}.hero is missing.`);
+    const { header, data } = unpackFrames(new Uint8Array(await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()));
+    const tex = gl.createTexture(); gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex);
+    gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA8, header.width, header.height, header.frames, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+    for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, gl.NEAREST);
+    const set = SETS[key], dyes = Object.fromEntries(Object.entries(set.dye).map(([p, k]) => [p, DYEABLE[p].palette[k]])), look = lookFor(header.parts, { ...dyes, blade: set.blade });
+    const tint = new Float32Array(48), row = new Float32Array(16);
+    header.parts.forEach((p, i) => { const c = look[p].colors, a = hex(c[Math.floor((c.length - 1) / 2)]), b = hex(c.at(-1)); tint.set(a.map((v, k) => (v * 0.72 + b[k] * 0.28) ** 1.35 * 1.9), i * 3); row[i] = ROW[p] ?? 5; });
+    // Titik pancar: piksel blade untuk rune, piksel tepi sayap untuk aura.
+    const spots = (part, edge) => {
+      const id = header.parts.map((p, i) => (part.includes(p) ? i : -1)).filter((i) => i >= 0), cache = new Map(), { width: w, height: h } = header;
+      return (f) => {
+        if (!cache.has(f)) { const list = []; for (let i = 0; i < w * h; i++) { const o = (f * w * h + i) * 4; if (data[o + 3] && id.includes(data[o] >> 4) && (!edge || i < w || i >= w * (h - 1) || !data[o - 4 + 3] || !data[o + 7] || !data[o - w * 4 + 3] || !data[o + w * 4 + 3])) list.push(i); } cache.set(f, list); }
+        return cache.get(f);
+      };
+    };
+    const wing = ['plume', 'feather'];
+    return { key, header, data, tex, tint, row, blade: header.parts.indexOf('blade'), rune: set.rune && { def: RUNES[set.rune], spots: spots(['blade'], false), rate: 1.5 }, aura: set.auras.back && { def: AURAS[set.auras.back], spots: spots(wing, true), rate: 1.1 } };
+  })());
+  return figures.get(key);
+}
+function figureFrame() {
+  const { clips, views } = figure.header, c = clips[moving ? 'walk' : 'idle'], v = views.indexOf(((Math.round(player.yaw / 45) * 45) % 360 + 360) % 360);
+  return c.start + v * c.count + (reduced ? 0 : Math.floor(time * c.fps * (moving ? 1.05 : 1)) % c.count);
+}
+
+// Partikel rune/aura dalam satuan peta. Lahir di piksel item pada frame yang sedang tampil, jadi ikut ayunan senjata.
+const motes = { glyphs: [], list: [], carry: { rune: 0, aura: 0 }, center: { rune: null, aura: null }, MAX: 700 };
+const CELL = 0.045;
+function updateMotes(dt) {
+  for (const p of motes.list) { p.age += dt; p.x += p.vx * dt; p.y += p.vy * dt; }
+  motes.list = motes.list.filter((p) => p.age < p.life);
+  motes.center.rune = motes.center.aura = null;
+  if (!figure) return;
+  const { header, data } = figure, { width: w, height: h, box, range } = header, f = figureFrame(), [fu, fv] = toMap(player.x, 0, player.z), foot = -player.z * world.header.cos;
+  const locate = (i, rnd = Math.random) => { const x = box[0] + (((i % w) + rnd()) / w) * box[2], y = box[1] + ((Math.floor(i / w) + rnd()) / h) * box[3], z = (((data[(f * w * h + i) * 4 + 3] - 1) / 253) * 2 - 1) * range; return [x, y, z]; };
+  for (const kind of ['rune', 'aura']) {
+    const e = figure[kind]; if (!e) continue;
+    const list = e.spots(f); if (!list.length) continue;
+    const mid = [0, 0, 0]; for (let k = 0; k < 12; k++) locate(list[Math.floor(((k + 0.5) / 12) * list.length)], () => 0.5).forEach((v, a) => (mid[a] += v / 12));
+    motes.center[kind] = mid;
+    if (reduced) continue;
+    motes.carry[kind] = Math.min(motes.carry[kind] + e.def.rate * e.rate * dt, 20);
+    while (motes.carry[kind] >= 1 && motes.list.length < motes.MAX) {
+      motes.carry[kind]--;
+      const [x, y, z] = locate(list[Math.floor(Math.random() * list.length)]), j = e.def.jitter * CELL, big = Math.random() < 0.1;
+      motes.list.push({ x: fu + x, y: fv + y, d: foot + z - (kind === 'rune' ? 0.06 : 0.03), vx: (Math.random() * 2 - 1) * j, vy: -e.def.vel[1] * CELL + (Math.random() * 2 - 1) * j, age: 0, life: e.def.life[0] + Math.random() * (e.def.life[1] - e.def.life[0]), size: CELL * (big ? 2 : 1), def: e.def });
+    }
+  }
+}
+let moteBuf, moteVao, moteData;
+function initMotes() {
+  moteData = new Float32Array(motes.MAX * 8); moteVao = gl.createVertexArray(); moteBuf = gl.createBuffer();
+  gl.bindVertexArray(moteVao); gl.bindBuffer(gl.ARRAY_BUFFER, moteBuf); gl.bufferData(gl.ARRAY_BUFFER, moteData.byteLength, gl.DYNAMIC_DRAW);
+  for (const i of [0, 1]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, i * 16); gl.vertexAttribDivisor(i, 1); }
+  gl.bindVertexArray(null);
+}
+function fillMotes() {
+  const { near, far } = world.header;
+  motes.list.forEach((p, i) => {
+    const k = p.age / p.life, g = p.def.glyphs, t = k * (p.def.colors.length - 1), a = hex(p.def.colors[Math.floor(t)]), b = hex(p.def.colors[Math.min(p.def.colors.length - 1, Math.floor(t) + 1)]), m = t % 1;
+    moteData.set([p.x, p.y, (p.d - near) / (far - near), p.size, ...a.map((v, c) => (v + (b[c] - v) * m) * 1.15), motes.glyphs.indexOf(g[Math.min(g.length - 1, Math.floor(k * g.length))])], i * 8);
+  });
+  gl.bindBuffer(gl.ARRAY_BUFFER, moteBuf); gl.bufferSubData(gl.ARRAY_BUFFER, 0, moteData, 0, motes.list.length * 8);
+}
+/** Lampu rune/aura: titik tengah item di dunia. */
+function glowLight(kind) {
+  const c = motes.center[kind]; if (!figure?.[kind] || !c) return { at: [0, -50, 0], power: 0, color: [0, 0, 0] };
+  const { sin, cos } = world.header, [x, y, z] = c;
+  return { at: [player.x + x, y * cos - z * sin, player.z - y * sin - z * cos], power: (kind === 'rune' ? 1 : 0.5) * (reduced ? 1 : 0.88 + Math.sin(time * 13) * 0.07 + Math.sin(time * 31) * 0.05), color: hex(figure[kind].def.glow).map((v) => v ** 1.4 * 1.5) };
 }
 
 let hero;
@@ -129,7 +219,15 @@ function drawHeroCanvas() {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR);
   gl.pixelStorei(gl.UNPACK_PREMULTIPLY_ALPHA_WEBGL, false);
 }
-/** Cahaya di posisi karakter, dari data bake yang sama dengan tanah di kakinya. */
+/** Langit, bulan, dan visibilitas lampu di kaki karakter, dihaluskan supaya tidak melompat antar piksel. */
+let env = null;
+function heroEnv() {
+  const { u0, v0, ppu: k, width: w, height: h } = world.header, [u, v] = toMap(player.x, 0.05, player.z);
+  const o = (clamp(Math.floor((v - v0) * k), 0, h - 1) * w + clamp(Math.floor((u - u0) * k), 0, w - 1)) * 4, { a, b } = world;
+  const now = [b[o + 2] >> 4, a[o] & 15, b[o + 2] & 15, b[o + 3] >> 4, b[o + 3] & 15].map((x) => x / 15);
+  return (env = env && !reduced ? env.map((p, i) => p + (now[i] - p) * 0.15) : now);
+}
+/** Cahaya di posisi karakter gaya lama: satu warna untuk seluruh badan. */
 function heroGlow(power) {
   const { u0, v0, ppu: k, width: w, height: h, lights } = world.header, [u, v] = toMap(player.x, 0.05, player.z);
   const o = (clamp(Math.floor((v - v0) * k), 0, h - 1) * w + clamp(Math.floor((u - u0) * k), 0, w - 1)) * 4;
@@ -185,18 +283,20 @@ function render() {
   targetZoom = clamp(targetZoom, Math.min(ZOOM.min, limit), limit); zoom = Math.min(zoom, limit);
   ppu = h / zoom;
   const hw = w / ppu / 2, hh = zoom / 2, [fu, fv] = toMap(follow.x, 1.1, follow.z);
-  cam = [clamp(fu, H.u0 + 3 + hw, H.u0 + mapW - 3 - hw), clamp(fv + zoom * 0.2, H.v0 + 1 + hh, H.v0 + mapH - hh)];
+  cam = [clamp(fu, H.u0 + 3 + hw, H.u0 + mapW - 3 - hw), clamp(fv + Math.max(0, zoom - 5) * 0.3, H.v0 + 1 + hh, H.v0 + mapH - hh)];
   const t = reduced ? 3 : time;
+  const glows = [glowLight('rune'), glowLight('aura')];
   const power = [0, 1, 2].map((i) => 1 + Math.sin(t * 9 + i * 2) * 0.05 + Math.sin(t * 23 + i) * 0.05 + Math.sin(t * 3.1 + i * 5) * 0.07);
-  drawHeroCanvas();
+  if (figure) fillMotes(); else drawHeroCanvas();
+  const lightAt = [...H.lights, ...glows.map((g) => g.at)].flat(), lightCol = [1.75, 0.72, 0.2, 2.1, 0.92, 0.28, 2.1, 0.92, 0.28, ...glows.flatMap((g) => g.color)], lightPow = [...power, ...glows.map((g) => g.power)];
 
   const use = ({ p, u }, kind) => {
     gl.useProgram(p);
     gl.uniform1i(u.uA, 0); gl.uniform1i(u.uB, 1); gl.uniform1i(u.uAtlas, 2); gl.uniform1i(u.uHero, 3);
     gl.uniform4f(u.uMap, H.u0, H.v0, mapW, mapH); gl.uniform4f(u.uProj, H.sin, H.cos, H.near, H.far);
     gl.uniform4f(u.uView, cam[0], cam[1], ppu, t); gl.uniform2f(u.uRes, w, h);
-    gl.uniform3fv(u.uMoon, H.moon); gl.uniform3f(u.uPlayer, player.x, 0, player.z); gl.uniform3fv(u.uPower, power);
-    gl.uniform3fv(u.uLight, H.lights.flat()); gl.uniform3f(u.uBack, 0, wet, reduced ? 0 : raining ? 1 : 0.5);
+    gl.uniform3fv(u.uMoon, H.moon); gl.uniform3f(u.uPlayer, player.x, 0, player.z); gl.uniform1fv(u.uPower, lightPow);
+    gl.uniform3fv(u.uLight, lightAt); gl.uniform3fv(u.uCol, lightCol); gl.uniform1i(u.uFig, 4); gl.uniform3f(u.uBack, 0, wet, reduced ? 0 : raining ? 1 : 0.5);
     if (kind !== undefined) gl.uniform2f(u.uKind, kind, 0);
     return u;
   };
@@ -207,12 +307,28 @@ function render() {
   use(progs.world); gl.drawArrays(gl.TRIANGLES, 0, 3);
   gl.bindVertexArray(blades.vao); use(progs.blade); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 6, blades.n);
   gl.bindVertexArray(empty);
-  const u = use(progs.hero), g = hero.grid, hhU = HERO_HEIGHT * H.cos, wU = (hhU * g.cols * hero.view.cellW) / (g.rows * hero.view.cellH), foot = 1 - (hero.file.origin?.[1] ?? g.rows) / g.rows;
-  gl.uniform4f(u.uBox, -wU / 2, -foot * hhU, wU, hhU); gl.uniform3fv(u.uGlow, heroGlow(power));
-  gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  if (figure) {
+    const u = use(progs.fig), F = figure.header, e = heroEnv();
+    gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D_ARRAY, figure.tex);
+    gl.uniform4fv(u.uBox, F.box); gl.uniform1f(u.uFrame, figureFrame()); gl.uniform1f(u.uRange, F.range);
+    gl.uniform3fv(u.uTint, figure.tint); gl.uniform1fv(u.uRow, figure.row);
+    gl.uniform4f(u.uEnv, e[0], e[1], 0, figure.blade); gl.uniform3f(u.uEnvVis, e[2], e[3], e[4]);
+    gl.uniform3fv(u.uBladeGlow, figure.rune ? glows[0].color.map((v) => v * 0.5) : [0, 0, 0]);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  } else {
+    const u = use(progs.hero), g = hero.grid, hhU = HERO_HEIGHT * H.cos, wU = (hhU * g.cols * hero.view.cellW) / (g.rows * hero.view.cellH), foot = 1 - (hero.file.origin?.[1] ?? g.rows) / g.rows;
+    gl.uniform4f(u.uBox, -wU / 2, -foot * hhU, wU, hhU); gl.uniform3fv(u.uGlow, heroGlow(power));
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+  }
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.depthMask(false);
   use(progs.fire, 1); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 170);
   use(progs.fire, 0); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, 3);
+  if (figure && motes.list.length) {
+    gl.bindVertexArray(moteVao);
+    use(progs.mote, 0); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, motes.list.length);
+    use(progs.mote, 1); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, motes.list.length);
+    gl.bindVertexArray(empty);
+  }
   if (raining && !reduced) {
     const area = clamp((w / ppu) * zoom, 60, 420);
     use(progs.rain, 0); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, Math.round(area * 2.1));
@@ -226,7 +342,7 @@ let last = 0;
 function frame(now) {
   requestAnimationFrame(frame);
   const dt = Math.min(0.05, (now - last) / 1000); last = now;
-  time += dt; update(dt); resize(); render();
+  time += dt; update(dt); updateMotes(dt); resize(); render();
 }
 
 const KEYS = { arrowup: 'w', arrowdown: 's', arrowleft: 'a', arrowright: 'd', w: 'w', a: 'a', s: 's', d: 'd' };
@@ -240,6 +356,18 @@ stage.addEventListener('pointerdown', (e) => {
   destination = { x: cam[0] + ((e.clientX - r.left - r.width / 2) * k) / ppu, z: -v / world.header.sin }; stuck = 0;
 });
 $('rain').addEventListener('click', () => { raining = !raining; $('rain').setAttribute('aria-pressed', String(raining)); });
+// Ganti karakter. `old` = ksatria gaya lama (.bake 90 baris) sebagai pembanding.
+const CHOICES = ['angel', 'reaper', 'knight', 'old'];
+async function choose(key) {
+  current = key;
+  for (const b of $('sets').children) b.setAttribute('aria-pressed', String(b.dataset.set === key));
+  if (key === 'old') { hero ?? (await loadHero()); if (current === key) { figure = null; motes.list = []; } return; }
+  const f = await loadFigure(key); if (current === key) { figure = f; motes.list = []; }
+}
+for (const key of CHOICES) {
+  const b = document.createElement('button'); b.dataset.set = key; b.textContent = SETS[key]?.label ?? 'Red Knight (old style)';
+  b.addEventListener('click', () => choose(key).catch((e) => console.error(e))); $('sets').append(b);
+}
 $('in').addEventListener('click', () => (targetZoom -= 2)); $('out').addEventListener('click', () => (targetZoom += 2));
 
 async function start() {
@@ -249,14 +377,14 @@ async function start() {
   world = unpackWorld(new Uint8Array(await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()));
   const { width, height, drips } = world.header;
   texture(0, width, height, world.a); texture(1, width, height, world.b);
-  buildAtlas(); await loadHero();
-  progs = { world: program(SH.FULL_VERT, SH.WORLD_FRAG), blade: program(SH.BLADE_VERT, SH.BLADE_FRAG), hero: program(SH.HERO_VERT, SH.HERO_FRAG), fire: program(SH.FIRE_VERT, SH.FIRE_FRAG), rain: program(SH.RAIN_VERT, SH.RAIN_FRAG), drip: program(SH.DRIP_VERT, SH.DRIP_FRAG) };
+  buildAtlas(); initMotes(); await choose(current);
+  progs = { world: program(SH.FULL_VERT, SH.WORLD_FRAG), blade: program(SH.BLADE_VERT, SH.BLADE_FRAG), hero: program(SH.HERO_VERT, SH.HERO_FRAG), fig: program(SH.FIG_VERT, SH.FIG_FRAG), mote: program(SH.MOTE_VERT, SH.MOTE_FRAG), fire: program(SH.FIRE_VERT, SH.FIRE_FRAG), rain: program(SH.RAIN_VERT, SH.RAIN_FRAG), drip: program(SH.DRIP_VERT, SH.DRIP_FRAG) };
   blades = growBlades(150000);
   empty = gl.createVertexArray(); dripVao = gl.createVertexArray(); gl.bindVertexArray(dripVao);
   gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(drips.flat()), gl.STATIC_DRAW);
   gl.enableVertexAttribArray(0); gl.vertexAttribPointer(0, 3, gl.FLOAT, false, 0, 0); gl.vertexAttribDivisor(0, 1); gl.bindVertexArray(null);
   $('loading').hidden = true;
-  window.__gate = { player, follow, get zoom() { return zoom; }, set zoom(v) { zoom = targetZoom = v; }, get moving() { return moving; }, get place() { return $('place').classList.contains('on') ? $('place').textContent : null; }, blades: blades.n, error: () => gl.getError() };
+  window.__gate = { player, follow, get zoom() { return zoom; }, set zoom(v) { zoom = targetZoom = v; }, get moving() { return moving; }, get place() { return $('place').classList.contains('on') ? $('place').textContent : null; }, blades: blades.n, choose, get motes() { return motes.list.length; }, get set() { return current; }, error: () => gl.getError() };
   requestAnimationFrame((t) => { last = t; frame(t); });
 }
 start().catch((e) => { $('loading').textContent = e.message; console.error(e); });
