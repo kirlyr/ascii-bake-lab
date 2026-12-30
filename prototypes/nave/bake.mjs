@@ -70,6 +70,14 @@ ${AREA?.water ? '  if(mat==8&&abs(vP.y)<.001){float w=pool(vP.xz);detail=.3+.6*f
   }else if(mat==5||mat==13)detail=.4+.6*vn(vP*vec3(9.,2.2,9.));
   else if(mat==6){detail=.35+.65*fbm(vP*2.);n=normalize(n+(vec3(vn(vP*4.),vn(vP*4.+7.),vn(vP*4.+13.))-.5)*1.1);}
   else if(mat==15)detail=.6+.4*vn(vP*vec3(7.,1.,7.));
+${AREA?.north ? `
+  if(m!=0&&m!=10&&m!=14){ // salju di semua permukaan yang menghadap ke atas
+    vec3 g=normalize(vN);if(!gl_FrontFacing)g=-g;
+    float cov=${AREA.area === 9 ? 'smoothstep(-3.,21.,vP.y)' : '1.'},s=fbm(vP*vec3(.55,.9,.55)+3.)*.6+f*.4;
+    float need=mix(1.12,m==8?${AREA.area === 9 ? '.72' : '.62'}:.6,cov)+(s-.5)*mix(1.5,.75,cov);if(m==2)need=mix(1.2,1.08,cov)+(s-.5)*.7;
+    if(g.y>need){m=9;detail=.55+.45*vn(vec3(vP.x*.5+vP.z*.2,2.,vP.z*2.1));n=normalize(g+vec3(vn(vP*1.3)-.5,0.,vn(vP*1.3+9.)-.5)*.35);}
+    ${AREA.area === 9 ? 'else if(mat==8&&g.y>.8&&vP.y<3.&&fbm(vec3(vP.xz*.35,6.))>.5){m=1;detail=.3+.5*f;}' : ''}
+  }` : ''}
   detail=clamp(detail*tone,0.,1.);
 }`;
 const make = (body, extra = {}) => new THREE.ShaderMaterial({

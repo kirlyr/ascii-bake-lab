@@ -67,7 +67,26 @@ vec3 beam(vec3 p){if(mod(uArea,2.)==1.)return vec3(0.); // cahaya di udara antar
   vec3 v=vec3(0.,uProj.x,uProj.y),s=vec3(0.);for(int i=0;i<BEAM;i++){vec3 q=p+v*(float(i)+.5)*(38.4/float(BEAM));s+=sunAt(q)*exp(-max(0.,q.z+16.)*.03);}
   return s/float(BEAM);
 }
+vec3 northSky(vec3 p){
+ // malam dingin; terang bulan di belakang puncak, awan tipis tertarik angin
+  vec2 at=uArea==13.?vec2(5.,62.):uArea==11.?vec2(1.,3.):vec2(-2.,33.),sz=uArea==13.?vec2(.8,.62):uArea==11.?vec2(1.,1.5):vec2(.8,1.2);
+  vec2 q=(p.xy-at)*sz;float k=uArea==13.?1500.:uArea==11.?300.:330.,g=exp(-dot(q,q)/k),b=vn(p.xy*vec2(.02,.09)+p.y*.02+3.)*.6+vn(p.xy*vec2(.05,.24)+9.)*.4;
+  vec3 c=vec3(.028,.038,.062)+vec3(.50,.62,.82)*g*(.25+1.15*b)+vec3(.085,.11,.155)*b;
+  return uArea==11.?mix(c,vec3(.19,.235,.32)*(.6+.6*vn(p.xy*vec2(.04,.12))),smoothstep(0.,-16.,p.y)):c;
+}
+vec3 northShade(vec3 p,vec3 n,float sky,float moon,vec3 vis,float wrap,bool self){
+  vec3 c=vec3(.17,.20,.26)*(.2+.8*sky)*(.55+.45*n.y)*(uArea==13.?mix(1.,.5,step(.7,n.y)):1.)+vec3(.27,.31,.385)*max(0.,n.z)*(.25+.75*sky)+vec3(.10,.12,.155)*max(0.,-n.x)*sky+vec3(.74,.84,1.)*moon*max(0.,dot(n,uMoon))*(uArea==13.?1.25:.85);
+  if(self)c+=vec3(.46,.47,.52);
+  for(int i=1;i<3;i++){vec3 q=uLight[i]-p;float r2=dot(q,q);c+=uCol[i]*uPower[i]*(self?1.:vis[i])*max(0.,mix(dot(n,q)/sqrt(r2),.6,wrap))*1.5/(1.+r2*.2);}
+  if(self)return c;
+  float bank=vn(vec2(p.x*.035+p.z*.03,p.y*.09+p.z*.05))*.65+vn(vec2(p.x*.09,p.y*.22+4.))*.35,d;vec3 mist=vec3(.20,.25,.34);
+  if(uArea==9.){d=clamp(smoothstep(-20.,-74.,p.z)*.6+smoothstep(24.,40.,p.y)*(.15+.7*bank)+smoothstep(-6.,-40.,p.z)*.25*bank,0.,.97);mist=mix(mist*.75,northSky(p)*1.05,smoothstep(24.,44.,p.y));}
+  else if(uArea==11.){d=clamp(smoothstep(-6.,-34.,p.y)*(.45+.75*bank)+smoothstep(-8.,-72.,p.z)*.62,0.,.96);if(p.z<-71.)d=abs(p.x-1.)<1.3&&p.z<-85.3&&p.z>-86.8&&n.z>.8?.42:.74;mist=mix(mist*1.05,vec3(.30,.375,.50),smoothstep(-20.,-80.,p.z))*(.7+.5*bank);}
+  else {d=clamp(smoothstep(-44.,-90.,p.z)*.82+smoothstep(-8.,-40.,p.z)*.35*bank*exp(-max(0.,p.y)*.09),0.,.95);}
+  return mix(c,mist,d)*(uArea==9.?1.32:1.2);
+}
 vec3 shade(vec3 p,vec3 n,float sky,float moon,vec3 vis,float wrap,bool self){
+  if(uArea>=9.)return northShade(p,n,sky,moon,vis,wrap,self);
   if(uArea==7.){ // rawa: datar, dingin, makin jauh makin hilang di kabut. y < 0 = pantulan di air
     bool ref=p.y<-.03&&!self;if(ref){p.y=-p.y;n.y=-n.y;sky=.75;moon=0.;vis=vec3(.35);}
     vec3 c=vec3(.17,.20,.24)*(.25+.75*sky)*(.55+.45*n.y)+vec3(.24,.27,.32)*max(0.,n.z)*(.3+.7*sky)+vec3(.30,.31,.34)*max(0.,n.x)*(.3+.7*sky)+vec3(.8,.85,.95)*moon*max(0.,dot(n,uMoon))*.35;
@@ -124,6 +143,7 @@ void main(){ // satu piksel target = satu sel huruf
   S s=fetchS(mid);bool has=true;vec3 p=world(mid,s.d),light=shade(p,s.n,s.sky,s.moon,s.vis,0.,false);
   vec3 c=BASE[own]*light*(own==2?.1+1.45*s.detail*s.detail+.25*s.detail:.25+1.05*s.detail);
   if(own==2)c*=.45+.95*vn(p.xz*.9+20.);
+  if(uArea>=9.){vec3 b=own==9?vec3(1.36,1.42,1.52):own==2?vec3(1.4,1.4,1.46):own==14?vec3(1.55,1.2,.74):own==15?vec3(.62,.60,.62):own==8?vec3(.62,.70,.86):BASE[own];c=b*light*(own==2?.25+1.1*s.detail:.25+1.05*s.detail);}
   float t=uView.w,r=h21(cell+float(own)*17.);
   if(own==2){ // batu basah: genangan memantulkan cahaya api
     float w=smoothstep(.52,.72,vn(p.xz*.8+3.))*uBack.y;
@@ -136,6 +156,7 @@ void main(){ // satu piksel target = satu sel huruf
   else if(own==10&&uArea==7.){vec3 q=vec3(p.x,abs(p.y),0.);vec2 g=(q.xy-vec2(16.,14.))*vec2(.6,1.);float b=vn(q.xy*vec2(.02,.09)+3.)*.65+vn(q.xy*vec2(.05,.22)+9.)*.35;
     c=vec3(.045,.053,.072)+vec3(.95,1.02,1.14)*exp(-dot(g,g)/380.)*(.25+1.1*b)+vec3(.30,.35,.43)*exp(-q.y*.085)*(.55+.9*b)+vec3(.10,.115,.14)*b;if(water){float rp=vn(vec2(mid.x*.10+3.,mid.y*.75))*.6+vn(vec2(mid.x*.35,mid.y*2.6))*.4;c*=mix(.10,.92,smoothstep(.30,.72,rp))*mix(.55,1.,smoothstep(-8.,14.,mid.y));}}
   else if(own==10&&uArea==5.&&p.z>-50.)c=vec3(1.5,.86,.30)*(.75+.5*vn(p.xy*2.));
+  else if(own==10&&uArea>=9.)c=northSky(p);
   else if(own==10&&uArea>=3.)c=westSky(p);
   else if(own==10&&uArea==1.)c=p.z>-40.?doorAt(p):skyAt(p);
   else if(own==10){c=glass(p.xy)*.8+.01;if(sky_>.5){float cl=vn(p.xy*vec2(.5,.9)+uView.w*.05);c=mix(vec3(.035,.05,.085),vec3(.13,.17,.25),cl*cl)*step(.02,c.b);}}
@@ -143,8 +164,8 @@ void main(){ // satu piksel target = satu sel huruf
   float lum=dot(c,vec3(.3,.55,.15));
   if(own==7)lum=max(lum,.02);
   float lv=clamp(pow(lum*1.55,.5),0.,1.);
-  if(has&&(own==2||own==8||own==15)&&!(uArea>=3.&&own==8&&p.z<-12.)){float f=smoothstep(-.3,.62,inner+(r-.5)*.2);lv*=mix(.16,1.,f);c*=mix(.4,1.,f);lum*=mix(.4,1.,f);}
-  float row=own==2?1.:own==5||own==13?2.:own==15?3.:own==4||own==8||(own==10&&mod(uArea,2.)==1.)?4.:own==11||own==14?5.:own==7?6.:0.;
+  if(has&&(own==2||own==8||own==15)&&!(uArea>=3.&&own==8&&(p.z<-12.||uArea>=9.))){float f=smoothstep(-.3,.62,inner+(r-.5)*.2);lv*=mix(.16,1.,f);c*=mix(.4,1.,f);lum*=mix(.4,1.,f);}
+  float row=own==2?1.:own==5||own==13?2.:own==15?3.:own==4||own==8||(own==9&&uArea>=9.)||(own==10&&mod(uArea,2.)==1.)?4.:own==11||own==14?5.:own==7?6.:0.;
   float level=floor(clamp(lv*8.+(r-.5)*.4,0.,7.99)),var=own==2||own==3?floor(h21(cell+3.7)*4.):mod(cell.x+cell.y,2.);
   if(water){row=9.;level=min(level,own==10?4.:3.);var=floor(h21(cell*vec2(.34,1.)+1.7)*4.);}
   if(edge<255){row=15.;level=0.;var=float(edge);c=c*1.3+vec3(.018,.022,.034);lum=dot(c,vec3(.3,.55,.15));lv=clamp(pow(lum*1.55,.5),0.,1.);}
@@ -212,6 +233,16 @@ void main(){
   }
 }`;
 export const { RAIN_FRAG } = GATE;
+// Salju: huruf kecil yang terbawa angin menyamping, di beberapa kedalaman supaya ada yang lewat di belakang benda.
+export const SNOW_VERT = `${COMMON}
+uniform vec2 uKind;out vec2 vUv;out float vA;flat out float vG;
+void main(){
+  float id=float(gl_InstanceID),near=h11(id*2.3),t=uView.w,big=max(1.,uRes.y/uView.z/20.);vec2 hv=uRes/uView.z*.5+1.5,c=vec2(float(gl_VertexID&1),float(gl_VertexID>>1));vUv=c;
+  vec2 m=vec2(h11(id*1.7)*2.*hv.x-t*(2.6+2.*near),h11(id*3.9)*2.*hv.y-t*(1.1+.9*near))+vec2(.35*sin(t*1.3+id),0.);
+  float gust=vn(vec2(m.x*.05-m.y*.08,m.y*.12+id*.001));m=uView.xy+mod(m-uView.xy,2.*hv)-hv;
+  float z=mix(-60.,24.,near);vec3 p=vec3(m.x,(m.y+z*uProj.x)/uProj.y,z);float s=(.075+.10*near*near)*big*(.8+.4*h11(id*7.));
+  gl_Position=clip(m+(c-.5)*vec2(s,s*1.62),depth01(p));float k=h11(id*5.1);vG=k<.55?3.:k<.8?6.:11.;vA=(.25+.6*near)*(.35+.9*gust);
+}`;
 // Dunia: warna, huruf, dan depth per sel sudah jadi (*.cells). Dua susunan bisa tampil bersamaan: [0] yang sekarang, [1] yang sebelumnya.
 // Ganti ukuran huruf = campuran per petak yang menyebar dari tengah layar. Ganti area (uFade) = gambar lama memudar halus.
 export const HALL_FRAG = `${COMMON.replace('sampler2D;', 'sampler2D;precision highp usampler2D;')}

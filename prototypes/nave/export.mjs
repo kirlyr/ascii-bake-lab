@@ -23,7 +23,7 @@ async function run() {
   for (const [part, zoom] of PARTS.flatMap((p, i) => p.lods.map((z) => [i, z]))) {
     const map = maps[part], h = map.header, box = [h.u0, h.v0, h.width / h.ppu, h.height / h.ppu]; tex(0, h.width, h.height, map.a); tex(1, h.width, h.height, map.b); gl.uniform4f(u('uMap'), ...box);
     gl.uniform1f(u('uArea'), AREA?.area ?? 0); gl.uniform1f(u('uFar'), !AREA && zoom > 1 ? (zoom > 3 ? 1 : 0.6) : 0); const grids = [];
-    buildCells(map, zoom).forEach((g, k) => {
+    buildCells(map, zoom, AREA?.north).forEach((g, k) => {
       const { cols, rows } = g, n = cols * rows, fb = gl.createFramebuffer(), color = [3, 4, 5].map((i) => tex(i, cols, rows, null)); tex(2, cols, rows, g.data);
       gl.bindFramebuffer(gl.FRAMEBUFFER, fb); color.forEach((t, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, t, 0)); gl.drawBuffers([0, 1, 2].map((i) => gl.COLOR_ATTACHMENT0 + i));
       gl.viewport(0, 0, cols, rows); gl.uniform4f(u('uGrid'), g.x0, g.y0, SIZES[k] * zoom, 0); gl.drawArrays(gl.TRIANGLES, 0, 3);

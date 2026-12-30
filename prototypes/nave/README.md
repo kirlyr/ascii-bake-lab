@@ -20,3 +20,8 @@ Gambar contoh Rainhold yang menyatu dengan jalan (DITOLAK user 31 Des: kastil te
 `__nave.peek({ wide: 1, h: 70, lod: 2, cam: [-12, 26], p: { x: 14, z: 11, yaw: 90 } })` atau `{ h: 24, lod: 0, cam: [-36, 10], p: { x: -35.6, z: 5.4, yaw: 180 } }`.
 Gambar contoh peta 2, rawa berkabut di antara jalan saluran air dan Rainhold (belum bisa dijalani): `cli.mjs marshnear`, `cli.mjs marsh`, buka `/prototypes/nave/?peek=marsh`, lalu
 `__nave.peek({ h: 47, lod: 1, cam: [0, 12.5] })` atau `{ h: 21, lod: 0, cam: [-13, 5.6] }`.
+
+## Jalan ke Stillbell Peak (gambar contoh, belum bisa dijalani)
+`scene-north.mjs`: The Frost Steps (`steps`), The Broken Span (`span`), Stillbell Peak (`peak`). Salju di permukaan ditambahkan `bake.mjs` (`north`).
+Contoh: `cli.mjs peaknear`, `cli.mjs peak`, buka `/prototypes/nave/?peek=peak`, lalu `__nave.peek({ wide: 1, h: 120, lod: 1, cam: [0, 48], p: { x: -7, y: 0.2, z: 8, yaw: 180 } })`.
+`steps`: `{ h: 68, cam: [0, 26] }`. `span`: `{ h: 54, cam: [0, 6] }`. Jarak dekat memakai `wide: 0, lod: 0`.
