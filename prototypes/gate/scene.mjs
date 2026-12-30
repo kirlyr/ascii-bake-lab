@@ -80,12 +80,7 @@ export function buildScene() {
   box(M.trim, 0, 5.55, z + 1.12, 6.8, 0.22, 0.35);
   box(M.trim, 0, 8.4, z + 1.05, 6.9, 0.28, 0.5);
   merlons(-3.3, 3.3, 8.5, z + 0.95);
-  // Portcullis setengah terangkat.
-  for (let x = -1.35; x <= 1.4; x += 0.45) {
-    box(M.iron, x, 3.85, z + 0.55, 0.12, 2.1, 0.12);
-    add(new THREE.ConeGeometry(0.1, 0.3, 4).rotateX(Math.PI), M.iron, x, 2.66, z + 0.55);
-  }
-  for (const y of [3.05, 3.65, 4.2]) box(M.iron, 0, y, z + 0.55, 2.9, 0.1, 0.1);
+  // Jeruji gerbang tidak ikut di-bake: digambar saat runtime (BARS_FRAG) supaya bisa dibuka dan ditutup.
   // Jendela sempit bercahaya dan perisai batu di atas gerbang.
   for (const x of [-1.9, 1.9]) {
     box(M.trim, x, 6.85, z + 1.03, 0.62, 1.5, 0.16);

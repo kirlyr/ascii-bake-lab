@@ -23,7 +23,7 @@ Contoh satu area (gerbang, api unggun, pedang, rumput saat hujan) untuk menguji 
 Batasan: susunan karakter dipilih saat bake (item belum bisa diganti di runtime seperti Tavern), belum ada pathfinding, gerbang belum menuju area lain, label lokasi belum membuka halaman, FPS di perangkat nyata
 belum diukur. Prototype ini tidak masuk build produksi.
 
-Gerbang bisa dimasuki. Gerbang dan desa memakai satu koordinat pemain (`VILLAGE_Z` di `main.mjs`), jadi tidak ada pindah halaman: di dekat pintu kedua area digambar lalu digabung `DOOR_FRAG` (tembok depan memudar, luar menggelap, bingkai pintu tetap redup), selain itu hanya satu area yang digambar. Desa dimuat setelah gerbang tampil; sebelum siap, gerbang tertutup. Tempat di desa (`VILLAGE_PLACES`) menautkan ke halaman situs. Bake ulang: `node prototypes/gate/bake-cli.mjs village`.
+Gerbang bisa dimasuki. Gerbang dan desa memakai satu koordinat pemain (`VILLAGE_Z` di `main.mjs`), jadi tidak ada pindah halaman: di dekat pintu kedua area digambar lalu digabung `DOOR_FRAG` (tembok depan memudar, luar menggelap, bingkai pintu tetap redup), selain itu hanya satu area yang digambar. Desa dimuat setelah gerbang tampil. Gerbang tertutup di awal dan dibuka/ditutup lewat tombol (atau Enter) dari kedua sisi; jerujinya digambar saat runtime (`BARS_FRAG`), tidak ikut di-bake. Jarak kamera sama di luar dan di dalam. Tempat di desa (`VILLAGE_PLACES`) menautkan ke halaman situs. Bake ulang: `node prototypes/gate/bake-cli.mjs village`.
 
 Huruf dunia juga utuh, tetapi ukurannya sengaja lebih besar dari karakter. Garis luar (`OUTLINE` di `cells.mjs`) hanya untuk benda yang bentuknya perlu dikenali; jalan, abu, bara, dan rumput tidak. Hujan = huruf, dan tetes yang sama memercik di titik jatuhnya.
 

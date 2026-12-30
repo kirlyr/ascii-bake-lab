@@ -125,6 +125,27 @@ void main(){
   o=vec4(mix(c,outer*1.6,ring*.9*fade*uCam.w),1.);
 }`;
 
+// Jeruji gerbang (portcullis): satu bidang di dalam lorong, hurufnya menempel ke jeruji jadi ikut naik dan turun.
+export const BARS_VERT = `${COMMON}
+uniform vec4 uBars; // tinggi angkat, z bidang, kepekatan
+out vec3 vP;
+void main(){vec2 c=vec2(float(gl_VertexID&1),float(gl_VertexID>>1));vP=vec3((c.x-.5)*3.2,uBars.x+mix(-.05,4.9,c.y),uBars.y);gl_Position=clip(toMap(vP),depth01(vP));}`;
+export const BARS_FRAG = `${COMMON}
+uniform sampler2D uAtlas;uniform vec4 uBars;in vec3 vP;out vec4 o;
+float arch(float x){float k=sqrt(max(0.,1.-abs(x)/1.55)),q=1.-k;return q*q*2.5+2.*k*q*3.95+k*k*4.5;}
+void main(){
+  if(vP.y>arch(vP.x)||abs(vP.x)>1.55||vP.y<0.)discard;
+  vec2 cs=vec2(.0608,.0608*1.62),g=vec2(vP.x,(vP.y-uBars.x)*uProj.y)/cs,k=floor(g),uv=g-k;
+  float post=mod(k.x+1.,7.);bool up=post<1.5,side=mod(k.y,7.)==4.,tip=k.y<1.;
+  if(k.y<0.||(!up&&(!side||tip)))discard;
+  vec3 c=vec3(.62,.70,.86)*shade(vP,vec3(0.,0.,1.),.45,.35,vec3(1.),0.,false)*(.75+.35*h21(k))+vec3(.012,.014,.02);
+  if(up&&side)c*=1.5;else if(up&&post<.5)c*=1.2;
+  float lum=dot(c,vec3(.3,.55,.15)),lv=clamp(pow(lum*1.55,.5),0.,1.);
+  vec2 tile=tip?vec2(post<.5?1.:0.,11.):vec2(floor(clamp(lv*8.+1.,2.,7.))*4.+mod(k.x+k.y,2.),6.);
+  float ink=textureGrad(uAtlas,(tile+vec2(uv.x,1.-uv.y))/vec2(32.,16.),dFdx(g)/vec2(32.,16.),dFdy(g)/vec2(32.,16.)).r;
+  o=vec4(c/(lum+.05)*mix(.05,1.,lv)*(.55+.45*lv)*ink*1.12+(tip?vec3(0.):c*.25),1.)*uBars.z;
+}`;
+
 // Rumput dan daun: goresan per titik tumbuh.
 export const BLADE_VERT = `${COMMON}
 layout(location=0) in vec4 aRoot;  // posisi dunia, acak

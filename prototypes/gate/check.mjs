@@ -48,7 +48,14 @@ await town.waitForFunction(() => __gate.village, null, { timeout: 30000 });
 const go = (x, z) => town.evaluate(([x, z]) => { Object.assign(__gate.player, { x, z }); Object.assign(__gate.follow, { x, z }); }, [x, z]);
 const spot = () => town.evaluate(() => ({ ...__gate.player, inside: __gate.inside, card: __gate.card }));
 const hold = async (key, test) => { await town.keyboard.down(key); await town.waitForFunction(test, null, { timeout: 25000 }); await town.keyboard.up(key); };
-await go(0.2, -4.4); await hold('w', () => __gate.inside && __gate.player.z < -9);
+// Gerbang tertutup di awal: menahan pemain sampai dibuka.
+await go(0.2, -4.6); await town.keyboard.down('w'); await town.waitForTimeout(2000); await town.keyboard.up('w');
+p = await spot(); assert.ok(p.z > -6.7 && !p.inside && p.card === 'Castle Gate', 'closed gate blocks ' + JSON.stringify(p));
+if (out) await town.screenshot({ path: `${out}/gate-closed.png` });
+const zoom = await town.evaluate(() => __gate.zoom);
+await town.click('#door'); await town.waitForFunction(() => __gate.lift === 1, null, { timeout: 20000 });
+await hold('w', () => __gate.inside && __gate.player.z < -9);
+assert.equal(await town.evaluate(() => __gate.zoom), zoom, 'camera distance stays the same inside');
 if (out) await town.screenshot({ path: `${out}/village-door.png` });
 for (const [name, x, z, href] of [['Quest Board', 5.2, 3.6, '/quests'], ['Tavern', -8.7, -0.9, '/tavern'], ['The Library', 0, -4.4, '/lore'], ['Raven Tower', 9.6, -1.6, '/raven']]) {
   await go(x, z - 16); await town.waitForFunction((n) => __gate.card === n, name, { timeout: 10000 });
@@ -58,8 +65,15 @@ await go(0, -20.4); await town.keyboard.down('w'); await town.waitForTimeout(250
 p = await spot(); assert.ok(p.z > -21.8, 'library blocks the hero ' + JSON.stringify(p));
 await go(4, -9); await town.keyboard.down('s'); await town.waitForTimeout(2500); await town.keyboard.up('s');
 p = await spot(); assert.ok(p.z < -7.5 && p.inside, 'castle wall blocks from inside ' + JSON.stringify(p));
-await go(0.2, -8.6); await hold('s', () => !__gate.inside && __gate.player.z > -5);
-assert.equal((await spot()).card, null); assert.equal(await town.evaluate(() => __gate.error()), 0, 'village has no GL error');
+// Ditutup dari dalam: tidak bisa keluar sampai dibuka lagi dengan Enter.
+await go(0.2, -8.8); await town.waitForFunction(() => __gate.card === 'Castle Gate' && !__gate.moving, null, { timeout: 10000 });
+await town.click('#door'); await town.waitForFunction(() => __gate.lift === 0, null, { timeout: 20000 });
+await town.keyboard.down('s'); await town.waitForTimeout(2000); await town.keyboard.up('s');
+p = await spot(); assert.ok(p.z <= -7.7 && p.inside, 'closed gate blocks from inside ' + JSON.stringify(p));
+if (out) await town.screenshot({ path: `${out}/gate-closed-inside.png` });
+await town.evaluate(() => document.activeElement.blur()); await town.keyboard.press('Enter'); await town.waitForFunction(() => __gate.lift === 1, null, { timeout: 20000 });
+await hold('s', () => !__gate.inside && __gate.player.z > -5);
+assert.equal(await town.evaluate(() => __gate.error()), 0, 'village has no GL error');
 await town.close();
 const phone = await open({ viewport: { width: 390, height: 800 }, isMobile: true, hasTouch: true, deviceScaleFactor: 2 });
 assert.ok(await phone.evaluate(() => document.documentElement.scrollWidth <= innerWidth), 'phone fits');

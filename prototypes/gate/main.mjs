@@ -36,7 +36,10 @@ const player = { x: 0.2, z: 1.9, yaw: 180 }, follow = { x: 0.2, z: 1.9 }, keys =
 let zoom = ZOOM.start, targetZoom = ZOOM.start, destination = null, moving = false, raining = true, wet = 1, time = 3, stuck = 0;
 let world, ppu = 60, cam = [0, 0];
 // Area = peta + tekstur + rumputnya. `inside` 0..1 = posisi kamera; `crossing` = detik berjalan dalam transisi pintu.
-let gate, village = null, crossing = 0, inside = 0, entered = false, zoomEase = 5, outsideZoom = ZOOM.start;
+let gate, village = null, crossing = 0, inside = 0, entered = false;
+// Gerbang: tertutup di awal, tetap terbuka sampai ditutup lagi. lift 0 = tertutup, 1 = terbuka penuh.
+let open = false, lift = 0;
+const passable = () => village && lift > 0.8;
 const CROSS = 1.25, smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 // Zoom dekat: kamera bergeser ke arah kursor supaya wajah, pedang, dan sayap bisa diperiksa.
 const look = { x: 0, y: 0, tx: 0, ty: 0 };
@@ -298,10 +301,10 @@ function collide(p) {
   const back = WALL - 1.2, was = player.z;
   if (was >= WALL) {
     p.x = clamp(p.x, -13, 13); p.z = Math.min(p.z, 9.6); pushOut(p, gate.world, 0);
-    if (p.z < WALL && (Math.abs(p.x) > DOOR || !village)) p.z = WALL;
+    if (p.z < WALL && (Math.abs(p.x) > DOOR || !passable())) p.z = WALL;
   } else if (was <= back) {
     p.x = clamp(p.x, -15, 15); p.z = Math.max(p.z, -9 - VILLAGE_Z); pushOut(p, village.world, VILLAGE_Z);
-    if (p.z > back && Math.abs(p.x) > DOOR) p.z = back;
+    if (p.z > back && (Math.abs(p.x) > DOOR || !passable())) p.z = back;
   }
   if (p.z < WALL && p.z > back) p.x = clamp(p.x, -DOOR, DOOR);
   return p;
@@ -323,27 +326,37 @@ function update(dt) {
   }
   const ease = reduced ? 1 : 1 - Math.exp(-dt * 5);
   follow.x += (player.x - follow.x) * ease; follow.z += (player.z - follow.z) * ease;
-  zoom += (targetZoom - zoom) * (reduced ? 1 : 1 - Math.exp(-dt * zoomEase)); look.x += (look.tx - look.x) * ease; look.y += (look.ty - look.y) * ease; wet += ((raining ? 1 : 0.35) - wet) * dt * 0.4;
+  zoom += (targetZoom - zoom) * (reduced ? 1 : 1 - Math.exp(-dt * 5)); look.x += (look.tx - look.x) * ease; look.y += (look.ty - look.y) * ease; wet += ((raining ? 1 : 0.35) - wet) * dt * 0.4;
   // Lewat pintu: histeresis kecil supaya berdiri di ambang tidak bolak-balik.
-  const now = village && (entered ? player.z < -5.5 : player.z < -5.9 && (Math.abs(player.x) < 1.6 || player.z < WALL - 0.2));
-  if (now !== entered) {
-    entered = !!now; zoomEase = 1.3;
-    if (entered) { outsideZoom = targetZoom; targetZoom = Math.max(targetZoom, 15.5); } else targetZoom = outsideZoom;
-  }
+  const now = village && (!passable() ? player.z < WALL - 0.6 : entered ? player.z < -5.5 : player.z < -5.9 && (Math.abs(player.x) < 1.6 || player.z < WALL - 0.2));
+  entered = !!now;
+  if (village) lift = reduced ? +open : clamp(lift + (open ? dt / 1.6 : -dt / 0.8), 0, 1);
   crossing = reduced ? (entered ? CROSS : 0) : clamp(crossing + (entered ? dt : -dt), 0, CROSS);
   inside += ((entered ? 1 : 0) - inside) * (reduced ? 1 : 1 - Math.exp(-dt * 1.8));
-  const near = (entered ? VILLAGE_PLACES : PLACES).find((p) => Math.hypot(p.x - player.x, p.z - player.z) < p.r) ?? (crossing === CROSS && player.z > -9 && Math.cos((player.yaw * Math.PI) / 180) > 0.5 ? { name: 'Way back outside' } : null), label = $('place');
-  const plain = near && !near.href ? near : null;
+  const near = (entered ? VILLAGE_PLACES : PLACES).find((p) => Math.hypot(p.x - player.x, p.z - player.z) < p.r), label = $('place');
+  // Kartu gerbang muncul di kedua sisi pintu. Saat terbuka, tunggu pemain berhenti supaya tidak mengganggu yang lewat.
+  const atDoor = Math.abs(player.x) < 2 && player.z < -4.2 && player.z > -10.4 && (!open || !moving);
+  const plain = near && !near.href && near.name !== 'Castle Gate' ? near : null;
   label.classList.toggle('on', !!plain); if (plain && label.textContent !== plain.name) label.textContent = plain.name;
-  showCard(near?.href ? near : null);
+  showCard(near?.href ? near : atDoor ? DOOR_CARD : null);
 }
-/** Kartu tempat di desa: nama, isi halaman, dan tautan ke situs. */
-let card = null;
+/** Kartu tempat: tautan ke halaman situs, atau tombol buka/tutup di gerbang. */
+const DOOR_CARD = { name: 'Castle Gate' };
+let card = null, cardKey = '';
 function showCard(place) {
-  if (place === card) return;
-  card = place; $('card').hidden = !place;
-  if (place) { $('card-name').textContent = place.name; $('card-text').textContent = place.text; $('enter').href = SITE + place.href; $('enter').setAttribute('aria-label', `Enter ${place.name}: ${place.text} (opens in a new tab)`); }
+  const door = place === DOOR_CARD, key = place ? place.name + (door ? `${open}${!!village}` : '') : '';
+  if (key === cardKey) return;
+  card = place; cardKey = key; $('card').hidden = !place; if (!place) return;
+  $('enter').hidden = door; $('door').hidden = !door; $('card-name').textContent = place.name;
+  if (door) { $('card-text').textContent = !open ? 'The gate is closed' : village ? 'The gate is open' : 'The gate is opening…'; $('door').textContent = open ? 'Close gate ↵' : 'Open gate ↵'; return; }
+  $('card-text').textContent = place.text; $('enter').href = SITE + place.href; $('enter').setAttribute('aria-label', `Enter ${place.name}: ${place.text} (opens in a new tab)`);
 }
+/** Tidak menutup selama pemain berada tepat di bawah jeruji: ia digeser dulu ke sisi terdekat. */
+function toggleDoor() {
+  open = !open;
+  if (!open && player.z < WALL && player.z > WALL - 1.2) player.z = player.z > WALL - 0.7 ? WALL : WALL - 1.2;
+}
+$('door').addEventListener('click', toggleDoor);
 /** Papan nama di atas bangunan. Tautan biasa, jadi halaman bisa dibuka tanpa berjalan. */
 const tags = VILLAGE_PLACES.map((p) => {
   const a = document.createElement('a'); a.href = SITE + p.href; a.target = '_blank'; a.rel = 'noopener'; a.innerHTML = '<b></b><span></span>';
@@ -365,7 +378,7 @@ function resize() {
   const w = Math.round(stage.clientWidth * dpr), h = Math.round(stage.clientHeight * dpr);
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
 }
-const zoomBy = (k) => { zoomEase = 5; targetZoom = clamp(targetZoom * k, ZOOM.min, ZOOM.max); };
+const zoomBy = (k) => { targetZoom = clamp(targetZoom * k, ZOOM.min, ZOOM.max); };
 function render() {
   const w = canvas.width, h = canvas.height, map = (a) => { const { u0, v0, width, height, ppu: k } = a.world.header; return { u0, v0: v0 + a.dz * a.world.header.sin, w: width / k, h: height / k }; };
   // Zoom dibatasi agar tepi peta tidak terlihat, termasuk di layar lebar.
@@ -375,7 +388,7 @@ function render() {
   const hw = w / ppu / 2, hh = zoom / 2, close = clamp((4.5 - zoom) / 2.5, 0, 1), [fu, fv] = toMap(follow.x + look.x * 1.5 * close, 1.1 + (0.45 + look.y * 1.2) * close, follow.z);
   const aim = (M, up) => [clamp(fu, M.u0 + 3 + hw, M.u0 + M.w - 3 - hw), clamp(fv + Math.max(0, zoom - 5) * up, M.v0 + 1 + hh, M.v0 + M.h - hh)];
   cam = aim(G, 0.3);
-  if (village && inside > 0.001) { const b = aim(map(village), 0.42), k = inside * inside * (3 - 2 * inside); cam = cam.map((v, i) => v + (b[i] - v) * k); }
+  if (village && inside > 0.001) { const b = aim(map(village), 0.3), k = inside * inside * (3 - 2 * inside); cam = cam.map((v, i) => v + (b[i] - v) * k); }
   // Di dekat pintu kedua area digambar lalu digabung; selain itu cukup satu.
   const frameKeep = smooth(5.6, 7.8, player.z + VILLAGE_Z), both = village && crossing > 0 && (crossing < CROSS || frameKeep > 0);
   if (both) {
@@ -434,6 +447,13 @@ function renderArea(area) {
   gl.drawArrays(gl.TRIANGLES, 0, 3);
   gl.bindVertexArray(blades.vao); use(progs.blade); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 6, blades.n);
   gl.bindVertexArray(empty);
+  // Jeruji. Dari dalam desa hanya terlihat selama bingkai pintunya terlihat.
+  const solid = area === gate ? 1 : smooth(5.6, 7.8, player.z + VILLAGE_Z);
+  if (solid > 0) {
+    const e = lift * lift * (3 - 2 * lift), u = use(progs.bars), shake = lift > 0 && lift < 1 && !reduced ? Math.sin(time * 55) * 0.012 : 0;
+    gl.uniform4f(u.uBars, e * 2.75 + shake, -7.45 + dz, solid, 0);
+    gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); gl.disable(gl.BLEND);
+  }
   if (figure) {
     const u = use(progs.fig), F = figure.header, e = heroEnv(area);
     gl.activeTexture(gl.TEXTURE4); gl.bindTexture(gl.TEXTURE_2D_ARRAY, figure.tex);
@@ -477,7 +497,7 @@ function frame(now) {
 }
 
 const KEYS = { arrowup: 'w', arrowdown: 's', arrowleft: 'a', arrowright: 'd', w: 'w', a: 'a', s: 's', d: 'd' };
-addEventListener('keydown', (e) => { const k = KEYS[e.key.toLowerCase()]; if (k && !e.ctrlKey && !e.metaKey) { e.preventDefault(); keys.add(k); } if (e.key === 'Enter' && card && e.target === document.body) $('enter').click(); if (e.key === '+' || e.key === '=') zoomBy(1 / 1.25); if (e.key === '-') zoomBy(1.25); });
+addEventListener('keydown', (e) => { const k = KEYS[e.key.toLowerCase()]; if (k && !e.ctrlKey && !e.metaKey) { e.preventDefault(); keys.add(k); } if (e.key === 'Enter' && !e.repeat && card && e.target === document.body) $(card === DOOR_CARD ? 'door' : 'enter').click(); if (e.key === '+' || e.key === '=') zoomBy(1 / 1.25); if (e.key === '-') zoomBy(1.25); });
 addEventListener('keyup', (e) => keys.delete(KEYS[e.key.toLowerCase()]));
 addEventListener('blur', () => keys.clear());
 stage.addEventListener('wheel', (e) => { e.preventDefault(); zoomBy(1.12 ** clamp(e.deltaY / 100, -2, 2)); }, { passive: false });
@@ -520,10 +540,10 @@ async function start() {
   if (!gl) throw new Error('This world needs WebGL 2, which this browser does not offer.');
   [gate] = await Promise.all([loadArea(new URL('./gate.world', import.meta.url), 0), document.fonts.load('700 40px "JetBrains Mono"')]);
   world = gate.world; buildAtlas(); initMotes(); await choose(current);
-  progs = { world: program(SH.FULL_VERT, SH.WORLD_FRAG), blade: program(SH.BLADE_VERT, SH.BLADE_FRAG), hero: program(SH.HERO_VERT, SH.HERO_FRAG), fig: program(SH.FIG_VERT, SH.FIG_FRAG), mote: program(SH.MOTE_VERT, SH.MOTE_FRAG), fire: program(SH.FIRE_VERT, SH.FIRE_FRAG), rain: program(SH.RAIN_VERT, SH.RAIN_FRAG), drip: program(SH.DRIP_VERT, SH.DRIP_FRAG), door: program(SH.FULL_VERT, SH.DOOR_FRAG) };
+  progs = { world: program(SH.FULL_VERT, SH.WORLD_FRAG), blade: program(SH.BLADE_VERT, SH.BLADE_FRAG), hero: program(SH.HERO_VERT, SH.HERO_FRAG), fig: program(SH.FIG_VERT, SH.FIG_FRAG), mote: program(SH.MOTE_VERT, SH.MOTE_FRAG), fire: program(SH.FIRE_VERT, SH.FIRE_FRAG), rain: program(SH.RAIN_VERT, SH.RAIN_FRAG), drip: program(SH.DRIP_VERT, SH.DRIP_FRAG), door: program(SH.FULL_VERT, SH.DOOR_FRAG), bars: program(SH.BARS_VERT, SH.BARS_FRAG) };
   empty = gl.createVertexArray();
   $('loading').hidden = true;
-  window.__gate = { player, follow, get zoom() { return zoom; }, set zoom(v) { zoom = targetZoom = v; }, get moving() { return moving; }, get place() { return $('place').classList.contains('on') ? $('place').textContent : null; }, blades: gate.blades.n, choose, get inside() { return entered && crossing === CROSS; }, get village() { return !!village; }, get card() { return card?.name ?? null; }, get cam() { return cam; }, get motes() { return motes.list.length; }, get set() { return current; }, error: () => gl.getError() };
+  window.__gate = { player, follow, get zoom() { return zoom; }, set zoom(v) { zoom = targetZoom = v; }, get moving() { return moving; }, get place() { return $('place').classList.contains('on') ? $('place').textContent : null; }, blades: gate.blades.n, choose, get inside() { return entered && crossing === CROSS; }, get village() { return !!village; }, get card() { return card?.name ?? null; }, get cam() { return cam; }, get open() { return open; }, get lift() { return lift; }, get motes() { return motes.list.length; }, get set() { return current; }, error: () => gl.getError() };
   requestAnimationFrame((t) => { last = t; frame(t); });
   // Desa dimuat diam-diam setelah gerbang tampil. Kalau gagal, gerbang tetap tertutup.
   loadArea(new URL('./village.world', import.meta.url), VILLAGE_Z).then((a) => { village = a; }).catch((e) => console.error(e));
