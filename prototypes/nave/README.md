@@ -18,3 +18,7 @@ WASD/klik/analog, zoom scroll/tombol/cubit, kamera mundur sendiri di jalan luar,
   Rawa (1,1 MB) baru dimuat saat pemain melewati separuh jalan barat, Rainhold saat pemain di tengah rawa.
 - Di tepi barat rawa, Castle Gate + desa (`../gate/world.mjs`, fungsi `createGate`) dilanjutkan di dalam shadow root (`rainhold.mjs`) dan muncul dari balik kabut.
   Kedua runtime tetap terpisah karena sudut kameranya tertanam di bake (14° dan 34°); yang tidak tampil dijeda. Kembali: berjalan ke timur di jalan batu.
+
+## Jalan ke Stillbell Peak
+Tiga peta di `regions/north.*`: The Frost Steps (`steps`), The Broken Span (`span`), Stillbell Peak (`peak`). `north.land.mjs` = bentuk medan dan jalur yang bisa diinjak, dipakai bake dan runtime.
+Bake: `cli.mjs stepsnear`, `cli.mjs steps`, begitu juga `span` dan `peak`. Kalau `north.land.mjs` berubah, bake ulang petanya.
