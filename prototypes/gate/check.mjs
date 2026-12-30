@@ -36,6 +36,8 @@ for (const [name, set] of [['Reaper', 'reaper'], ['Red Knight', 'knight'], ['Red
   assert.equal(await page.evaluate(() => __gate.error()), 0, set + ' has no GL error');
   if (set !== 'old') assert.equal(await page.evaluate(() => __gate.motes > 0), set !== 'knight', set + ' rune and aura');
 }
+for (let i = 0; i < 40; i++) await page.mouse.wheel(0, -200);
+await page.waitForFunction(() => __gate.zoom < 1, null, { timeout: 20000 });
 await place(-10.6, -4.3); await page.evaluate(() => (__gate.zoom = 9)); await page.waitForTimeout(600);
 if (out) await page.screenshot({ path: `${out}/behind-tree.png` });
 await page.close();

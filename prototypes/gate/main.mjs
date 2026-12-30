@@ -15,7 +15,7 @@ const $ = (id) => document.getElementById(id);
 const stage = $('stage'), canvas = $('view');
 const reduced = matchMedia('(prefers-reduced-motion: reduce)').matches;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
-const ZOOM = { min: 4, max: 17, start: 13 }; // tinggi layar dalam unit dunia
+const ZOOM = { min: 0.8, max: 17, start: 13 }; // tinggi layar dalam unit dunia
 const SPEED = 3.4, HERO_HEIGHT = 2.75;
 const PLACES = [{ name: 'Campfire', x: -5.2, z: 0.6, r: 2.3 }, { name: 'Sword in the Stone', x: 5.3, z: 0.6, r: 2.3 }, { name: 'Castle Gate', x: 0, z: -7, r: 2.2 }];
 
@@ -23,6 +23,8 @@ const gl = canvas.getContext('webgl2', { antialias: true, alpha: false, powerPre
 const player = { x: 0.2, z: 1.9, yaw: 180 }, follow = { x: 0.2, z: 1.9 }, keys = new Set();
 let zoom = ZOOM.start, targetZoom = ZOOM.start, destination = null, moving = false, raining = true, wet = 1, time = 3, stuck = 0;
 let world, ppu = 60, cam = [0, 0];
+// Zoom dekat: kamera bergeser ke arah kursor supaya wajah, pedang, dan sayap bisa diperiksa.
+const look = { x: 0, y: 0, tx: 0, ty: 0 };
 
 function program(vs, fs) {
   const p = gl.createProgram();
@@ -284,7 +286,7 @@ function update(dt) {
   }
   const ease = reduced ? 1 : 1 - Math.exp(-dt * 5);
   follow.x += (player.x - follow.x) * ease; follow.z += (player.z - follow.z) * ease;
-  zoom += (targetZoom - zoom) * ease; wet += ((raining ? 1 : 0.35) - wet) * dt * 0.4;
+  zoom += (targetZoom - zoom) * ease; look.x += (look.tx - look.x) * ease; look.y += (look.ty - look.y) * ease; wet += ((raining ? 1 : 0.35) - wet) * dt * 0.4;
   const near = PLACES.find((p) => Math.hypot(p.x - player.x, p.z - player.z) < p.r), label = $('place');
   label.classList.toggle('on', !!near); if (near && label.textContent !== near.name) label.textContent = near.name;
 }
@@ -295,6 +297,7 @@ function resize() {
   const w = Math.round(stage.clientWidth * dpr), h = Math.round(stage.clientHeight * dpr);
   if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; }
 }
+const zoomBy = (k) => { targetZoom = clamp(targetZoom * k, ZOOM.min, ZOOM.max); };
 function render() {
   const H = world.header, w = canvas.width, h = canvas.height;
   const mapW = H.width / H.ppu, mapH = H.height / H.ppu;
@@ -302,7 +305,7 @@ function render() {
   const limit = Math.min(ZOOM.max, (mapW - 6) * (h / w), mapH - 5);
   targetZoom = clamp(targetZoom, Math.min(ZOOM.min, limit), limit); zoom = Math.min(zoom, limit);
   ppu = h / zoom;
-  const hw = w / ppu / 2, hh = zoom / 2, [fu, fv] = toMap(follow.x, 1.1, follow.z);
+  const hw = w / ppu / 2, hh = zoom / 2, close = clamp((4.5 - zoom) / 2.5, 0, 1), [fu, fv] = toMap(follow.x + look.x * 1.5 * close, 1.1 + (0.45 + look.y * 1.2) * close, follow.z);
   cam = [clamp(fu, H.u0 + 3 + hw, H.u0 + mapW - 3 - hw), clamp(fv + Math.max(0, zoom - 5) * 0.3, H.v0 + 1 + hh, H.v0 + mapH - hh)];
   const t = reduced ? 3 : time;
   const glows = [glowLight('rune'), glowLight('aura')];
@@ -369,10 +372,12 @@ function frame(now) {
 }
 
 const KEYS = { arrowup: 'w', arrowdown: 's', arrowleft: 'a', arrowright: 'd', w: 'w', a: 'a', s: 's', d: 'd' };
-addEventListener('keydown', (e) => { const k = KEYS[e.key.toLowerCase()]; if (k && !e.ctrlKey && !e.metaKey) { e.preventDefault(); keys.add(k); } if (e.key === '+' || e.key === '=') targetZoom -= 1.5; if (e.key === '-') targetZoom += 1.5; });
+addEventListener('keydown', (e) => { const k = KEYS[e.key.toLowerCase()]; if (k && !e.ctrlKey && !e.metaKey) { e.preventDefault(); keys.add(k); } if (e.key === '+' || e.key === '=') zoomBy(1 / 1.25); if (e.key === '-') zoomBy(1.25); });
 addEventListener('keyup', (e) => keys.delete(KEYS[e.key.toLowerCase()]));
 addEventListener('blur', () => keys.clear());
-stage.addEventListener('wheel', (e) => { e.preventDefault(); targetZoom = clamp(targetZoom + Math.sign(e.deltaY) * 0.9, ZOOM.min, ZOOM.max); }, { passive: false });
+stage.addEventListener('wheel', (e) => { e.preventDefault(); zoomBy(1.12 ** clamp(e.deltaY / 100, -2, 2)); }, { passive: false });
+stage.addEventListener('pointermove', (e) => { if (e.pointerType !== 'mouse') return; const r = canvas.getBoundingClientRect(); look.tx = clamp(((e.clientX - r.left) / r.width) * 2 - 1, -1, 1); look.ty = clamp(1 - ((e.clientY - r.top) / r.height) * 2, -1, 1); });
+stage.addEventListener('pointerleave', () => { look.tx = look.ty = 0; });
 stage.addEventListener('pointerdown', (e) => {
   const r = canvas.getBoundingClientRect(), k = canvas.width / r.width;
   const v = cam[1] + (r.height / 2 - (e.clientY - r.top)) * k / ppu;
@@ -391,7 +396,7 @@ for (const key of CHOICES) {
   const b = document.createElement('button'); b.dataset.set = key; b.textContent = SETS[key]?.label ?? 'Red Knight (old style)';
   b.addEventListener('click', () => choose(key).catch((e) => console.error(e))); $('sets').append(b);
 }
-$('in').addEventListener('click', () => (targetZoom -= 2)); $('out').addEventListener('click', () => (targetZoom += 2));
+$('in').addEventListener('click', () => zoomBy(1 / 1.35)); $('out').addEventListener('click', () => zoomBy(1.35));
 
 async function start() {
   if (!gl) throw new Error('This world needs WebGL 2, which this browser does not offer.');
