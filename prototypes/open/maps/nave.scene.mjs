@@ -17,24 +17,47 @@ for (const q of [-1, 1]) for (const [z, t] of [[-34, 0.52], [-34, 0.52]].slice(q
 // Altar: undakan selebar jendela, di kakinya orang masih menyalakan api kecil
 for (let i = 0; i < 9; i++) box(M.trim, 0, (9 - i) * 0.18 - 1, -9.5 + i * 1.5, 74 + i * 3.4, (9 - i) * 0.36 + 2, 1.6, { tone: 0.95 }); box(M.trim, 0, 1.12, -12.6, 74, 4.3, 5);
 for (const q of [-1, 1]) { brazier(q * 30, 9, 0, 1.9); brazier(q * 12, 9, 0, 1.2); }
-// Pilar: gugus empat batang di atas alas yang lebih tinggi dari tokoh. h = tinggi yang masih berdiri.
-const PILLARS = [[8, 136, 58], [31, 136, 136], [54, 136, 92], [77, 74, 136], [100, 128, 136]];
-for (const [z, west, east] of PILLARS) for (const [q, h] of [[-1, west], [1, east]]) { const x = q * 38; box(M.trim, x, 1.6, z, 15, 3.6, 15); box(M.trim, x, 4.2, z, 12.6, 2, 12.6); stand(M.wall, x, z, 7.4, h, 7.4, 0);
-  for (const [a, b] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) stand(M.wall, x + a * 3.7, z + b * 3.7, 3, h - (h < 130 ? rnd() * 16 : 0), 3, 0, { tone: 1.08 }); for (const y of [40, 80, 118]) if (y < h - 4) box(M.trim, x, y, z, 11.8, 1.8, 11.8, { solid: false }); if (h > 130) box(M.trim, x, h, z, 14, 4, 14, { solid: false }); }
-// Rusuk atap yang tersisa: lengkung runcing dari pilar ke pilar, sebagian putus di tengah
-const rib = (z, q, to) => arc(M.trim, (u) => { const t = u * to * 1.571; return [q * 38 * Math.cos(t), 134 + 42 * Math.sin(t), z]; }, Math.round(11 * to), 4.4, 5);
-for (const [z, a, b] of [[8, 0.62, 0], [31, 1, 1], [54, 0.5, 0], [77, 0, 0.44], [100, 1, 1]]) { if (a) rib(z, -1, a); if (b) rib(z, 1, b); }
-for (const [q, a, b] of [[-1, 8, 31], [-1, 31, 54], [1, 77, 100]]) arc(M.wall, (u) => [q * 38, 112 + 20 * Math.sin(u * Math.PI), a + (b - a) * u], 10, 5, 5);
-// Dinding samping: satu jendela tinggi per ruas, dua ruas runtuh sampai tanah menjadi jalan masuk dari barat dan timur
-const bay = (x, z, d, h, open) => { const q = Math.sign(x); stand(M.wall, x, z, 9, h, 7, 0); box(M.trim, x, 1.4, z, 11, 3, 9.4); stand(M.wall, x + q * 8, z, 8, h * 0.62, 5, -2, { tone: 0.9 }); box(M.trim, x, h * 0.62, z, 10.4, 1.8, 8.4, { solid: false });
-  if (open === 0) return; box(M.wall, x, 7, z + d / 2, 6, 17, d - 7); box(M.trim, x, 15.8, z + d / 2, 7.6, 1.4, d - 7, { solid: false }); if (h > 88) { arc(M.trim, (u) => [x, 74 + 11 * Math.sin(u * Math.PI), z + 3.5 + (d - 7) * u], 8, 5, 2.4); box(M.wall, x, h - 5 - open, z + d / 2, 6, 14, d - 6, { solid: false }); } box(M.trim, x, 44, z + d / 2, 1.2, 58, 1.2, { solid: false }); };
-for (const [z, h, open] of [[-9, 126, 2], [14, 126, 1], [37, 104, 3], [60, 92, 0], [97, 118, 1]]) bay(-68, z, z === 97 ? 14 : 23, h, open);
-for (const [z, h, open] of [[-9, 92, 2], [14, 58, 1], [37, 34, 1], [60, 70, 1], [71, 74, 0], [101, 110, 1]]) bay(68, z, z === 60 ? 11 : z === 101 ? 10 : 23, h, open);
-for (let i = 0; i < 16; i++) { box(M.trim, 0, -0.03, -1 + i * 6.8, 0.5, 0.1, 6.2, { solid: false }); }
-// Kain panjang di pilar barat
-for (const [z, h, y] of [[31, 62, 108], [100, 48, 104], [8, 40, 112]]) box(M.cloth, -33.6, y - h / 2, z, 0.3, h, 5.4, { solid: false });
-rubble(150, () => [42 + (rnd() - 0.5) * 50, 6 + rnd() * 56], (k) => 0.3 + k ** 3 * 6); rubble(90, () => [-66 + (rnd() - 0.5) * 34, 60 + rnd() * 34], (k) => 0.3 + k ** 3 * 5); rubble(60, () => [(rnd() - 0.5) * 60, 30 + rnd() * 60], (k) => 0.2 + k ** 4 * 2.6);
-{ const y = 3.4; box(M.wall, 40, y, 43, 7.4, 7.4, 30, { rot: [0.05, 0.35, 0.05] }); box(M.wall, 47, y + 1, 66, 7.4, 26, 7.4, { rot: [1.35, 0.3, 0.1] }); box(M.trim, 24, 2.4, 60, 14, 4, 14, { rot: [0.24, 0.7, 0.15] }); } // potongan pilar yang rebah
+// Badan aula: lima pasang pilar utuh, balkon lantai dua di kedua sisi, jendela kaca tinggi, atap runcing. Satu lubang di atap.
+const PIERS = [-9, 11, 31, 51, 71, 94, 107], DECK = 34, BAYS = PIERS.slice(1).map((z, i) => [PIERS[i], z]);
+for (const q of [-1, 1]) {
+  const X = q * 38, W = q * 68;
+  for (const z of PIERS.slice(1, 6)) { box(M.trim, X, 1.6, z, 13, 3.6, 13); box(M.trim, X, 4.2, z, 11, 2, 11); stand(M.wall, X, z, 7, 134, 7, 0); for (const [i, j] of [[-1, -1], [1, -1], [-1, 1], [1, 1]]) stand(M.wall, X + i * 3.5, z + j * 3.5, 2.6, 134, 2.6, 0, { tone: 1.1 }); for (const y of [30, 60, 98, 132]) box(M.trim, X, y, z, 11, 1.8, 11, { solid: false }); }
+  for (const [i, [z0, z1]] of BAYS.entries()) { const d = z1 - z0, z = (z0 + z1) / 2, g = d - 7, last = i === 5, door = i === 4;
+    // sisi dalam: lengkung di bawah balkon, lengkung tinggi di atasnya, dinding sampai atap
+    if (!last) { for (const [y, h, t, w] of [[20, 9.5, 2.2, 5], [92, 17, 2.6, 5]]) arc(M.trim, (u) => [X, y + h * Math.sin(u * Math.PI) ** 0.8, z0 + 3.5 + g * u], 10, w, t); for (const s of [0, 1]) box(M.wall, X, 28, z0 + 3.5 + (s ? g - 1.4 : 1.4), 4, 9, 2.8, { solid: false }); }
+    box(M.wall, X, 122, z, 5, 24, d, { solid: false }); box(M.trim, X, 111, z, 6.4, 1.4, d, { solid: false });
+    // balkon: lantai, pagar, balok
+    box(M.trim, q * 47.2, DECK - 1, z, 11.8, 2, d); if (z1 <= 11 || z0 >= 71) box(M.trim, q * 59, DECK - 1, z, 12, 2, d); box(M.wall, q * 53, DECK - 3, z1, 30, 3, 3, { solid: false });
+    box(M.trim, q * 41.8, DECK + 2.2, z, 0.9, 0.5, d); for (let k = 1; k < d / 2; k++) box(M.trim, q * 41.8, DECK + 1, z0 + k * 2, 0.5, 2, 0.5, { solid: false });
+    // dinding luar: jendela kaca setinggi 68 di atas balkon; ruas kelima punya gerbang di bawahnya
+    if (last) box(M.wall, W, 58, z, 6, 120, d + 6); else { box(M.wall, W, door ? 35 : 19.5, z, 6, door ? 13 : 44, g + 1); box(M.trim, W, 41.8, z, 7.4, 1.2, g, { solid: false }); if (door) arc(M.trim, (u) => [W, 21 + 8 * Math.sin(u * Math.PI), z0 + 3.5 + g * u], 9, 7.4, 2.2);
+      arc(M.trim, (u) => [W, 96 + 13 * Math.sin(u * Math.PI) ** 0.8, z0 + 3.5 + g * u], 10, 7, 2.2); box(M.wall, W, 116, z, 6, 9, d, { solid: false }); for (const s of [0, 1]) box(M.wall, W, 107, z0 + 3.5 + (s ? g - 1.3 : 1.3), 5, 14, 2.6, { solid: false });
+      box(M.trim, W, 74, z, 1.6, 66, 1, { solid: false }); for (const y of [62, 82]) box(M.trim, W, y, z, 1.4, 0.8, g, { solid: false });
+      out.quads.push({ mat: M.glass, n: [-q, 0, 0], p: [[z0 + 3, 42], [z1 - 3, 42], [z1 - 3, 111], [z0 + 3, 111]].map(([v, y]) => [W, y, v]) }); }
+  }
+  for (const z of PIERS.slice(0, 6)) { stand(M.wall, W, z, 9, 124, 7, 0); box(M.trim, W, 1.4, z, 11, 3, 9.4); stand(M.wall, q * 76, z, 9, 74, 5, -2, { tone: 0.9 }); box(M.trim, q * 76, 74, z, 10.4, 1.8, 6.4, { solid: false }); stand(M.trim, W, z, 4, 138, 4, 0, { solid: false }); }
+  box(M.wall, W, 58, -13, 6, 120, 8);
+  // tangga ke balkon, menempel di dinding luar: naik dari selatan ke utara
+  for (let i = 0; i < 57; i++) box(M.trim, q * 57.6, (i + 1) * (DECK / 57) - 1.6, 63.6 - i * 0.93, 8, 3.2, 1, { tone: 0.94 + (i % 2) * 0.08 });
+  box(M.trim, q * 57.6, DECK - 1, 10.6, 9, 2, 1.4); box(M.trim, q * 53.2, DECK + 2.2, 38, 0.6, 0.5, 52); for (let k = 0; k < 18; k++) box(M.trim, q * 53.2, DECK + 1, 13 + k * 3, 0.5, 2, 0.5, { solid: false }); box(M.trim, q * 58.5, DECK + 1.4, 71.4, 11, 2.6, 0.7);
+  // atap sisi dan atap luar
+  box(M.roof, q * 61, 127, 47, 30, 1.6, 126, { rot: [0, 0, -q * 0.6], solid: false });
+  for (const [z, d] of [[17, 68], [89, 36]]) box(M.roof, q * 27.5, 169, z, 90, 2, d, { rot: [0, 0, -q * 0.914], solid: false }); if (q < 0) box(M.roof, q * 27.5, 169, 61, 90, 2, 20, { rot: [0, 0, 0.914], solid: false });
+  for (const [z, h, y] of [[11, 46, 92], [51, 52, 92], [94, 46, 92]]) box(M.cloth, q * 33.8, y - h / 2, z, 0.3, h, 5, { solid: false }); // kain panjang di pilar
+  for (const z of [21, 61]) { const x = q * 19, y = 44; for (let i = 0; i < 10; i++) { const a = (i / 10) * Math.PI * 2; box(M.iron, x + Math.cos(a) * 5, y, z + Math.sin(a) * 5, 0.6, 0.9, 3.4, { rot: [0, -a, 0], solid: false }); if (i % 5 === 0) fire(x + Math.cos(a) * 5, y + 0.6, z + Math.sin(a) * 5, 1.5); } box(M.iron, x, y + 57, z, 0.35, 114, 0.35, { solid: false }); for (const a of [0, 1.57]) box(M.iron, x, y, z, 10, 0.4, 0.4, { rot: [0, a, 0], solid: false }); }
+  for (const z of [1, 82]) brazier(q * 44.4, z, DECK, 1); for (const z of [51, 94]) brazier(q * 29, z, 0, 1.5); brazier(q * 51, 69, 0, 1.2);
+  for (const [z, y] of [[56, 13], [36, 25], [14, 39]]) { box(M.iron, q * 63.4, y, z, 1.6, 0.5, 1.4, { solid: false }); fire(q * 63, y + 0.4, z, 1); } // obor di dinding tangga
+}
+// Atap runcing: rusuk di tiap pilar, bidang batu di antaranya, balok puncak
+const N = 11, vault = (u) => { const t = u * Math.PI; return [-38 * Math.cos(t), 134 + 42 * Math.sin(t) ** 0.85]; };
+for (const z of PIERS) arc(M.trim, (u) => [...vault(u), z], 16, 4, 4.6);
+for (const [i, [z0, z1]] of BAYS.entries()) { const z = (z0 + z1) / 2, d = z1 - z0; for (let k = 0; k < N; k++) { if (i === 3 && (k === 7 || k === 8)) continue; const a = vault(k / N), b = vault((k + 1) / N); box(M.wall, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2 + 1.6, z, Math.hypot(a[0] - b[0], a[1] - b[1]) + 1, 1.6, d, { rot: [0, 0, Math.atan2(b[1] - a[1], b[0] - a[0])], solid: false, tone: 0.9 }); }
+  for (const s of [-1, 1]) { const p = (u) => [...vault(u), s > 0 ? z0 + d * u : z1 - d * u]; for (let k = 0; k < 14; k++) { const a = p(k / 14), b = p((k + 1) / 14), h = Math.hypot(b[0] - a[0], b[2] - a[2]), l = Math.hypot(h, b[1] - a[1]); box(M.trim, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2 - 0.4, (a[2] + b[2]) / 2, l * 1.06, 2, 1.8, { rot: [0, -Math.atan2(b[2] - a[2], b[0] - a[0]), Math.atan2(b[1] - a[1], h)], solid: false }); } } }
+box(M.trim, 0, 175, 49, 3, 3, 118, { solid: false }); box(M.wall, 0, 170, RZ, 84, 16, 3.4); box(M.wall, 0, 162, 109, 76, 44, 5);
+for (const [y, w] of [[186, 46], [196, 24]]) { box(M.wall, 0, y, RZ, w, 12, 3.4); box(M.wall, 0, y, 109, w, 12, 5); }
+for (let i = 0; i < 16; i++) box(M.trim, 0, -0.03, -1 + i * 6.8, 0.5, 0.1, 6.2, { solid: false });
+rubble(46, () => [20 + (rnd() - 0.5) * 26, 61 + (rnd() - 0.5) * 24], (k) => 0.25 + k ** 3 * 3.4); // jatuhan dari lubang atap
+box(M.wall, 24, 2, 60, 7, 6, 13, { rot: [0.2, 0.6, 0.3] });
 
 // --- Muka selatan: dua menara, gerbang celah setinggi 70, dan dua penjaga batu ---
 for (const q of [-1, 1]) { const L = q < 0;

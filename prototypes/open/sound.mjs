@@ -7,7 +7,7 @@ import { AREAS, road, worldLand } from './world.mjs';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, rnd = (a, b) => a + Math.random() * (b - a);
 /** Jarak ke The Glass Nave: 0 di dalam aula dan lorongnya. */
-const fromHall = (x, z) => Math.hypot(Math.max(0, Math.abs(x) - 48), Math.max(0, -21 - z, z - 57));
+const fromHall = (x, z) => Math.hypot(Math.max(0, Math.abs(x) - 65), Math.max(0, -16 - z, z - 108));
 /** Hembusan angin 0..1, tidak pernah berulang persis. */
 const wave = (t, s) => 0.5 + 0.25 * Math.sin(t * 0.41 + s) + 0.16 * Math.sin(t * 0.97 + s * 2.3) + 0.09 * Math.sin(t * 2.13 + s * 4.1);
 
@@ -16,7 +16,7 @@ export function groundAt(x, z, y, [rain, snow, sand, ash]) {
   const built = y !== undefined && y > worldLand(x, z) + 0.05, [rx, rz] = AREAS.rainhold.at, way = Math.hypot(x - rx, z - rz) < AREAS.rainhold.map.edge ? pathMask(x - rx, z - rz - OZ) : road(x, z);
   if (built || fromHall(x, z) === 0) return rain > 0.4 ? 'wet' : 'stone';
   if (snow > 0.35) return 'snow'; if (sand > 0.4) return 'sand'; if (ash > 0.4) return 'ash';
-  if (way < 0) return rain > 0.55 ? 'wet' : 'gravel'; if (Math.abs(x) < 4 && z > 57 && z < 146) return 'gravel';
+  if (way < 0) return rain > 0.55 ? 'wet' : 'gravel'; if (Math.abs(x) < 7 && z > 127 && z < 168) return 'gravel';
   return rain > 0.4 ? 'mud' : 'grass';
 }
 
