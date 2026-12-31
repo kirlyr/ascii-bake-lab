@@ -4,6 +4,7 @@ import '@fontsource/cinzel/latin-600.css';
 import { mountChart } from './chart.mjs';
 import { EDGE_ROW, MOOD, SX, SY, bases, shaders } from './shaders.mjs';
 import { solids } from './solid.mjs';
+import { mountSurvey } from './survey.mjs';
 import { mountSound } from './sound.mjs';
 import { mountPicker } from './hero-picker.mjs';
 import { effectShaders, loadWorn, mountEffects } from './wardrobe.mjs';
@@ -21,7 +22,7 @@ const player = { x: 0, y: 0, z: 0, face: 0, gait: 'idle', speed: 0, phase: 0, fa
 const view = { yaw: 0, pitch: 11 * RAD, dist: 12, want: 12, now: 12, focus: [0, 0, 0], idle: 9, eye: [0, 0, 0] }; // yaw 0 = melihat ke utara, + ke timur
 const areaAt = (x, z) => Object.values(AREAS).find((a) => Math.hypot(x - a.at[0], z - a.at[1]) < a.map.edge), body = solids(worldLand, (x, z) => areaAt(x, z)?.map ?? {}, LIMIT);
 /** Potongan dunia yang sudah dimuat: lima area dan penghubungnya. */
-const pieces = new Map(), moods = [0, 0, 0, 0]; let progs, hero, effects, chart, here = '', target = null, time = 0, destination = null, rush = 1, lit = [], prevBase = null;
+const pieces = new Map(), moods = [0, 0, 0, 0]; let progs, hero, effects, chart, survey, here = '', target = null, time = 0, destination = null, rush = 1, lit = [], prevBase = null;
 
 function program(vs, fs) {
   const p = gl.createProgram();
@@ -71,12 +72,12 @@ function drawShadow(L) {
 const pause = (ms) => new Promise((f) => setTimeout(f, ms)), has = (name) => MESH[`./maps/${name}.mesh`] && MAPS[`./maps/${name}.map.mjs`];
 async function buildPrograms() {
   const links = await Promise.all(Object.entries(LINKS).map(async ([name, l]) => ({ ...l, to: AREAS[l.to].id, map: MAPS[`./maps/${name}.map.mjs`] ? (await MAPS[`./maps/${name}.map.mjs`]()).default : null }))), S = shaders({ areas: Object.values(AREAS), fade: FADE, links });
-  progs = Object.fromEntries([['mesh', 'MESH_VERT', 'MESH_FRAG'], ['depth', 'DEPTH_VERT', 'DEPTH_FRAG'], ['sky', 'FULL_VERT', 'SKY_FRAG'], ['cell', 'FULL_VERT', 'CELL_FRAG'], ['screen', 'FULL_VERT', 'SCREEN_FRAG'], ['hero', 'HERO_VERT', 'HERO_FRAG'], ['mote', 'MOTE_VERT', 'MOTE_FRAG'], ['grass', 'GRASS_VERT', 'GRASS_FRAG'], ['splash', 'SPLASH_VERT', 'MOTE_FRAG']].map(([k, v, f]) => [k, program(S[v], S[f])])); progs.effect = program(...effectShaders(SX, SY)); effects = mountEffects(gl);
+  progs = Object.fromEntries([['mesh', 'MESH_VERT', 'MESH_FRAG'], ['depth', 'DEPTH_VERT', 'DEPTH_FRAG'], ['sky', 'FULL_VERT', 'SKY_FRAG'], ['cell', 'FULL_VERT', 'CELL_FRAG'], ['screen', 'FULL_VERT', 'SCREEN_FRAG'], ['plain', 'FULL_VERT', 'PLAIN_FRAG'], ['hero', 'HERO_VERT', 'HERO_FRAG'], ['mote', 'MOTE_VERT', 'MOTE_FRAG'], ['grass', 'GRASS_VERT', 'GRASS_FRAG'], ['splash', 'SPLASH_VERT', 'MOTE_FRAG']].map(([k, v, f]) => [k, program(S[v], S[f])])); progs.effect = program(...effectShaders(SX, SY)); effects = mountEffects(gl);
 }
 /** Unduh satu area atau penghubung lalu letakkan di dunia. */
 async function load(name) {
   if (pieces.has(name) || !has(name)) return; const area = AREAS[name], { at } = area ?? LINKS[name], m = area ? area.map : (await MAPS[`./maps/${name}.map.mjs`]()).default, raw = await loadMesh(await MESH[`./maps/${name}.mesh`]()); await pause(30);
-  const L = { name, at, map: m, area: area ? area.id : 6, vao: raw.vao, indices: raw.indices, range: raw.range, sunny: name === 'reach', base: bases(m), fires: raw.fires.map(([x, y, z, k]) => [x + at[0], y, z + at[1], k]) };
+  const L = { name, at, map: m, area: area ? area.id : 6, vao: raw.vao, indices: raw.indices, soil: raw.soil, range: raw.range, sunny: name === 'reach', base: bases(m), fires: raw.fires.map(([x, y, z, k]) => [x + at[0], y, z + at[1], k]) };
   body.add(raw.solid, at); await pause(30); Object.assign(L, drawShadow(L)); pieces.set(name, L); casters.clear();
 }
 // Peta bayangan tetap per benda, jadi bayangannya tidak pernah berganti saat berjalan: dua potongan bulan terdekat, dan matahari.
@@ -99,9 +100,11 @@ function makeTile(i, j) {
   const vao = gl.createVertexArray(), vb = gl.createBuffer(), ib = gl.createBuffer(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, V, gl.STATIC_DRAW); gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, ib); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, new Uint16Array(I), gl.STATIC_DRAW); attributes(); gl.bindVertexArray(null);
   return { vao, vb, ib, count: I.length, at: [X, Z], mid: [X + TILE / 2, (lo + hi) / 2, Z + TILE / 2], far: Math.hypot(TILE / 2, (hi - lo) / 2, TILE / 2) };
 }
+/** Pusat gambar: tokoh, atau tengah blueprint. */
+const middle = () => (survey?.look === 'plan' ? survey.plan : player);
 /** Siapkan petak di sekitar tokoh, yang terdekat dulu; paling banyak `most` per panggilan. */
 function pave(most) {
-  const ci = Math.floor(player.x / TILE), cj = Math.floor(player.z / TILE), n = Math.ceil(SEE / TILE), need = [];
+  const player = middle(), ci = Math.floor(player.x / TILE), cj = Math.floor(player.z / TILE), n = Math.ceil(SEE / TILE), need = [];
   for (let j = cj - n; j <= cj + n; j++) for (let i = ci - n; i <= ci + n; i++) { const d = Math.hypot((i + 0.5) * TILE - player.x, (j + 0.5) * TILE - player.z); if (d < SEE + 60 && !tiles.has(`${i},${j}`)) need.push([d, i, j]); }
   need.sort((a, b) => a[0] - b[0]).slice(0, most).forEach(([, i, j]) => tiles.set(`${i},${j}`, makeTile(i, j)));
   if (tiles.size > 110) for (const [k, t] of tiles) if (!t.empty && Math.hypot(t.mid[0] - player.x, t.mid[2] - player.z) > SEE + 200) { gl.deleteVertexArray(t.vao); gl.deleteBuffer(t.vb); gl.deleteBuffer(t.ib); tiles.delete(k); casters.delete(k); }
@@ -178,6 +181,12 @@ function camera(dt) {
   for (const q of lit) q.k = clamp(q.k + (best.includes(q.f) ? dt : -dt) * 2, 0, 1); lit = lit.filter((q) => q.k > 0 || best.includes(q.f)); for (const q of best) if (lit.length < 4 && !lit.some((o) => o.f === q)) lit.push({ f: q, k: time < 0.2 ? 1 : 0 });
 }
 
+/** Kamera blueprint: tepat di atas, tanpa perspektif, utara di atas layar. */
+function above() {
+  const { x, z, half } = survey.plan, H = 330, ty = half / H, w = canvas.width / canvas.height * half; view.eye = [x, H, z];
+  view.axes = { f: [0, -1, 0], r: [1, 0, 0], u: [0, 0, -1], tx: w / H, ty, vp: new Float32Array([1 / w, 0, 0, 0, 0, 0, -1 / 400, 0, 0, -1 / half, 0, 0, -x / w, z / half, H / 400 - 1, 1]) };
+}
+
 // --- Gambar ---
 function resize(cw, ch) {
   const w = canvas.width, h = canvas.height, cols = Math.ceil(w / cw) + 2, rows = Math.ceil(h / ch) + 2; if (target && target.cols === cols && target.rows === rows && target.cw === cw) return;
@@ -189,27 +198,31 @@ function resize(cw, ch) {
 }
 const bind = (unit, t) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); };
 function render() {
-  const w = canvas.width, h = canvas.height, dpr = w / stage.clientWidth, cw = Math.max(5, Math.round((coarse ? 5.5 : 6) * dpr)), ch = Math.round(cw * 1.62); resize(cw, ch);
-  const { cols, rows, W, H } = target, a = view.axes, fl = (h / 2) / a.ty, ox = view.yaw * fl, oy = -view.pitch * fl, base = [Math.floor(ox / cw), Math.floor(oy / ch)], fx = Math.floor(ox - base[0] * cw), fy = Math.floor(oy - base[1] * ch), iw = cols * cw, ih = rows * ch, t = reduced ? 3 : time;
+  const w = canvas.width, h = canvas.height, dpr = w / stage.clientWidth, bare = survey.look !== 'letters', plan = survey.look === 'plan', cw = bare ? SX * Math.max(1, Math.round(dpr)) : Math.max(5, Math.round((coarse ? 5.5 : 6) * dpr)), ch = bare ? (cw / SX) * SY : Math.round(cw * 1.62), mid = middle(); resize(cw, ch);
+  const { cols, rows, W, H } = target, a = view.axes, fl = (h / 2) / a.ty, ox = plan ? 0 : view.yaw * fl, oy = plan ? 0 : -view.pitch * fl, base = [Math.floor(ox / cw), Math.floor(oy / ch)], fx = Math.floor(ox - base[0] * cw), fy = Math.floor(oy - base[1] * ch), iw = cols * cw, ih = rows * ch, t = reduced ? 3 : time;
   const grid = [w / iw, h / ih, (w + 2 * fx) / iw - 1, (h + 2 * fy) / ih - 1], flick = (i) => (reduced ? 1 : 1 + Math.sin(t * 9 + i * 4) * 0.07 + Math.sin(t * 23 + i * 9) * 0.05);
   const fire = new Float32Array(16); lit.forEach(({ f, k }, i) => fire.set([f[0], f[1] + 0.6, f[2], f[3] * k * flick(i)], i * 4));
   const use = ({ p, u }) => {
     gl.useProgram(p); for (const [k, v] of Object.entries(UNIT)) if (u[k]) gl.uniform1i(u[k], v);
     if (u.uVP) gl.uniformMatrix4fv(u.uVP, false, a.vp); gl.uniform3fv(u.uEye ?? null, view.eye); gl.uniform3fv(u.uRight ?? null, a.r); gl.uniform3fv(u.uUp ?? null, a.u); gl.uniform3fv(u.uFwd ?? null, a.f);
-    gl.uniform4fv(u.uMood ?? null, moods); gl.uniform3fv(u.uZenith ?? null, air.zenith); gl.uniform3fv(u.uClouds ?? null, air.clouds); gl.uniform3fv(u.uMoonCol ?? null, air.moon); gl.uniform3fv(u.uSunCol ?? null, air.sun); gl.uniform2f(u.uAir ?? null, air.stars, air.fog); gl.uniform3fv(u.uMoon ?? null, MOON); gl.uniform3fv(u.uSunny ?? null, SUN); gl.uniform3f(u.uHero ?? null, player.x, player.y, player.z); gl.uniform4fv(u.uFire ?? null, fire); gl.uniform1f(u.uTime ?? null, t); gl.uniform2f(u.uLens ?? null, a.tx, a.ty); gl.uniform4fv(u.uGrid ?? null, grid); gl.uniform4f(u.uView ?? null, fx, fy, cw, ch); return u;
+    gl.uniform4fv(u.uMood ?? null, moods); gl.uniform3fv(u.uZenith ?? null, air.zenith); gl.uniform3fv(u.uClouds ?? null, air.clouds); gl.uniform3fv(u.uMoonCol ?? null, air.moon); gl.uniform3fv(u.uSunCol ?? null, air.sun); gl.uniform2f(u.uAir ?? null, air.stars, air.fog); gl.uniform3fv(u.uMoon ?? null, MOON); gl.uniform3fv(u.uSunny ?? null, SUN); gl.uniform3f(u.uHero ?? null, player.x, player.y, player.z); gl.uniform4fv(u.uFire ?? null, fire); gl.uniform1f(u.uTime ?? null, t); gl.uniform2f(u.uLens ?? null, a.tx, a.ty); gl.uniform4fv(u.uGrid ?? null, grid); gl.uniform4f(u.uView ?? null, fx, fy, cw, ch); gl.uniform1i(u.uLook ?? null, plan ? 2 : +bare); gl.uniform1f(u.uCut ?? null, 1e4); return u;
   };
   gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL); gl.bindFramebuffer(gl.FRAMEBUFFER, target.scene); gl.viewport(0, 0, W, H); gl.clear(gl.DEPTH_BUFFER_BIT);
-  { const u = use(progs.mesh), seen = ([x, y, z], r) => { const v = [x - view.eye[0], y - view.eye[1], z - view.eye[2]], d = dot(v, a.f), sx = Math.hypot(1, a.tx), sy = Math.hypot(1, a.ty); return d > -r && Math.abs(dot(v, a.r)) - d * a.tx < r * sx && Math.abs(dot(v, a.u)) - d * a.ty < r * sy; }; gl.enable(gl.CULL_FACE);
-    const near = [...pieces.values()].map((p) => [Math.hypot(p.at[0] - player.x, p.at[1] - player.z), p]).filter(([d, p]) => d < p.range + 300 && seen([p.at[0], 20, p.at[1]], p.range * 1.2 + 40)).sort((p, q) => p[0] - q[0]);
-    for (const [, p] of near) { gl.uniform3f(u.uAt, p.at[0], 0, p.at[1]); gl.uniform1i(u.uArea, p.area); gl.uniform3fv(u.uBase, p.base); shine(p.name, ...p.at, u); gl.bindVertexArray(p.vao); gl.drawElements(gl.TRIANGLES, p.indices, gl.UNSIGNED_INT, 0); }
-    gl.uniform1i(u.uArea, 5); gl.uniform3fv(u.uBase, wildBase); for (const [k, t] of tiles) if (!t.empty && Math.hypot(t.mid[0] - player.x, t.mid[2] - player.z) < SEE + 60 && seen(t.mid, t.far)) { gl.uniform3f(u.uAt, t.at[0], 0, t.at[1]); shine(k, t.mid[0], t.mid[2], u); gl.bindVertexArray(t.vao); gl.drawElements(gl.TRIANGLES, t.count, gl.UNSIGNED_SHORT, 0); }
+  { const u = use(progs.mesh), seen = ([x, y, z], r) => { if (plan) return true; const v = [x - view.eye[0], y - view.eye[1], z - view.eye[2]], d = dot(v, a.f), sx = Math.hypot(1, a.tx), sy = Math.hypot(1, a.ty); return d > -r && Math.abs(dot(v, a.r)) - d * a.tx < r * sx && Math.abs(dot(v, a.u)) - d * a.ty < r * sy; }; gl.enable(gl.CULL_FACE);
+    const near = [...pieces.values()].map((p) => [Math.hypot(p.at[0] - mid.x, p.at[1] - mid.z), p]).filter(([d, p]) => d < p.range + 300 && seen([p.at[0], 20, p.at[1]], p.range * 1.2 + 40)).sort((p, q) => p[0] - q[0]);
+    for (const [, p] of near) { gl.uniform3f(u.uAt, p.at[0], 0, p.at[1]); gl.uniform1i(u.uArea, p.area); gl.uniform3fv(u.uBase, p.base); shine(p.name, ...p.at, u); gl.bindVertexArray(p.vao); if (!plan) { gl.drawElements(gl.TRIANGLES, p.indices, gl.UNSIGNED_INT, 0); continue; } // blueprint: benda dipotong, tanah tidak
+      const [from, n] = p.soil, end = from + n; if (n) gl.drawElements(gl.TRIANGLES, n, gl.UNSIGNED_INT, from * 4); gl.uniform1f(u.uCut, survey.plan.cut); gl.drawElements(gl.TRIANGLES, from, gl.UNSIGNED_INT, 0); if (p.indices > end) gl.drawElements(gl.TRIANGLES, p.indices - end, gl.UNSIGNED_INT, end * 4); gl.uniform1f(u.uCut, 1e4); }
+    gl.uniform1i(u.uArea, 5); gl.uniform3fv(u.uBase, wildBase); for (const [k, t] of tiles) if (!t.empty && Math.hypot(t.mid[0] - mid.x, t.mid[2] - mid.z) < SEE + 60 && seen(t.mid, t.far)) { gl.uniform3f(u.uAt, t.at[0], 0, t.at[1]); shine(k, t.mid[0], t.mid[2], u); gl.bindVertexArray(t.vao); gl.drawElements(gl.TRIANGLES, t.count, gl.UNSIGNED_SHORT, 0); }
     gl.disable(gl.CULL_FACE); const v = use(progs.grass); gl.uniform3fv(v.uAt, AT); gl.uniform3fv(v.uBase, wildBase); target.seen = [];
-    for (const [k, c] of cells) { c.mid[1] = c.y; if (!c.n || !seen(c.mid, CELL * 0.9)) continue; target.seen.push(c); shine(`g${k}`, c.mid[0], c.mid[2], v); gl.bindVertexArray(c.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, 9, c.n); }
+    if (!bare) for (const [k, c] of cells) { c.mid[1] = c.y; if (!c.n || !seen(c.mid, CELL * 0.9)) continue; target.seen.push(c); shine(`g${k}`, c.mid[0], c.mid[2], v); gl.bindVertexArray(c.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, 9, c.n); }
     gl.bindVertexArray(null); for (const i of [2, 8, 9]) bind(i, noShadow); }
   gl.depthMask(false); use(progs.sky); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.DEPTH_TEST);
+  if (bare) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); bind(3, target.tex[0]); bind(4, target.tex[1]); gl.uniform4f(use(progs.plain).uCell, cw, ch, fx, fy); gl.drawArrays(gl.TRIANGLES, 0, 3); if (plan) return; }
+  else {
   const on = (target.flip ^= 1), was = on ^ 1; gl.bindFramebuffer(gl.FRAMEBUFFER, target.cells[on]); gl.viewport(0, 0, cols, rows); bind(6, null); bind(7, null); bind(5, target.glyph[was]); bind(3, target.tex[0]); bind(4, target.tex[1]);
   { const u = use(progs.cell); gl.uniform4i(u.uCells, cols, rows, prevBase ? base[0] - prevBase[0] : 0, prevBase ? base[1] - prevBase[1] : 0); gl.uniform2i(u.uBase, ...base); gl.uniform1f(u.uKeep, prevBase ? 1 : 0); gl.drawArrays(gl.TRIANGLES, 0, 3); prevBase = base; }
   bind(5, null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); bind(6, target.ink[on]); bind(7, target.glyph[on]); { const u = use(progs.screen); gl.uniform4f(u.uCell, cw, ch, fx, fy); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+  }
   // Tokoh
   const { header: H0 } = hero, clip = H0.clips[player.gait], look = Math.atan2(view.eye[0] - player.x, view.eye[2] - player.z), v = ((Math.round((player.face - look) / (TAU / 16)) % 16) + 16) % 16, frame = clip.start + v * clip.count + (Math.floor(reduced ? 0 : player.phase) % clip.count);
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); const ppu = fl / Math.max(1, view.now); let letter = 0.024; while (letter * ppu < 4.6 * Math.min(dpr, 1.5)) letter *= 1.25;
@@ -221,7 +234,7 @@ function render() {
     // Api yang dekat saja; urutannya tetap, supaya nyalanya tidak melompat. Cuaca menebal bersama bobot areanya, bisa dua sekaligus.
     const fires = [...pieces.values()].flatMap((q) => q.fires).map((f, i) => [Math.hypot(f[0] - player.x, f[2] - player.z), i, f]).filter((q) => q[0] < 260).sort((p, q) => p[0] - q[0]).slice(0, 32).sort((p, q) => p[1] - q[1]).map((q) => q[2]), all = new Float32Array(128); fires.forEach((f, i) => all.set(f, i * 4)); gl.uniform4fv(u.uAll, all); gl.uniform1f(u.uAmount, 1);
     if (fires.length) draw(0, fires.length, fires.length * (coarse ? 50 : 85)); if (Math.hypot(player.x, player.z) < 90) draw(2, 0, coarse ? 160 : 300);
-    if (!reduced) moods.forEach((w, i) => { const k = smooth(0.06, 1, w) ** 1.15; if (k > 0.004) { gl.uniform1f(u.uAmount, k); draw(3, i + 1 === 3 ? 4 : i + 1 === 4 ? 3 : i + 1, Math.ceil((coarse ? 800 : 1500) * [5, 2.4, 1.6, 1.4][i] * k)); } }); }
+    if (!reduced && !bare) moods.forEach((w, i) => { const k = smooth(0.06, 1, w) ** 1.15; if (k > 0.004) { gl.uniform1f(u.uAmount, k); draw(3, i + 1 === 3 ? 4 : i + 1 === 4 ? 3 : i + 1, Math.ceil((coarse ? 800 : 1500) * [5, 2.4, 1.6, 1.4][i] * k)); } }); }
   if (moods[0] > 0.12 && !reduced) { const u = use(progs.splash); gl.uniform1f(u.uPx, (3.6 * dpr) / h); for (const c of target.seen) { gl.bindVertexArray(c.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, c.n); } gl.bindVertexArray(null); }
   { // papan arah di dekat tokoh
     let best = null; for (const p of pieces.values()) for (const g of p.map.signs ?? []) { const d = Math.hypot(g.x - player.x, g.z - player.z); if (d < g.r && (!best || d < best[0])) best = [d, g, p.map.signs.filter((o) => o.x === g.x && o.z === g.z).map((o) => o.text)]; }
@@ -240,7 +253,7 @@ function tune(ms) {
 const size = () => { const dpr = Math.min(devicePixelRatio || 1, SHARP[pace.level]), w = Math.round(stage.clientWidth * dpr), h = Math.round(stage.clientHeight * dpr); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } };
 let last = 0, halted = false;
 const sound = mountSound();
-function frame(now) { if (halted) return; requestAnimationFrame(frame); if (!chart.isOpen) tune(now - last); const dt = Math.min(0.05, (now - last) / 1000); last = now; time += dt; chart.update({ x: player.x, z: player.z, face: player.face, yaw: view.yaw }); if (chart.isOpen) { if (stick.on) dropStick(); destination = null; return; } size(); update(dt); mood(); pave(1); plant(1); camera(dt); sound.update({ x: player.x, y: player.y, z: player.z, yaw: view.yaw, moods, gait: player.gait, phase: player.phase, fires: lit.map((q) => q.f) }); render(); }
+function frame(now) { if (halted) return; requestAnimationFrame(frame); if (!chart.isOpen) tune(now - last); const dt = Math.min(0.05, (now - last) / 1000); last = now; time += dt; chart.update({ x: player.x, z: player.z, face: player.face, yaw: view.yaw }); if (chart.isOpen) { if (stick.on) dropStick(); destination = null; return; } size(); if (survey.isOpen) { if (stick.on) dropStick(); destination = null; const n = tiles.size; pave(4); if (tiles.size !== n) survey.touch(); if (survey.stale) { above(); render(); survey.draw(); } return; } update(dt); mood(); pave(1); plant(1); camera(dt); sound.update({ x: player.x, y: player.y, z: player.z, yaw: view.yaw, moods, gait: player.gait, phase: player.phase, fires: lit.map((q) => q.f) }); render(); }
 
 // --- Masukan ---
 const KEYS = { arrowup: 'w', arrowdown: 's', arrowleft: 'a', arrowright: 'd', w: 'w', a: 'a', s: 's', d: 'd', q: 'q', e: 'e', shift: 'shift' }, zoomBy = (k) => { view.want = clamp(view.want * k, NEAR, FAR); $('in').disabled = view.want <= NEAR; $('out').disabled = view.want >= FAR; };
@@ -276,12 +289,12 @@ async function start() {
   const name = window.__map ?? new URLSearchParams(location.search).get('map') ?? 'nave', first = AREAS[name]; if (!first) throw new Error(`Unknown map: ${name}`);
   noShadow = texture(2, gl.DEPTH_COMPONENT16, 1, 1, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
   [, hero] = await Promise.all([buildPrograms(), loadWorn(gl), document.fonts.load('700 40px "JetBrains Mono"')]); await load(name);
-  buildAtlas(); const s = first.map.start; place({ ...s, x: s.x + first.at[0], z: s.z + first.at[1] }); view.pitch = (s.pitch ?? 6) * RAD; chart = mountChart(); mountPicker(wear); size(); mood(); pave(999); plant(999); camera(1);
+  buildAtlas(); const s = first.map.start; place({ ...s, x: s.x + first.at[0], z: s.z + first.at[1] }); view.pitch = (s.pitch ?? 6) * RAD; chart = mountChart(); survey = mountSurvey({ body, land: worldLand, player, go: (x, z, y) => place({ x, z, y }) }); mountPicker(wear); size(); mood(); pave(999); plant(999); camera(1);
   const order = [...Object.keys(AREAS), ...Object.keys(LINKS)].filter((n) => n !== name).sort((a, b) => { const d = (n) => Math.hypot((AREAS[n] ?? LINKS[n]).at[0] - player.x, (AREAS[n] ?? LINKS[n]).at[1] - player.z); return d(a) - d(b); });
   whole = (async () => { for (const n of order) await load(n).catch((e) => console.error(`${n}: ${e.message}`)); })();
   requestAnimationFrame((t) => { last = t; frame(t); $('loading').classList.add('done'); });
 }
 // Untuk pemeriksaan otomatis (check.mjs) dan gambar contoh.
 const wear = async (l) => { const was = hero; hero = await loadWorn(gl, l); was.dispose(); };
-window.__open = { get hero() { return hero; }, wear, player, view, keys, pace, pieces, tiles, body, moods, air, AREAS, place, get whole() { return whole; }, land: worldLand, get here() { return here; }, get chart() { return chart; }, halt: () => (halted = true), get ready() { return $('loading').classList.contains('done'); }, set rush(v) { rush = v; }, go: (p) => (destination = p), step(n = 1, dt = 0.05) { size(); for (let i = 0; i < n; i++) { time += dt; update(dt); camera(dt); } mood(); pave(999); plant(999); render(); chart.update({ x: player.x, z: player.z, face: player.face, yaw: view.yaw }); return { x: player.x, y: player.y, z: player.z, gait: player.gait, error: gl.getError() }; }, draw: () => { size(); mood(); pave(999); plant(999); camera(0.001); render(); gl.finish(); }, get size() { return [canvas.width, canvas.height, target?.cols, target?.rows]; } };
+window.__open = { get survey() { return survey; }, get hero() { return hero; }, wear, player, view, keys, pace, pieces, tiles, body, moods, air, AREAS, place, get whole() { return whole; }, land: worldLand, get here() { return here; }, get chart() { return chart; }, halt: () => (halted = true), get ready() { return $('loading').classList.contains('done'); }, set rush(v) { rush = v; }, go: (p) => (destination = p), step(n = 1, dt = 0.05) { size(); for (let i = 0; i < n; i++) { time += dt; update(dt); camera(dt); } mood(); pave(999); plant(999); render(); chart.update({ x: player.x, z: player.z, face: player.face, yaw: view.yaw }); return { x: player.x, y: player.y, z: player.z, gait: player.gait, error: gl.getError() }; }, draw: () => { size(); mood(); pave(999); plant(999); camera(0.001); render(); gl.finish(); }, get size() { return [canvas.width, canvas.height, target?.cols, target?.rows]; } };
 start().catch(fail);

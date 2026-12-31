@@ -85,3 +85,8 @@ sound.update({ x, y, z, yaw, moods, gait, phase, fires }); // tiap gambar; moods
 - Cuaca mengikuti `moods`, jadi berubah pelan seperti gambarnya. Jenis langkah dipilih `groundAt` (batu, kerikil, rumput, salju, pasir, abu, basah).
 - Musik: satu tema (`THEME`). The Glass Nave memainkannya utuh, tipis, dan teredam dari luar temboknya. Wilayah lain hanya sepotong lalu diam lama; di jalan tanpa musik.
 - Menilai tanpa dunia 3D: `npm run dev` lalu `/prototypes/open/listen.html` (geser penanda di peta, atur keras tiap lapisan).
+
+## Alat periksa (survey.mjs)
+- **V** = dunia tanpa huruf (cahaya siang rata), **B** = blueprint tiap area dari atas. Bentuknya mesh yang sama dengan dunia huruf.
+- Blueprint: "Cut height" memotong benda pada ketinggian itu; isi krem = kotak tabrakan yang terpotong. "Mark ground the hero cannot reach" menandai merah petak yang tidak bisa didatangi dengan berjalan dari titik mulai area. Klik = pin + koordinat lokal area (sama dengan angka di `maps/*.scene.mjs`), "Put hero here" memindahkan tokoh.
+- Header mesh punya `soil: [awal, jumlah]` = indeks tanah, supaya potongan tidak menghapus bukit.

@@ -88,14 +88,16 @@ export function bake(map, { boxes = [], quads = [], fires = [], solids = [], sce
       const a = k, b = (k + 1) % 3, c = (k + 2) % 3, q = mid(p[a], p[b]), s = mid(n[a], n[b]), l = Math.hypot(...s) || 1, w = s.map((v) => v / l); cut([p[a], q, p[c]], [n[a], w, n[c]], m, t, deep + 1); cut([q, p[b], p[c]], [w, n[b], n[c]], m, t, deep + 1);
     };
     for (const t of tris) cut(t.p, t.n, t.mat, t.tone, 0); }
+  const soil = [I.length, 0]; // potongan indeks milik tanah, supaya blueprint bisa memotong benda tanpa memotong bukit
   if (ground) { const G = map.grid ?? 2.2, N = Math.ceil((map.edge + 6) / G), id = new Map(), land = landAt; // tanah area, sampai sedikit di luar tepinya
     for (let j = -N; j <= N; j++) for (let i = -N; i <= N; i++) { const x = i * G, z = j * G; if (Math.hypot(x, z) > map.edge + 6) continue; const e = 0.7, nx = land(x - e, z) - land(x + e, z), nz = land(x, z - e) - land(x, z + e), l = Math.hypot(nx, 2 * e, nz), [mat, tone] = map.cover?.(x, z) ?? [M.ground, 1]; id.set(`${i},${j}`, vertex([x, land(x, z), z], [nx / l, (2 * e) / l, nz / l], mat, tone, true, road(x + ox, z + oz))); }
     for (let j = -N; j < N; j++) for (let i = -N; i < N; i++) { const k = [[0, 0], [0, 1], [1, 1], [1, 0]].map(([a, b]) => id.get(`${i + a},${j + b}`)); if (k.every((v) => v !== undefined)) quad(...k); } }
+  soil[1] = I.length - soil[0];
   for (const { mat, n, p, tone = 1 } of quads) { const k = p.map((q) => vertex(q, n, mat, tone, false)); quad(...k); quad(...[...k].reverse()); } // bidang datar besar: air, kaca
 
   const V = new ArrayBuffer(P.length * 16), D = new DataView(V), q8 = (v) => Math.round(Math.max(0, Math.min(1, v)) * 255), f2 = (v) => +v.toFixed(3);
   P.forEach(([x, y, z, mat, tone, nx, ny, nz, sky, vis, k], i) => { const o = i * 16; [x, y, z].forEach((v, k) => D.setInt16(o + k * 2, Math.round(v * 128), true)); D.setUint8(o + 6, mat); D.setUint8(o + 7, q8(tone / 1.5)); [nx, ny, nz].forEach((v, k) => D.setInt8(o + 8 + k, Math.round(v * 127))); D.setUint8(o + 12, q8(sky)); D.setUint8(o + 13, q8(vis)); D.setUint8(o + 14, q8((k + 2) / 42)); });
   const solid = [...boxes.filter((b) => b.solid), ...solids.map((s) => ({ ghost: s.ghost, c: s.c, h: s.h, r: s.r ?? euler(s.rot ?? []) }))].map(({ c, h, r, mat, ghost }) => [...c, ...h, ...r, ghost ? 2 : +(mat === M.rose)].map(f2));
-  const head = Buffer.from(JSON.stringify({ vertices: P.length, indices: I.length, fires: fires.map((f) => f.map(f2)), solid, range })), pad = Buffer.alloc((4 - (head.length % 4)) % 4, 32), len = Buffer.alloc(4); len.writeUInt32LE(head.length + pad.length);
+  const head = Buffer.from(JSON.stringify({ vertices: P.length, indices: I.length, fires: fires.map((f) => f.map(f2)), solid, range, soil })), pad = Buffer.alloc((4 - (head.length % 4)) % 4, 32), len = Buffer.alloc(4); len.writeUInt32LE(head.length + pad.length);
   return { file: gzipSync(Buffer.concat([len, head, pad, Buffer.from(V), Buffer.from(new Uint32Array(I).buffer)]), { level: 9 }), note: `${shown.length} boxes, ${tris.length} source triangles, ${P.length} vertices, ${I.length / 3} triangles, ${solid.length} solids, ${fires.length} fires` };
 }

@@ -26,7 +26,7 @@ precision highp float;precision highp int;precision highp sampler2D;precision hi
 uniform mat4 uVP;uniform mat4 uSuns[3];uniform vec3 uCast;/* peta bayangan yang terpasang: bulan, bulan, matahari */ uniform vec3 uEye,uRight,uUp,uFwd,uMoon,uSunny,uHero;
 uniform vec4 uMood;uniform vec3 uZenith,uClouds,uMoonCol,uSunCol;uniform vec2 uAir;/* bintang, kabut */ uniform vec4 uFire[4];uniform float uTime;
 uniform vec2 uLens;   // tangen setengah sudut pandang x, y
-uniform sampler2DShadow uShadow,uShadowB,uShadowS;
+uniform sampler2DShadow uShadow,uShadowB,uShadowS;uniform int uLook;/* 0 huruf, 1 polos, 2 blueprint */ uniform float uCut;
 vec4 gW;
 float h21(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float h31(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
@@ -148,7 +148,8 @@ in vec3 vP;in vec3 vN;in vec2 vL;flat in int vM;in float vT;in float vK;uniform 
 ${GROUND}void main(){
   gW=areas(vP.xz);int area=uArea;
   vec3 p=vP,n=normalize(vN),v=normalize(uEye-p);int m=vM;float dist=length(uEye-p),px=dist*uLens.y*.012,d=1.;vec3 hue=vec3(1.),glow=vec3(0.);
-  if(m==12){vec3 w=uHero+vec3(0.,1.6,0.)-uEye;float l=length(w),t=dot(p-uEye,w)/l;if(t<l-.8&&length(p-uEye-w/l*t)<1.2+.16*t)discard;} // daun di depan kamera tidak menutupi tokoh
+  if(uLook==2&&p.y>uCut)discard;if(uLook>0&&(m==8||m==10)){vec3 c=vec3(.10,.24,.34);if(m==10){if(!inRose(p.xy))discard;vec4 g=glass(p.xy,.6);if(g.a<.5)discard;c=g.rgb;}o0=vec4(sqrt(clamp(c,0.,1.8)/1.8),float(m)/255.);o1=vec4(.5,1.,enc(packD(dist)));return;}
+  if(m==12&&uLook==0){vec3 w=uHero+vec3(0.,1.6,0.)-uEye;float l=length(w),t=dot(p-uEye,w)/l;if(t<l-.8&&length(p-uEye-w/l*t)<1.2+.16*t)discard;} // daun di depan kamera tidak menutupi tokoh
   if(m==9&&inRose(p.xy))discard;
   if(m==10){if(!inRose(p.xy))discard;vec4 g=glass(p.xy,smoothstep(30.,75.,dist));if(g.a<.5)discard;bool inside=uEye.z>-16.7;vec3 c=g.rgb*(inside?.86:.30)+.008;if(!inside)c+=vec3(.05,.06,.08);c=mix(c,fog(c,p),.8)+shaft(p)*.6;o0=vec4(sqrt(clamp(c,0.,1.8)/1.8),10./255.);o1=vec4(.5,.5,enc(packD(dist)));return;}
   if(m==8){vec2 w=p.xz;vec3 q=normalize(vec3((vn(w*vec2(.5,1.1)+uTime*.35)-.5)*.13+(vn(w*1.7-uTime*.4)-.5)*.05,1.,(vn(w*vec2(.6,1.3)+9.-uTime*.3)-.5)*.13)),r=reflect(-v,q);r.y=abs(r.y);float f=.18+.82*pow(1.-max(0.,dot(v,q)),3.);
@@ -171,6 +172,7 @@ ${GROUND}void main(){
   else if(m==21){d=.5;glow=vec3(1.7,.62,.14)*(.6+.6*vn(p.xz*1.7+uTime*.4));}
   else if(m==5)d=.45+.6*vn(vec2(p.x*9.+p.z*9.,p.y*2.));else if(m==6)d=.55+.6*vn(p.xz*5.+p.y*2.);
   lay(m,p,n,dist,px,d,hue,glow,uArea,uAt,vK,area);
+  if(uLook>0){vec3 c=uBase[m]*hue*vT*(.34+.86*max(0.,dot(n,vec3(.42,.80,-.43)))+.13*n.x)*(.45+.55*d)*mix(.55,1.,vL.x)+glow*.35;c/=1.+.45*max(c.r,max(c.g,c.b));c*=1.25;if(uLook==2&&m!=2){float y=p.y/2.;c*=1.-.35*smoothstep(1.5,.5,abs(fract(y+.5)-.5)/max(1e-4,fwidth(y)))*step(.7,n.y);}if(m>=24)m+=4*area;o0=vec4(sqrt(clamp(c,0.,1.8)/1.8),float(m)/255.);o1=vec4(n.x*.5+.5,n.y*.5+.5,enc(packD(dist)));return;} // cahaya siang rata, tanpa kabut dan bayangan
   if(m==8&&gW.x>.05)glow+=vec3(.42,.50,.62)*ripple(p.xz)*gW.x*smoothstep(45.,15.,dist);
   vec2 on=lamps(gW.z),sh=vec2(on.x>0.&&dot(n,uMoon)>0.?moonlit(p,normalize(vN)):0.,on.y>0.&&dot(n,uSunny)>0.?sunlit(p,normalize(vN)):0.);
   vec2 s=uHero.xz-p.xz,ld=normalize(on.x>=on.y?uMoon.xz:uSunny.xz);float al=dot(s,ld),shade=1.-.8*step(0.,al)*smoothstep(.42,.18,length(s-ld*al))*smoothstep(3.6,2.,al)*step(abs(p.y-uHero.y),.7);
@@ -206,7 +208,7 @@ const DEPTH_FRAG = `${COMMON}in vec2 vP;flat in int vM;void main(){if(vM==10||vM
 const FULL_VERT = `#version 300 es
 precision highp float;out vec2 vUv;void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));vUv=p;gl_Position=vec4(p*2.-1.,1.,1.);}`;
 const SKY_FRAG = `${COMMON}uniform vec4 uGrid;in vec2 vUv;layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;
-void main(){vec2 n=(vUv*2.-1.-uGrid.zw)/uGrid.xy;vec3 d=normalize(uFwd+uRight*n.x*uLens.x+uUp*n.y*uLens.y);vec3 c=sky(d,true)+shaft(uEye+d*160.);o0=vec4(sqrt(clamp(c,0.,1.8)/1.8),0.);o1=vec4(.5,.5,1.,1.);}`;
+void main(){if(uLook>0){o0=vec4(sqrt(vec3(.10,.13,.17)/1.8),0.);o1=vec4(.5,.5,1.,1.);return;}vec2 n=(vUv*2.-1.-uGrid.zw)/uGrid.xy;vec3 d=normalize(uFwd+uRight*n.x*uLens.x+uUp*n.y*uLens.y);vec3 c=sky(d,true)+shaft(uEye+d*160.);o0=vec4(sqrt(clamp(c,0.,1.8)/1.8),0.);o1=vec4(.5,.5,1.,1.);}`;
 
 const CELL_FRAG = `${COMMON}
 uniform sampler2D uC,uG,uPrev;uniform ivec4 uCells;/* kolom, baris, pergeseran grid sejak frame lalu */ uniform ivec2 uBase;uniform float uKeep;
@@ -231,6 +233,10 @@ const SCREEN_FRAG = `#version 300 es
 precision highp float;uniform sampler2D uInk,uGlyph,uAtlas;uniform vec4 uCell;out vec4 o;
 void main(){vec2 p=(gl_FragCoord.xy+uCell.zw)/uCell.xy;ivec2 t=ivec2(p);vec2 f=fract(p);vec4 g=texelFetch(uGlyph,t,0);vec3 c=texelFetch(uInk,t,0).rgb;vec2 a=vec2(floor(g.r*255.+.5)+f.x,floor(g.g*255.+.5)+1.-f.y);
   float ink=textureLod(uAtlas,a/vec2(32.,16.),log2(32./uCell.x)).r;o=vec4(c*(ink*1.12+g.b*(1.-ink)),1.);}`;
+
+// Tanpa huruf: gambar kecilnya dipakai apa adanya, dengan garis tipis di tepi bentuk.
+const PLAIN_FRAG = `${COMMON}uniform sampler2D uC,uG;uniform vec4 uCell;out vec4 o;
+void main(){ivec2 t=ivec2((gl_FragCoord.xy+uCell.zw)/uCell.x*${SX}.);vec4 a=texelFetch(uC,t,0),g=texelFetch(uG,t,0);float z=dec(g.ba),e=0.;for(int i=0;i<2;i++){vec4 q=texelFetch(uG,t+ivec2(i,1-i),0);e=max(e,max(step(.05*z*(uLook==2?.03:1.)+.25,abs(dec(q.ba)-z)),smoothstep(.25,.6,length(q.xy-g.xy))));}o=vec4(a.rgb*a.rgb*1.8*(1.-.55*e),1.);}`;
 
 // Tokoh: papan yang selalu menghadap kamera, dengan huruf yang lebih rapat dari dunia.
 const HERO_VERT = `${COMMON}uniform vec4 uBox;out vec2 vQ;void main(){vec2 c=vec2(float(gl_VertexID&1),float(gl_VertexID>>1))*1.04-.02;vQ=uBox.xy+c*uBox.zw;gl_Position=uVP*vec4(uHero+uRight*vQ.x+uUp*vQ.y,1.);}`;
@@ -267,5 +273,5 @@ void main(){float id=float(gl_InstanceID),t=uTime;vec2 c=vec2(float(gl_VertexID&
   float d=length(p-uEye);if(uKind.x>2.5&&d<3.5)p.y=-900.;if(uKind.x<.5)vC*=mix(1.,.45,smoothstep(120.,320.,d));z=max(z,d*uLens.y*2.*uPx);vD=d;gl_Position=uVP*vec4(p+uRight*(c.x-.5)*z+uUp*(c.y-.5)*z*1.6,1.);}`;
 const MOTE_FRAG = `${COMMON}uniform sampler2D uAtlas,uG;uniform vec4 uView;in vec2 vUv;in vec3 vC;flat in vec2 vG;in float vD;out vec4 o;
 void main(){ivec2 g=ivec2((gl_FragCoord.xy+uView.xy)/uView.zw*vec2(${SX}.,${SY}.));if(dec(texelFetch(uG,g,0).ba)<vD-.9)discard;float k=texture(uAtlas,vec2(vG.x+vUv.x,vG.y+1.-vUv.y)/vec2(32.,16.)).r;o=vec4(vC*k,k*.6);}`;
-return { MESH_VERT, MESH_FRAG, DEPTH_VERT, DEPTH_FRAG, FULL_VERT, SKY_FRAG, CELL_FRAG, SCREEN_FRAG, HERO_VERT, HERO_FRAG, MOTE_VERT, MOTE_FRAG, GRASS_VERT, GRASS_FRAG, SPLASH_VERT };
+return { MESH_VERT, MESH_FRAG, DEPTH_VERT, DEPTH_FRAG, FULL_VERT, SKY_FRAG, CELL_FRAG, SCREEN_FRAG, PLAIN_FRAG, HERO_VERT, HERO_FRAG, MOTE_VERT, MOTE_FRAG, GRASS_VERT, GRASS_FRAG, SPLASH_VERT };
 }
