@@ -15,8 +15,8 @@ export const AREAS = {
 export const LINKS = { westway: { at: [-225, 20], name: 'The Drowned Road', to: 'rainhold' }, northway: { at: [10, -230], name: 'The Frost Steps', to: 'span' }, eastway: { at: [230, 10], name: 'The Chronicle Road', to: 'reach' }, southway: { at: [0, 230], name: 'The Slag Road', to: 'ember' } };
 /** Jalan di dunia: w = setengah lebar, line = [x, z] dari The Glass Nave ke area tujuan. */
 export const ROADS = [
-  { to: 'rainhold', w: 1.9, line: [[-4, 90], [-24, 86], [-52, 84], [-84, 72], [-116, 48], [-150, 20], [-186, 25], [-226, 12], [-262, 27], [-292, 35], [-312, 34]] },
-  { to: 'reach', w: 1.9, line: [[4, 92], [26, 92], [54, 91], [74, 82], [92, 68], [122, 44], [158, 14], [204, 18], [250, 4], [306, 13]] },
+  { to: 'rainhold', w: 1.9, line: [[-4, 84], [-24, 83], [-52, 82], [-70, 80], [-84, 72], [-116, 48], [-150, 20], [-186, 25], [-226, 12], [-262, 27], [-292, 35], [-312, 34]] },
+  { to: 'reach', w: 1.9, line: [[4, 84], [26, 83], [54, 83], [74, 81], [92, 68], [122, 44], [158, 14], [204, 18], [250, 4], [306, 13]] },
   { to: 'span', w: 1.9, line: [[122, 44], [126, 0], [112, -64], [84, -122], [54, -164], [30, -214], [-8, -262], [-46, -300], [-50, -322]] },
   { to: 'ember', w: 1.9, line: [[0, 144], [6, 184], [-8, 232], [4, 276], [0, 312]] },
 ];

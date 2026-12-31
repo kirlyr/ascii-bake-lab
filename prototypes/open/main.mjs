@@ -287,7 +287,7 @@ const place = ({ x, z, y, yaw }) => { Object.assign(player, { x, z }); player.y 
 let whole = null; // selesai saat seluruh dunia sudah dimuat
 async function start() {
   if (!gl) throw new Error('WebGL 2 is not available.');
-  const name = window.__map ?? new URLSearchParams(location.search).get('map') ?? 'nave', first = AREAS[name]; if (!first) throw new Error(`Unknown map: ${name}`);
+  const name = window.__map ?? new URLSearchParams(location.search).get('map') ?? 'rainhold', first = AREAS[name]; if (!first) throw new Error(`Unknown map: ${name}`);
   noShadow = texture(2, gl.DEPTH_COMPONENT16, 1, 1, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
   [, hero] = await Promise.all([buildPrograms(), loadWorn(gl), document.fonts.load('700 40px "JetBrains Mono"')]); await load(name);
   buildAtlas(); const s = first.map.start; place({ ...s, x: s.x + first.at[0], z: s.z + first.at[1] }); view.pitch = (s.pitch ?? 6) * RAD; chart = mountChart(); survey = mountSurvey({ body, land: worldLand, player, go: (x, z, y) => place({ x, z, y }) }); mountPicker(wear); size(); mood(); pave(999); plant(999); camera(1);
