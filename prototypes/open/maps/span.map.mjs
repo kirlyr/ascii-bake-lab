@@ -32,7 +32,7 @@ export default {
   title: 'The Broken Span', edge: 150, grid: 2, land, cover,
   start: { x: -50, z: 130, yaw: 180 },
   moon: [0.3, 0.62, -0.72], moonlight: [0.82, 0.9, 1.02], ambient: [0.2, 0.235, 0.3], weather: 'snow', drop: 1.6,
-  places: [['ujung timur jembatan', 40, 0], ['dasar jurang', 6, 32], ['rumah jaga', -78, -57], ['celah utara', 44, -140]],
+  places: [['ujung timur jembatan', 40, 0], ['dasar jurang', 6, 32], ['rumah jaga', -78, -57], ['celah utara', 44, -140], ['bagian patah di jalan atas', -20, 0]],
   // Salju: gundukan tertiup angin, berombak. Tebing: lapisan batu mendatar. Salju tipis di sisi atas batu.
   surface: `if(m==16){${SNOW}if(uArea==2){float k=vK;vec2 w=p.xz;${TRAILS}${TRAIL}}}
     else if(m==14){float b=vn(vec2(p.y*.85+fbm(p.xz*.12)*4.,(p.x+p.z)*.09)),c=vn(vec2((p.x-p.z)*.7,p.y*.16));d=.42+.55*b+.4*c;hue=vec3(1.02,1.05,1.12);if(n.y>.45&&b>.62){d=1.05;hue=vec3(1.15,1.22,1.32);}}

@@ -5,7 +5,8 @@ import { PATHS, axis, half, land } from './span.map.mjs';
 
 const PI = Math.PI, GAP = [-9, 13]; // bagian jalan yang hilang, diseberangi titian tali
 const PIERS = [-104, -64, -24, 28, 68, 108], SIDE = 27; // pasangan pilar di kiri dan kanan jalan
-const TOP = 104; // tinggi jalan atas
+const TOP = 104; // tinggi tengah jalan atas; lantainya 4 unit di atas ini
+const CLIMB = -64; // pilar selatan yang ditempeli tangga
 export function build() {
   const { M, box, fire, rnd, out } = kit(land, 77), scene = (out.scene = new THREE.Scene()), LIT = 25;
   const range = (a, b) => a + rnd() * (b - a), no = { solid: false };
@@ -25,12 +26,12 @@ export function build() {
 
   // --- Pilar: dari dasar jurang sampai menghilang di awan.
   for (const [i, x] of PIERS.entries()) for (const s of [-1, 1]) {
-    const z = SIDE * s, low = Math.min(...[-8, 8].flatMap((a) => [-8, 8].map((b) => land(x + a, z + b)))) - 3, h = 226;
-    box(M.wall, x, (low + h) / 2, z, 13, h - low, 13);
+    const z = SIDE * s, low = Math.min(...[-8, 8].flatMap((a) => [-8, 8].map((b) => land(x + a, z + b)))) - 3, h = 198;
+    box(M.wall, x, (low + h) / 2, z, 13, h - low, 13, no); out.solids.push({ c: [x, (low + h) / 2, z], h: [7.5, (h - low) / 2, 7.5] });
     for (const [dx, dz] of [[-5.2, -5.2], [5.2, -5.2], [-5.2, 5.2], [5.2, 5.2]]) box(M.trim, x + dx, (low + h) / 2, z + dz, 4.6, h - low, 4.6, no); // rusuk sudut
     const foot = Math.max(low + 3, land(x, z)); box(M.trim, x, foot - 1, z, 21, 9, 21); box(M.trim, x, foot + 5, z, 17.5, 5, 17.5);
     for (const y of [36, 78, 124]) { box(M.trim, x, y, z, 17, 3, 17, no); box(M.trim, x, y + 2.4, z, 18.6, 1.8, 18.6, no); }
-    for (const y of [46, 88]) for (const a of [-1, 1]) { box(M.void ?? M.iron, x, y + 11, z + a * 6.6, 3.2, 22, 0.3, { ...no, tone: 0.25 }); box(M.iron, x + a * 6.6, y + 11, z, 0.3, 22, 3.2, { ...no, tone: 0.25 }); } // celah tinggi
+    for (const [y, g] of [[46, 22], [84, 14], [132, 22]]) for (const a of [-1, 1]) { box(M.iron, x, y + g / 2, z + a * 6.6, 3.2, g, 0.3, { ...no, tone: 0.25 }); box(M.iron, x + a * 6.6, y + g / 2, z, 0.3, g, 3.2, { ...no, tone: 0.25 }); } // celah tinggi
   }
   // --- Tingkat atas: lengkungan memanjang dan melintang, lalu jalan yang patah di tengah.
   for (let i = 0; i < PIERS.length; i++) {
@@ -38,9 +39,9 @@ export function build() {
     if (i === PIERS.length - 1) break; const x1 = PIERS[i + 1], mid = (x + x1) / 2, r = (x1 - x) / 2 - 7, broken = i === 2;
     for (const s of [-1, 1]) if (!broken) arch('x', mid, 78, SIDE * s, r, 4.5, 9, 13); else { arch('x', mid, 76, SIDE * s, r, 4.5, 9, 15, 0, s > 0 ? 0.36 : 0.24); arch('x', mid, 76, SIDE * s, r, 4.5, 9, 15, s > 0 ? 0.8 : 0.7, 1); }
   }
-  const deck = (a, b, z0, z1, o = {}) => box(M.wall, (a + b) / 2, TOP, (z0 + z1) / 2, b - a, 8, z1 - z0, { ...no, ...o });
+  const deck = (a, b, z0, z1, o = {}) => box(M.wall, (a + b) / 2, TOP, (z0 + z1) / 2, b - a, 8, z1 - z0, o);
   deck(-116, -14, -33, 33); deck(20, 120, -33, 33); for (const [a, b, c, d] of [[-14, -5, -33, -12], [-14, -9, 2, 20], [-14, 1, 24, 33], [11, 20, 14, 33], [15, 20, -20, 4], [5, 20, -33, -26]]) deck(a, b, c, d, { tone: 0.9 });
-  for (const [a, b] of [[-116, -14], [20, 120]]) for (const s of [-1, 1]) { box(M.trim, (a + b) / 2, TOP + 6.5, s * 32, b - a, 6, 2.4, no); box(M.trim, (a + b) / 2, TOP - 5, s * 33, b - a, 2.4, 3, no); }
+  for (const [a, b] of [[-116, -14], [20, 120]]) for (const s of [-1, 1]) { for (const [c, d] of s > 0 && a < CLIMB ? [[a, CLIMB - 13.4], [CLIMB - 9.2, b]] : [[a, b]]) { box(M.trim, (c + d) / 2, TOP + 5.1, s * 32, d - c, 2.8, 2.2); box(M.trim, (c + d) / 2, TOP + 6.7, s * 32, d - c, 0.5, 2.8, no); } box(M.trim, (a + b) / 2, TOP - 5, s * 33, b - a, 2.4, 3, no); }
   // Rantai raksasa yang menahan dua ujung yang patah.
   for (const z of [-22, 10]) for (let i = 0; i < 19; i++) { const t = (i + 0.5) / 19, x = -20 + t * 44, y = TOP - 5 - Math.sin(t * PI) * 19, k = -Math.cos(t * PI) * 1.0; for (const q of [-1, 1]) if (i % 2) box(M.iron, x, y, z + q * 0.9, 3.4, 0.6, 0.6, { rot: [0, 0, k], ...no, tone: 0.8 }); else box(M.iron, x, y + q * 0.9, z, 3.4, 0.6, 0.6, { rot: [0, 0, k], ...no, tone: 0.8 }); }
 
@@ -72,19 +73,43 @@ export function build() {
     const z = s * (16.6 - d / 2), f = z - (s * d) / 2, y = y0; box(M.wall, x, y + h / 2, z, w, h, d, { tone: 1.05 }); for (const q of [-1, 1]) box(M.wood, x + q * (w / 2 - 0.1), y + h / 2, f - s * 0.05, 0.35, h, 0.35, no); box(M.wood, x, y + h * 0.52, f - s * 0.05, w, 0.3, 0.35, no);
     const p = 0.72, l = d / 2 / Math.cos(p) + 0.7; for (const q of [-1, 1]) { box(M.roof, x, y + h + Math.tan(p) * d * 0.25 + 0.1, z + q * d * 0.25, w + 0.9, 0.28, l, { rot: [q * p, 0, 0], ...no }); box(M.snow, x, y + h + Math.tan(p) * d * 0.25 + 0.36, z + q * d * 0.25, w + 0.7, 0.24, l - 0.3, { rot: [q * p, 0, 0], ...no, tone: 0.56 }); }
     for (const q of [-1, 1]) box(M.wall, x + q * (w / 2 - 0.25), y + h + d * 0.17, z, 0.5, d * 0.36, d * 0.5, no);
+    out.solids.push({ c: [x, y + h + d * 0.2, z], h: [w / 2 + 0.4, d * 0.2, d / 2] }); // atap menahan kamera
     box(M.wood, x - w * 0.22, y + 1.5, f - s * 0.08, 1.7, 3, 0.2, { ...no, tone: 0.7 }); for (let k = 0; k < floors; k++) for (const q of k ? [-0.24, 0.24] : [0.24]) { box(LIT, x + w * q, y + 2.1 + k * 3.2, f - s * 0.1, 1.2, 1.3, 0.16, no); box(M.wood, x + w * q, y + 2.1 + k * 3.2, f - s * 0.2, 0.12, 1.4, 0.1, no); box(M.wood, x + w * q, y + 1.35 + k * 3.2, f - s * 0.25, 1.6, 0.16, 0.4, no); }
     box(M.wall, x + w * 0.3, y + h + d * 0.4, z + s * d * 0.2, 1, 3, 1, no);
   };
   for (const [x, s, w, d, h, n] of [[-52, 1, 7, 6, 6.6, 2], [-44.5, 1, 6.4, 5, 4.2, 1], [-52, -1, 8, 5.6, 4.4, 1], [-43, -1, 7, 6.4, 7, 2], [-35.6, -1, 5.6, 5, 4.2, 1], [-14.5, 1, 6, 5, 4.2, 1], [18.5, -1, 6.4, 5.6, 6.8, 2], [40, 1, 7.4, 6, 4.4, 1], [47.6, 1, 6, 6, 7, 2], [54.6, 1, 6.4, 5, 4.2, 1], [42, -1, 6, 5, 4.2, 1], [52, -1, 8, 6.4, 7.2, 2]]) house(x, s, w, d, h, n);
   /** Lapak pasar dengan atap kain. */
-  const stall = (x, z, yaw, tone = 1) => { const c = Math.cos(yaw), q = Math.sin(yaw), put = (mat, a, y, b, w, h, d, o = {}) => box(mat, x + a * c + b * q, y, z - a * q + b * c, w, h, d, { ...no, ...o, rot: [o.tilt ?? 0, yaw, 0] }); for (const a of [-1.6, 1.6]) for (const b of [-1, 1]) put(M.wood, a, b > 0 ? 1.25 : 1.5, b, 0.14, b > 0 ? 2.5 : 3, 0.14); put(M.cloth, 0, 2.85, 0, 3.8, 0.1, 2.7, { tilt: 0.22, tone }); put(M.wood, 0, 0.95, 0.4, 3.2, 0.14, 1.1, { solid: true }); for (let i = 0; i < 5; i++) put(i % 2 ? M.wood : M.cloth, -1.2 + i * 0.6, 1.2, 0.4 + range(-0.2, 0.2), 0.42, 0.4, 0.42, { tone: range(0.8, 1.5) }); };
+  const stall = (x, z, yaw, tone = 1) => { const c = Math.cos(yaw), q = Math.sin(yaw), put = (mat, a, y, b, w, h, d, o = {}) => box(mat, x + a * c + b * q, y, z - a * q + b * c, w, h, d, { ...no, ...o, rot: [o.tilt ?? 0, yaw, 0] }); for (const a of [-1.6, 1.6]) for (const b of [-1, 1]) put(M.wood, a, b > 0 ? 1.25 : 1.5, b, 0.14, b > 0 ? 2.5 : 3, 0.14); put(M.cloth, 0, 2.85, 0, 3.8, 0.1, 2.7, { tilt: 0.22, tone }); out.solids.push({ c: [x, 2.95, z], h: [1.9, 0.25, 1.35], rot: [0, yaw, 0] }); put(M.wood, 0, 0.95, 0.4, 3.2, 0.14, 1.1, { solid: true }); for (let i = 0; i < 5; i++) put(i % 2 ? M.wood : M.cloth, -1.2 + i * 0.6, 1.2, 0.4 + range(-0.2, 0.2), 0.42, 0.4, 0.42, { tone: range(0.8, 1.5) }); };
   for (const [x, z, a, t] of [[-29, 8.6, PI, 1], [-33.6, 9.4, PI + 0.1, 1.5], [-19, -9.4, 0, 1.3], [-26, -9, 0.06, 0.8], [24, 9.2, PI, 1.4], [29.4, 9, PI - 0.08, 0.9], [33, -9.4, 0, 1.2], [-76, 9.5, PI, 1.2], [78, -9.5, 0, 1]]) stall(x, z, a, t);
   for (const [x, z] of [[-48, 8.4], [-38, -8], [-15, 7.6], [18, -7.6], [38, 8], [46, -8.2], [-80, -8.6], [-100, 8.6], [82, 8.6], [102, -8.6]]) post(x, z, 0.12, z > 0 ? 1 : -1);
   // Tali jemuran dan bendera kecil dari pilar ke pilar, jauh di atas kepala.
   for (const x of [-46, 40, -12, 20]) for (let i = 0; i < 17; i++) { const t = (i + 0.5) / 17, z = -20 + t * 40, y = 15 - Math.sin(t * PI) * 3; box(M.wood, x, y, z, 0.07, 0.07, 2.45, { rot: [-Math.cos(t * PI) * -0.23, 0, 0], ...no }); if (i % 2) box(M.cloth, x, y - 0.6, z, 0.06, 1.1, 0.8, { ...no, tone: 0.7 + (i % 3) * 0.4 }); }
-  // Tangga kayu berliku dan rumah gantung di muka dalam pilar: orang tinggal di sisi bangunan yang bukan untuk mereka.
-  for (const [x, s, n] of [[-24, 1, 5], [28, -1, 6], [-64, -1, 4], [68, 1, 5]]) { const f = s * 18.4; for (let i = 0; i < n; i++) { const y = 7 + i * 6, q = i % 2 ? 1 : -1; box(M.wood, x, y + 0.1, f, 13, 0.24, 2.2, no); box(M.wood, x, y + 1.2, f - s, 13, 0.12, 0.12, no); for (const a of [-6, -2, 2, 6]) { box(M.wood, x + a, y + 0.6, f - s, 0.12, 1.2, 0.12, no); box(M.wood, x + a, y - 0.9, f + s * 0.1, 0.16, 2.6, 0.16, { rot: [s * 0.8, 0, 0], ...no }); } box(M.wood, x, y - 3, f - s * 0.4, 0.2 + 9, 0.2, 1.1, { rot: [0, 0, q * 0.6], ...no }); if (i % 2 === 0) { box(M.wood, x - q * 3.4, y + 1.8, f + s * 0.4, 4, 3.4, 1.8, { ...no, tone: 1.2 }); box(M.roof, x - q * 3.4, y + 3.8, f + s * 0.1, 4.6, 0.25, 2.8, { rot: [-s * 0.3, 0, 0], ...no }); box(LIT, x - q * 3.4, y + 2, f - s * 0.55, 1.1, 1.2, 0.12, no); } else box(LIT, x + q * 2.5, y + 2, s * 20.4, 1.2, 1.8, 0.2, no); } }
+  // Rumah gantung dan tangga tali di muka dalam pilar: orang tinggal di sisi bangunan yang bukan untuk mereka.
+  for (const [x, s, n] of [[-24, 1, 5], [28, -1, 6], [-64, -1, 4], [68, 1, 5]]) { const f = s * 18.4; for (let i = 0; i < n; i++) { const y = 7 + i * 6, q = i % 2 ? 1 : -1; box(M.wood, x, y + 0.1, f, 13, 0.24, 2.2, no); box(M.wood, x, y + 1.2, f - s, 13, 0.12, 0.12, no); for (const a of [-6, -2, 2, 6]) { box(M.wood, x + a, y + 0.6, f - s, 0.12, 1.2, 0.12, no); box(M.wood, x + a, y - 0.9, f + s * 0.1, 0.16, 2.6, 0.16, { rot: [s * 0.8, 0, 0], ...no }); } for (const e of [-0.35, 0.35]) box(M.wood, x - q * 5.6 + e, y - 2.9, f - s * 1.05, 0.09, 6, 0.09, { ...no, tone: 1.2 }); for (let k = 0; k < 9; k++) box(M.wood, x - q * 5.6, y - 5.6 + k * 0.65, f - s * 1.05, 0.7, 0.08, 0.08, { ...no, tone: 1.2 }); if (i % 2 === 0) { box(M.wood, x - q * 3.4, y + 1.8, f + s * 0.4, 4, 3.4, 1.8, { ...no, tone: 1.2 }); box(M.roof, x - q * 3.4, y + 3.8, f + s * 0.1, 4.6, 0.25, 2.8, { rot: [-s * 0.3, 0, 0], ...no }); box(LIT, x - q * 3.4, y + 2, f - s * 0.55, 1.1, 1.2, 0.12, no); } else box(LIT, x + q * 2.5, y + 2, s * 20.4, 1.2, 1.8, 0.2, no); } }
   for (const x of PIERS) for (const s of [-1, 1]) for (let i = 0; i < 7; i++) if (rnd() < 0.55) box(LIT, x + range(-4, 4), range(12, 34) + (i > 4 ? 30 : 0), s * SIDE + (rnd() < 0.5 ? 1 : -1) * 6.7, 0.9, 1.5, 0.3, no); // jendela kecil yang menyala
+
+  // --- Tangga kayu di muka luar pilar barat daya: 18 ruas dari tanah sampai jalan atas. Tabrakannya papan miring yang rapat; kamera menembusnya.
+  { const x0 = CLIMB, Z = [39.2, 41.6], N = 18, y0 = land(x0 - 8, 40), rise = (TOP + 4 - y0) / N, L = 6.6, k = Math.atan2(rise, 2 * L), W = 2.1;
+    for (let i = 0; i < N; i++) {
+      const y = y0 + i * rise, z = Z[i % 2], q = i % 2 ? -1 : 1; // ruas genap naik ke timur, ganjil ke barat
+      for (let j = 0; j < 17; j++) { const t = (j + 0.5) / 17; box(M.wood, x0 + q * (t * 2 - 1) * L, y + t * rise - 0.02, z, 0.7, 0.14, W, { ...no, tone: 1.05 + (j % 3) * 0.1 }); }
+      out.solids.push({ c: [x0, y + rise / 2 - 0.1, z], h: [L / Math.cos(k) + 0.1, 0.1, W / 2 + 0.15], rot: [0, 0, q * k], ghost: true });
+      for (const e of [-1, 1]) box(M.wood, x0, y + rise / 2 - 0.25, z + e * (W / 2), (2 * L) / Math.cos(k), 0.3, 0.14, { rot: [0, 0, q * k], ...no });
+      const rail = z + (i % 2 ? 1 : -1) * (W / 2); box(M.wood, x0, y + rise / 2 + 1.05, rail, (2 * L) / Math.cos(k), 0.1, 0.1, { rot: [0, 0, q * k], tone: 1.25, ...no }); for (let j = 0; j < 5; j++) { const t = j / 4; box(M.wood, x0 + q * (t * 2 - 1) * L, y + t * rise + 0.5, rail, 0.12, 1.1, 0.12, no); }
+      const ex = x0 + q * (L + 1.3), ey = y + rise; box(M.wood, ex, ey - 0.12, 40.4, 2.8, 0.2, 4.8, { ...no, tone: 1.15 }); out.solids.push({ c: [ex, ey - 0.12, 40.4], h: [1.4, 0.1, 2.4], ghost: true });
+      box(M.wood, ex + q * 1.35, ey + 1.05, 40.4, 0.1, 0.1, 4.8, { ...no, tone: 1.25 }); for (const b of [38.1, 40.4, 42.7]) box(M.wood, ex + q * 1.35, ey + 0.5, b, 0.12, 1.1, 0.12, no); box(M.wood, ex, ey + 1.05, 42.75, 2.8, 0.1, 0.1, { ...no, tone: 1.25 });
+      box(M.wood, x0 + q * 6.6, ey - 0.4, 37.6, 0.34, 0.34, 7, no); box(M.wood, x0 + q * 6.6, ey - 2, 37.4, 0.26, 0.26, 7, { rot: [-0.55, 0, 0], ...no }); // balok penyangga dari pilar
+      if (i % 4 === 1 && i < N - 1) { box(M.iron, ex + q * 1.1, ey + 2.2, 42.4, 0.3, 0.42, 0.3, no); box(M.wood, ex + q * 1.35, ey + 1.5, 42.7, 0.14, 2.6, 0.14, no); fire(ex + q * 1.1, ey + 2, 42.4, 0.45); }
+    }
+    for (const a of [-8.8, 8.8]) for (const b of [38.1, 42.7]) box(M.wood, x0 + a, (y0 + TOP) / 2 + 1, b, 0.36, TOP + 4 - y0, 0.36, no);
+    const q = -1, ex = x0 + q * (L + 1.3); box(M.wood, ex - 3.4, TOP + 3.88, 40.4, 4.2, 0.2, 4.8, no); out.solids.push({ c: [ex - 3.4, TOP + 3.88, 40.4], h: [2.2, 0.1, 2.4], ghost: true }); // serambi di puncak tangga
+    box(M.wood, ex - 3.4, TOP + 3.88, 35.4, 3.6, 0.2, 6, no); out.solids.push({ c: [ex - 3.4, TOP + 3.88, 35.4], h: [1.8, 0.1, 3.2], ghost: true });
+    for (const e of [-1.8, 1.8]) box(M.wood, ex - 3.4 + e, TOP + 4.95, 35.6, 0.12, 0.12, 4.6, { ...no, tone: 1.25 });
+    post(x0 - 5.5, 46.2, land(x0 - 5.5, 46.2)); }
+  // Jalan atas: sunyi, bersalju, dengan api penjaga di dekat bagian yang patah.
+  { const y = TOP + 4; for (const x of [-94, -52, 48, 88]) for (const s of [-1, 1]) { box(M.trim, x, y + 1, s * 15, 3.4, 2, 3.4); box(M.wall, x, y + 7, s * 15, 1.8, 11, 1.8); box(M.trim, x, y + 12.7, s * 15, 2.8, 0.8, 2.8, no); }
+    round(M.cloth, -29, y + 1.7, 7, 0.05, 2.5, 3.6, 5, { rot: [0, 0.4, 0] }); fire(-24, y + 0.2, 3, 0.9); for (let i = 0; i < 6; i++) box(M.wood, -24 + Math.cos(i) * 0.3, y + 0.12, 3 + Math.sin(i) * 0.3, 1, 0.16, 0.16, { rot: [0, i * 1.05, 0.15], ...no }); box(M.wood, -24.5, y + 0.35, 6.2, 2.6, 0.5, 0.6); box(M.wood, -27.5, y + 0.5, 0.5, 1, 1, 1, { rot: [0, 0.4, 0] }); post(-18, -8, y); post(-76, 26, y);
+    for (let i = 0; i < 46; i++) { const x = i % 2 ? range(-112, -20) : range(26, 116), z = range(-29, 29), a = range(0.3, 1.5); if (Math.hypot(x + 25, z - 4) < 8 || PIERS.some((p) => Math.abs(x - p) < 10 && Math.abs(z) > 17) || (Math.abs(x + 76) < 6 && z > 16)) continue; if (i % 3) round(M.snow, x, y - 0.1, z, a * 0.7, a * 2.2, a * 0.5, 7, { ...no, tone: 0.56 }); else box(M.wall, x, y + a * 0.3, z, a * 1.4, a, a, { rot: [rnd() * 0.5, rnd() * 3, rnd() * 0.5], solid: a > 0.6 }); } }
 
   // --- Tempat di sekitarnya
   { const x0 = -8, z0 = -14, y = land(x0, z0); post(x0 + 2.2, z0 + 1.4); for (const [x, z, k] of [[x0, z0 - 2, 1.5], [x0 - 3.4, z0 + 0.5, 1.2]]) round(M.cloth, x, land(x, z) + 1.1 * k, z, 0.05, 1.6 * k, 2.3 * k, 4, { rot: [0, 0.7, 0] }); box(M.wood, x0 + 4, y + 0.3, z0 - 1.6, 1.8, 0.6, 0.6, { rot: [0, 0.6, 0] }); }
