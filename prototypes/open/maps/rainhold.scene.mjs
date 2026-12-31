@@ -1,12 +1,13 @@
 // Rainhold 3D (dev only): kastil, desa, dan tanah terbuka, utuh dari semua sisi. Medan dan data: rainhold.map.mjs.
 import * as THREE from 'three';
 import { M, toolkit } from './rain-kit.mjs';
+import { GATE, giants } from './rain-giants.mjs';
 import { EDGE, LAKE, OZ, RING, WATER, height, lake, pathMask } from './rainhold.map.mjs';
 
 const PI = Math.PI;
 
 export function build() {
-  const { scene, solids, W, at, put, rnd, range, flat, arch, oct, cube, stone, leaf, cyl, span, rubble, torch, bush, tree, finish } = toolkit(height);
+  const K = toolkit(height), { scene, solids, W, at, put, rnd, range, flat, arch, oct, cube, stone, leaf, cyl, span, rubble, torch, bush, tree, finish } = K;
   /** Panggil fn di keempat muka kotak w × d; tiap muka punya kerangka sendiri dengan z = 0 di permukaannya. */
   const faces = (L, w, d, fn) => [[0, d / 2, w], [PI / 2, w / 2, d], [PI, d / 2, w], [-PI / 2, w / 2, d]].forEach(([a, off, len], i) => {
     const [x, z] = L.world(Math.sin(a) * off, Math.cos(a) * off); fn(at(x, z, L.yaw + a), len, i);
@@ -118,22 +119,7 @@ export function build() {
     for (const x of [-3.2, -2.35]) barrel(L, x, f + 0.6); barrel(L, 3.1, f + 0.6, 0.8); crate(L, 1.6, -f - 0.7); crate(L, 2.5, -f - 0.7, 0.65);
     torch(at(...L.world(1.65, f), L.yaw), 0, 2.4);
   }
-  { // Perpustakaan: bubungan memanjang utara-selatan, rusuk penopang di kedua sisi
-    const w = 6.4, d = 8.6, L = at(0, -41.5); // muka depan z = -37.2
-    L.box(M.wall, 0, 2.7, 0, w, 5.8, d); L.box(M.trim, 0, 0.4, 0, w + 0.3, 0.8, d + 0.3); L.solid(-w / 2, -d / 2, w / 2, d / 2);
-    roof(at(0, -41.5, PI / 2), 5.55, d, w + 0.4, 4.1, M.wall);
-    faces(L, w, d, (F, len, i) => {
-      if (i % 2) { for (const x of [-3, -1, 1, 3]) { F.box(M.trim, x, 2.9, 0, 0.9, 2.8, 0.16); F.box(M.glow, x, 2.9, 0.07, 0.52, 2.3, 0.08, { shadow: false }); for (const y of [2.3, 3, 3.6]) F.box(M.iron, x, y, 0.12, 0.52, 0.05, 0.05); } for (const x of [-4, -2, 0, 2, 4]) { F.box(M.wall, x, 2.1, 0.35, 0.5, 4.2, 0.9); F.box(M.trim, x, 4.25, 0.35, 0.65, 0.2, 1.05); F.solid(x - 0.3, 0, x + 0.3, 0.85); } return; }
-      F.add(cyl(1.05, 1.05, 0.2, 16).rotateX(PI / 2), M.trim, 0, 6.1, 0.02); F.add(cyl(0.76, 0.76, 0.14, 16).rotateX(PI / 2), M.glow, 0, 6.1, 0.09, { shadow: false }); for (const a of [0, PI / 3, -PI / 3]) F.box(M.iron, 0, 6.1, 0.18, 0.07, 1.5, 0.05, { rot: [0, 0, a] });
-      for (const s of [-1, 1]) { F.box(M.trim, s * 2.25, 2.7, 0, 0.85, 2.5, 0.16); F.box(M.glow, s * 2.25, 2.7, 0.07, 0.5, 2.1, 0.08, { shadow: false }); for (const y of [2.2, 2.8, 3.3]) F.box(M.iron, s * 2.25, y, 0.12, 0.5, 0.05, 0.05); }
-      if (i) return;
-      const g = arch(1, 1.9, 3.3), ring = new THREE.Shape(arch(1.35, 1.9, 3.75).getPoints(8)); ring.holes.push(g);
-      F.add(new THREE.ExtrudeGeometry(ring, { depth: 0.35, bevelEnabled: false }), M.trim, 0, 0, 0, { tone: 1.2 }); F.add(new THREE.ExtrudeGeometry(new THREE.Shape(g.getPoints(8)), { depth: 0.08, bevelEnabled: false }), M.wood, 0, 0, 0.03, { tone: 0.8 }); F.box(M.iron, 0, 1.5, 0.14, 0.06, 2.9, 0.06);
-      F.box(M.trim, 0, 0.1, 0.7, 3.2, 0.2, 1.2); F.box(M.trim, 0, 0.05, 1.5, 3.8, 0.1, 0.8);
-      for (const s of [-1, 1]) F.box(M.gold, s * 0.27, 4.4, 0.12, 0.5, 0.42, 0.08, { rot: [0, 0, s * 0.18] });
-      torch(F, 1.65, 2.6);
-    });
-  }
+  giants(K, { win, roof, door }); // tembok penampung, gerbang timur, perpustakaan
   const raven = (L, x, y, z, a, k) => { // tubuh memanjang ke +x setempat
     const g = new THREE.Group(), [wx, wz] = L.world(x, z); g.position.set(wx, y, wz); g.rotation.y = L.yaw + a; g.scale.setScalar(k); scene.add(g); const o = { parent: g, tone: 0.62 };
     put(leaf, M.iron, 0, 0, 0, { ...o, scale: [0.34, 0.17, 0.17], rot: [0, 0, 0.5] }); put(leaf, M.iron, 0.29, 0.29, 0, { ...o, scale: [0.14, 0.13, 0.12] }); put(new THREE.ConeGeometry(0.055, 0.26, 5).rotateZ(-PI / 2), M.gold, 0.5, 0.27, 0, { parent: g });
@@ -164,7 +150,7 @@ export function build() {
     for (let i = 0; i < 9; i++) L.add(cyl(0.13, 0.13, 0.9, 6).rotateX(PI / 2), M.bark, -w / 2 + 0.5 + (i % 5) * 0.28 + (i > 4 ? 0.14 : 0), 0.14 + (i > 4 ? 0.24 : 0), -d / 2 - 0.6); L.solid(-w / 2 + 0.2, -d / 2 - 1.1, -w / 2 + 2, -d / 2, 0.5);
   }
   { // Kolam batu dan saluran dari tembok utara: air waduk masih mengalir ke desa.
-    const L = at(-7.6, -39.5), rim = (x0, z0, x1, z1) => { const [x, w] = span(x0, x1), [z, d] = span(z0, z1); L.box(M.trim, x, 0.1, z, w, 0.6, d); L.solid(x0, z0, x1, z1, 0.4); };
+    const L = at(-10.4, -39.5), rim = (x0, z0, x1, z1) => { const [x, w] = span(x0, x1), [z, d] = span(z0, z1); L.box(M.trim, x, 0.1, z, w, 0.6, d); L.solid(x0, z0, x1, z1, 0.4); };
     rim(-2, 2.6, 2, 3); rim(-2, -3, -1.6, 2.6); rim(1.6, -3, 2, 2.6); rim(-1.6, -3, -0.6, -2.6); rim(0.6, -3, 1.6, -2.6); rim(-0.9, -9.3, -0.6, -3); rim(0.6, -9.3, 0.9, -3);
     L.box(M.water, 0, 0.12, 0, 3.2, 0.1, 5.2, { shadow: false }); L.box(M.water, 0, 0.12, -6, 1.2, 0.1, 6.6, { shadow: false }); L.box(M.trim, 0, 1.2, -9.25, 1.8, 1.5, 0.3); L.box(M.void, 0, 0.9, -9.12, 1.1, 0.9, 0.1); for (const x of [-0.3, 0, 0.3]) L.box(M.iron, x, 0.9, -9.06, 0.07, 0.9, 0.07);
   }
@@ -180,40 +166,29 @@ export function build() {
   { const L = at(5.3, 0.6); for (const [x, y, z, s, r, t] of [[0, 0.3, 0, [1.15, 0.62, 0.9], [0.2, 0.6, 0.1], 1.15], [0.95, 0.14, 0.45, [0.5, 0.3, 0.42], [0.5, 0, 0.3], 1], [-0.9, 0.12, 0.5, [0.4, 0.26, 0.36], [0, 1, 0.3], 1]]) L.add(stone, M.rock, x, y, z, { scale: s, rot: r, tone: t });
     const B = at(5.3, 0.6, 0, 0.75, [0, -0.1]); B.box(M.blade, 0, 0.65, 0, 0.2, 1.5, 0.07); B.box(M.gold, 0, 1.42, 0, 0.82, 0.13, 0.15); B.box(M.wood, 0, 1.68, 0, 0.12, 0.42, 0.12); B.box(M.gold, 0, 1.95, 0, 0.2, 0.17, 0.17); L.round(0, 0, 1.1, 2.6); }
   for (const [x, z, r] of [[8.6, -1.9, 0.1], [9.9, -0.4, -0.15], [11.6, -1.6, 0.06], [12.6, 0.6, -0.1], [10.8, 7.2, 0.08], [12.4, 7.9, -0.06]]) { const L = at(x, z, r * 3, height(x, z), [-0.08, r]); L.box(M.trim, 0, 0.4, 0, 0.62, 1.2, 0.2); L.add(cyl(0.31, 0.31, 0.2, 12).rotateX(PI / 2), M.trim, 0, 1, 0); L.round(0, 0, 0.4, 1.4, -1); }
-  for (const [x, z] of [[-23.4, -22.5], [23.6, -23], [5.5, -45.5], [-12.5, -46.5]]) tree(x, z, 3.2, 1.8);
-  for (const [x, z, r] of [[-9.6, -5.6, 0.8], [9.2, -5.6, 0.7], [-20, -5, 0.9], [3.8, -36, 0.55], [-3.9, -36, 0.55], [15.8, -30, 0.6], [24, -29.5, 0.6], [-24.5, -32, 0.7]]) bush(x, z, r);
+  for (const [x, z] of [[-23.4, -22.5], [23.6, -23], [-19.8, -47]]) tree(x, z, 3.2, 1.8);
+  for (const [x, z, r] of [[-9.6, -5.6, 0.8], [9.2, -5.6, 0.7], [-20, -5, 0.9], [15.8, -30, 0.6], [24, -29.5, 0.6], [-24.5, -32, 0.7]]) bush(x, z, r);
 
-  // Saluran air raksasa: 22 unit, melintas di utara kastil lalu putus di tengah.
-  const AQ = { z: -78, step: 15, pier: 4.4, top: 19 };
-  for (let i = 0; i < 9; i++) {
-    const x = -28 + i * AQ.step, y = height(x, AQ.z), gone = i === 4, L = at(x, AQ.z), t = gone ? 7 : AQ.top;
-    L.box(M.wall, 0, (t + y - 3) / 2, 0, AQ.pier, t - y + 3, 5.4); L.box(M.trim, 0, y + 0.4, 0, AQ.pier + 1.2, 2.4, 6.6); L.solid(-AQ.pier / 2 - 0.6, -3.3, AQ.pier / 2 + 0.6, 3.3, y + 1.6); L.solid(-AQ.pier / 2, -2.7, AQ.pier / 2, 2.7, t);
-    if (gone) { L.box(M.wall, 0.6, 7.6, 0.4, 2.6, 2.4, 3.2, { rot: [0.1, 0.2, 0.12] }); rubble(L, 4, 1, 22, 9, 1.1); for (const [q, z, k, a] of [[7, 3.5, 2.2, 0.5], [-6, 6, 1.8, 1.2], [10, -5, 1.6, 0.2]]) { const wx = x + q, wz = AQ.z + z; at(wx, wz, a, height(wx, wz), [0.3, 0.2]).box(M.wall, 0, k * 0.5, 0, k * 1.6, k * 1.5, k * 1.3); W.round(wx, wz, k * 1.05, 6); } continue; }
-    if (i === 8 || i === 3) { L.box(M.wall, 0, 20.6, 0, 5.4, 3.4, 5.4); continue; }
-    const s = new THREE.Shape(), a = AQ.pier / 2, b = AQ.step - a, m = AQ.step / 2, R = b - m; s.moveTo(-a, 19); s.lineTo(-a, 22.4); s.lineTo(AQ.step - a, 22.4); s.lineTo(AQ.step - a, 19); s.lineTo(b, 13); s.absarc(m, 13, R, 0, PI, false); s.lineTo(a, 19); s.closePath();
-    L.add(new THREE.ExtrudeGeometry(s, { depth: 5, bevelEnabled: false, curveSegments: 9 }), M.wall, 0, 0, -2.5);
-    for (const q of [-1, 1]) { L.box(M.trim, m - a, 22.5, q * 2.5, AQ.step, 0.5, 0.7); L.box(M.wall, m - a, 23.3, q * 2.3, AQ.step, 1.3, 0.6); }
-  }
-  // Bendungan waduk: balok raksasa di tepi barat, selatan, dan utara. Bagian selatan bisa dinaiki.
+  // Bendungan waduk: balok raksasa di tepi barat dan selatan; utaranya tembok penampung. Bagian selatan bisa dinaiki.
   for (let i = 0; i < 22; i++) {
-    const a = 0.42 * PI + (i / 22) * 1.3 * PI, x = LAKE.x + Math.cos(a) * (LAKE.rx + 3), z = LAKE.z + Math.sin(a) * (LAKE.rz + 3), dam = i < 4, t = dam ? 5.4 : range(3, 8.5); if (!dam && rnd() < 0.18) { rubble(at(x, z), 0, 0, 10, 4, 1); continue; }
+    const a = 0.42 * PI + (i / 22) * 1.3 * PI, x = LAKE.x + Math.cos(a) * (LAKE.rx + 3), z = LAKE.z + Math.sin(a) * (LAKE.rz + 3), dam = i < 4; if (z < -80) continue; const t = dam ? 5.4 : range(3, 8.5); if (!dam && rnd() < 0.18) { rubble(at(x, z), 0, 0, 10, 4, 1); continue; }
     const yaw = Math.atan2(Math.cos(a) / LAKE.rx, Math.sin(a) / LAKE.rz), L = at(x, z, yaw), w = 10.6; L.box(M.wall, 0, t / 2 - 4, 0, w, t + 8, 4.6); L.box(M.trim, 0, t - 0.15, 0, w + 0.1, 0.3, 5); L.solid(-w / 2, -2.5, w / 2, 2.5, t, -14);
     if (i) { L.box(M.wall, -w / 2, t / 2 - 4, 2.6, 1.6, t + 6, 1.4); L.solid(-w / 2 - 0.8, 2, -w / 2 + 0.8, 3.3, t - 1); } // sambungan pertama kosong untuk tangga
     if (dam) { L.box(M.trim, 0, t + 0.45, -2.2, w, 0.9, 0.4); L.solid(-w / 2, -2.4, w / 2, -2, t + 0.9, t - 1); }
     if (i === 1) { const y = height(...L.world(0, 5)); stairs(at(...L.world(0, 0), yaw, y), 4.4, 3.4, 1.9, t - y, -7.6, 14); }
   }
   // Menara pembuat yang tenggelam di waduk.
-  for (const [x, z, r, t, a, b] of [[-62, -46, 4.6, 15, 0.1, 0.09], [-80, -70, 6, 24, -0.05, 0.08], [-54, -80, 3.8, 9, 0.16, -0.12], [-90, -44, 4, 12, 0.02, -0.14]]) {
+  for (const [x, z, r, t, a, b] of [[-62, -46, 4.6, 15, 0.1, 0.09], [-80, -70, 6, 24, -0.05, 0.08], [-49, -67, 3.8, 9, 0.16, -0.12], [-90, -44, 4, 12, 0.02, -0.14]]) {
     const L = at(x, z, rnd() * 3, 0, [a, b]); L.add(oct(r * 0.86, r, t + 9), M.wall, 0, t / 2 - 4.5, 0); L.add(oct(r * 1.02, r * 0.88, 0.9), M.trim, 0, t, 0); L.add(oct(r * 0.95, r * 0.95, 0.5), M.trim, 0, t * 0.5, 0);
     for (let i = 0; i < 8; i++) { const q = (i * PI) / 4; if (rnd() > 0.35) L.box(M.wall, Math.sin(q) * r * 0.86, t + range(0.6, 1.4), Math.cos(q) * r * 0.86, r * 0.42, 1.8, 0.8, { rot: [0, q, 0] }); if (i % 2 === 0) for (const y of [t * 0.3, t * 0.72]) { const e = (r - (r * 0.14 * (y + 9)) / (t + 9)) * Math.cos(PI / 8); L.box(M.trim, Math.sin(q) * e, y, Math.cos(q) * e, 1.3, 2.8, 0.3, { rot: [0, q, 0] }); L.box(M.void, Math.sin(q) * (e + 0.1), y, Math.cos(q) * (e + 0.1), 0.8, 2.3, 0.2, { rot: [0, q, 0] }); } }
   }
   // Tumbuhan dan batu tersebar di tanah terbuka, tidak di jalan, air, atau dekat bangunan.
-  const free = (x, z, gap) => pathMask(x, z) > gap && lake(x, z) > 1.16 && !(Math.abs(x) < 33 && z > -56 && z < 11) && !(Math.abs(x) < 20 && z > 0 && z < 60) && Math.abs(z + 78) > 6 && !(x < -44 && x > -92 && z > -18 && z < -2);
+  const free = (x, z, gap) => pathMask(x, z) > gap && lake(x, z) > 1.16 && !(Math.abs(x) < 33 && z > -56 && z < 11) && !(Math.abs(x) < 20 && z > 0 && z < 60) && !(z < -70 && z > -110) && !(Math.abs(x - 6) < 15 && z < -54 && z > -126) && !(Math.abs(x - GATE.x) < 18 && Math.abs(z - GATE.z) < 34) && !(x < -44 && x > -92 && z > -18 && z < -2);
   const scatter = (n, gap, fn) => { for (let i = 0, k = 0; i < n && k < n * 20; k++) { const a = rnd() * 6.283, q = (EDGE - 3) * Math.sqrt(rnd()), x = Math.cos(a) * q, z = Math.sin(a) * q - OZ; if (free(x, z, gap)) { fn(x, z); i++; } } };
-  scatter(80, 2.6, (x, z) => tree(x, z, range(2.9, 4.3), range(1.7, 2.6)));
-  scatter(55, 1.6, (x, z) => bush(x, z, range(0.5, 1)));
+  scatter(56, 2.6, (x, z) => tree(x, z, range(2.9, 4.3), range(1.7, 2.6)));
+  scatter(40, 1.6, (x, z) => bush(x, z, range(0.5, 1)));
   scatter(34, 2.2, (x, z) => { const k = range(0.7, 1.9), y = height(x, z); W.add(stone, M.rock, x, y + k * 0.25, z, { scale: [k, k * range(0.5, 0.9), k * 0.85], rot: [rnd(), rnd() * 3, rnd() * 0.4] }); W.round(x, z, k * 0.85, y + k * 0.8, y - 1); });
-  scatter(70, 0.2, (x, z) => W.add(stone, M.rock, x, height(x, z) + 0.05, z, { scale: [range(0.1, 0.32), range(0.08, 0.2), range(0.1, 0.26)], rot: [rnd() * 3, rnd() * 3, 0] }));
+  scatter(48, 0.2, (x, z) => W.add(stone, M.rock, x, height(x, z) + 0.05, z, { scale: [range(0.1, 0.32), range(0.08, 0.2), range(0.1, 0.26)], rot: [rnd() * 3, rnd() * 3, 0] }));
 
   W.add(new THREE.CircleGeometry(1, 40).rotateX(-PI / 2), M.water, LAKE.x, WATER, LAKE.z, { scale: [LAKE.rx * 1.14, 1, LAKE.rz * 1.14] });
 
