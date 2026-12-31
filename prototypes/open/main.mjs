@@ -70,7 +70,7 @@ function drawShadow(L) {
 const pause = (ms) => new Promise((f) => setTimeout(f, ms)), has = (name) => MESH[`./maps/${name}.mesh`] && MAPS[`./maps/${name}.map.mjs`];
 async function buildPrograms() {
   const links = await Promise.all(Object.entries(LINKS).map(async ([name, l]) => ({ ...l, to: AREAS[l.to].id, map: MAPS[`./maps/${name}.map.mjs`] ? (await MAPS[`./maps/${name}.map.mjs`]()).default : null }))), S = shaders({ areas: Object.values(AREAS), fade: FADE, links });
-  progs = Object.fromEntries([['mesh', 'MESH_VERT', 'MESH_FRAG'], ['depth', 'DEPTH_VERT', 'DEPTH_FRAG'], ['sky', 'FULL_VERT', 'SKY_FRAG'], ['cell', 'FULL_VERT', 'CELL_FRAG'], ['screen', 'FULL_VERT', 'SCREEN_FRAG'], ['hero', 'HERO_VERT', 'HERO_FRAG'], ['mote', 'MOTE_VERT', 'MOTE_FRAG']].map(([k, v, f]) => [k, program(S[v], S[f])])); progs.effect = program(...effectShaders(SX, SY)); effects = mountEffects(gl);
+  progs = Object.fromEntries([['mesh', 'MESH_VERT', 'MESH_FRAG'], ['depth', 'DEPTH_VERT', 'DEPTH_FRAG'], ['sky', 'FULL_VERT', 'SKY_FRAG'], ['cell', 'FULL_VERT', 'CELL_FRAG'], ['screen', 'FULL_VERT', 'SCREEN_FRAG'], ['hero', 'HERO_VERT', 'HERO_FRAG'], ['mote', 'MOTE_VERT', 'MOTE_FRAG'], ['grass', 'GRASS_VERT', 'GRASS_FRAG'], ['splash', 'SPLASH_VERT', 'MOTE_FRAG']].map(([k, v, f]) => [k, program(S[v], S[f])])); progs.effect = program(...effectShaders(SX, SY)); effects = mountEffects(gl);
 }
 /** Unduh satu area atau penghubung lalu letakkan di dunia. */
 async function load(name) {
@@ -104,6 +104,25 @@ function pave(most) {
   for (let j = cj - n; j <= cj + n; j++) for (let i = ci - n; i <= ci + n; i++) { const d = Math.hypot((i + 0.5) * TILE - player.x, (j + 0.5) * TILE - player.z); if (d < SEE + 60 && !tiles.has(`${i},${j}`)) need.push([d, i, j]); }
   need.sort((a, b) => a[0] - b[0]).slice(0, most).forEach(([, i, j]) => tiles.set(`${i},${j}`, makeTile(i, j)));
   if (tiles.size > 110) for (const [k, t] of tiles) if (!t.empty && Math.hypot(t.mid[0] - player.x, t.mid[2] - player.z) > SEE + 200) { gl.deleteVertexArray(t.vao); gl.deleteBuffer(t.vb); gl.deleteBuffer(t.ib); tiles.delete(k); casters.delete(k); }
+}
+// --- Rumpun rumput dan titik percikan hujan: kisi kecil di sekitar tokoh, disebar acak tetapi selalu sama ---
+const CELL = 24, NEARBY = 62, cells = new Map(), AT = new Float32Array(21); Object.values(AREAS).forEach((a) => AT.set([a.at[0], 0, a.at[1]], a.id * 3));
+function sow(i, j) {
+  let seed = ((i * 73856093) ^ (j * 19349663)) & 0x7fffffff || 7; const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647, T = [], n = 17, step = CELL / n; for (let q = 0; q < 6; q++) rnd();
+  for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) {
+    const x = i * CELL + (a + rnd()) * step, z = j * CELL + (b + rnd()) * step, low = worldLand(x, z), y = body.ground(x, z, low), slab = y > low + 0.02, area = areaAt(x, z), k = road(x, z); if (body.covered(x, z, y)) continue; // slab = lantai batu: kena percikan, tanpa rumput
+    T.push(x, y, z, k, area ? area.id : 5, slab ? 3 : area ? area.map.cover?.(x - area.at[0], z - area.at[1])[0] ?? 1 : 1);
+  }
+  const vao = gl.createVertexArray(), vb = gl.createBuffer(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(T), gl.STATIC_DRAW);
+  [[0, 4, 0], [1, 2, 16]].forEach(([l, c, o]) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, c, gl.FLOAT, false, 24, o); gl.vertexAttribDivisor(l, 1); }); gl.bindVertexArray(null);
+  return { vao, vb, n: T.length / 6, mid: [(i + 0.5) * CELL, 0, (j + 0.5) * CELL], y: worldLand((i + 0.5) * CELL, (j + 0.5) * CELL), parts: pieces.size };
+}
+function plant(most) {
+  const ci = Math.floor(player.x / CELL), cj = Math.floor(player.z / CELL), n = Math.ceil(NEARBY / CELL), need = [];
+  for (let j = cj - n; j <= cj + n; j++) for (let i = ci - n; i <= ci + n; i++) { const d = Math.hypot((i + 0.5) * CELL - player.x, (j + 0.5) * CELL - player.z), old = cells.get(`${i},${j}`); if (d < NEARBY + 16 && (!old || old.parts !== pieces.size)) need.push([d + (old ? 99 : 0), i, j]); } // disebar ulang setelah area baru selesai dimuat
+  const drop = (k, c) => { gl.deleteVertexArray(c.vao); gl.deleteBuffer(c.vb); cells.delete(k); };
+  need.sort((a, b) => a[0] - b[0]).slice(0, most).forEach(([, i, j]) => { const k = `${i},${j}`; if (cells.has(k)) drop(k, cells.get(k)); cells.set(k, sow(i, j)); });
+  if (cells.size > 70) for (const [k, c] of cells) if (Math.hypot(c.mid[0] - player.x, c.mid[2] - player.z) > NEARBY + 60) { drop(k, c); casters.delete(`g${k}`); }
 }
 /** Suasana di tempat tokoh berdiri: campuran area di sekitarnya. */
 const air = {};
@@ -183,7 +202,9 @@ function render() {
     const near = [...pieces.values()].map((p) => [Math.hypot(p.at[0] - player.x, p.at[1] - player.z), p]).filter(([d, p]) => d < p.range + 300 && seen([p.at[0], 20, p.at[1]], p.range * 1.2 + 40)).sort((p, q) => p[0] - q[0]);
     for (const [, p] of near) { gl.uniform3f(u.uAt, p.at[0], 0, p.at[1]); gl.uniform1i(u.uArea, p.area); gl.uniform3fv(u.uBase, p.base); shine(p.name, ...p.at, u); gl.bindVertexArray(p.vao); gl.drawElements(gl.TRIANGLES, p.indices, gl.UNSIGNED_INT, 0); }
     gl.uniform1i(u.uArea, 5); gl.uniform3fv(u.uBase, wildBase); for (const [k, t] of tiles) if (!t.empty && Math.hypot(t.mid[0] - player.x, t.mid[2] - player.z) < SEE + 60 && seen(t.mid, t.far)) { gl.uniform3f(u.uAt, t.at[0], 0, t.at[1]); shine(k, t.mid[0], t.mid[2], u); gl.bindVertexArray(t.vao); gl.drawElements(gl.TRIANGLES, t.count, gl.UNSIGNED_SHORT, 0); }
-    gl.disable(gl.CULL_FACE); gl.bindVertexArray(null); for (const i of [2, 8, 9]) bind(i, noShadow); }
+    gl.disable(gl.CULL_FACE); const v = use(progs.grass); gl.uniform3fv(v.uAt, AT); gl.uniform3fv(v.uBase, wildBase); target.seen = [];
+    for (const [k, c] of cells) { c.mid[1] = c.y; if (!c.n || !seen(c.mid, CELL * 0.9)) continue; target.seen.push(c); shine(`g${k}`, c.mid[0], c.mid[2], v); gl.bindVertexArray(c.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, 9, c.n); }
+    gl.bindVertexArray(null); for (const i of [2, 8, 9]) bind(i, noShadow); }
   gl.depthMask(false); use(progs.sky); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.DEPTH_TEST);
   const on = (target.flip ^= 1), was = on ^ 1; gl.bindFramebuffer(gl.FRAMEBUFFER, target.cells[on]); gl.viewport(0, 0, cols, rows); bind(6, null); bind(7, null); bind(5, target.glyph[was]); bind(3, target.tex[0]); bind(4, target.tex[1]);
   { const u = use(progs.cell); gl.uniform4i(u.uCells, cols, rows, prevBase ? base[0] - prevBase[0] : 0, prevBase ? base[1] - prevBase[1] : 0); gl.uniform2i(u.uBase, ...base); gl.uniform1f(u.uKeep, prevBase ? 1 : 0); gl.drawArrays(gl.TRIANGLES, 0, 3); prevBase = base; }
@@ -200,6 +221,7 @@ function render() {
     const fires = [...pieces.values()].flatMap((q) => q.fires).map((f, i) => [Math.hypot(f[0] - player.x, f[2] - player.z), i, f]).filter((q) => q[0] < 260).sort((p, q) => p[0] - q[0]).slice(0, 32).sort((p, q) => p[1] - q[1]).map((q) => q[2]), all = new Float32Array(128); fires.forEach((f, i) => all.set(f, i * 4)); gl.uniform4fv(u.uAll, all); gl.uniform1f(u.uAmount, 1);
     if (fires.length) draw(0, fires.length, fires.length * (coarse ? 50 : 85)); if (Math.hypot(player.x, player.z) < 90) draw(2, 0, coarse ? 160 : 300);
     if (!reduced) moods.forEach((w, i) => { const k = smooth(0.06, 1, w) ** 1.15; if (k > 0.004) { gl.uniform1f(u.uAmount, k); draw(3, i + 1 === 3 ? 4 : i + 1 === 4 ? 3 : i + 1, Math.ceil((coarse ? 800 : 1500) * [5, 2.4, 1.6, 1.4][i] * k)); } }); }
+  if (moods[0] > 0.12 && !reduced) { const u = use(progs.splash); gl.uniform1f(u.uPx, (3.6 * dpr) / h); for (const c of target.seen) { gl.bindVertexArray(c.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, c.n); } gl.bindVertexArray(null); }
   { // papan arah di dekat tokoh
     let best = null; for (const p of pieces.values()) for (const g of p.map.signs ?? []) { const d = Math.hypot(g.x - player.x, g.z - player.z); if (d < g.r && (!best || d < best[0])) best = [d, g, p.map.signs.filter((o) => o.x === g.x && o.z === g.z).map((o) => o.text)]; }
     const el = $('sign'); el.style.opacity = +!!best; if (best) { const text = best[2].join('\n'); if (el.textContent !== text) el.textContent = text; }
@@ -216,7 +238,7 @@ function tune(ms) {
 }
 const size = () => { const dpr = Math.min(devicePixelRatio || 1, SHARP[pace.level]), w = Math.round(stage.clientWidth * dpr), h = Math.round(stage.clientHeight * dpr); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } };
 let last = 0, halted = false;
-function frame(now) { if (halted) return; requestAnimationFrame(frame); if (!chart.isOpen) tune(now - last); const dt = Math.min(0.05, (now - last) / 1000); last = now; time += dt; chart.update({ x: player.x, z: player.z, face: player.face, yaw: view.yaw }); if (chart.isOpen) { if (stick.on) dropStick(); destination = null; return; } size(); update(dt); mood(); pave(1); camera(dt); render(); }
+function frame(now) { if (halted) return; requestAnimationFrame(frame); if (!chart.isOpen) tune(now - last); const dt = Math.min(0.05, (now - last) / 1000); last = now; time += dt; chart.update({ x: player.x, z: player.z, face: player.face, yaw: view.yaw }); if (chart.isOpen) { if (stick.on) dropStick(); destination = null; return; } size(); update(dt); mood(); pave(1); plant(1); camera(dt); render(); }
 
 // --- Masukan ---
 const KEYS = { arrowup: 'w', arrowdown: 's', arrowleft: 'a', arrowright: 'd', w: 'w', a: 'a', s: 's', d: 'd', q: 'q', e: 'e', shift: 'shift' }, zoomBy = (k) => { view.want = clamp(view.want * k, NEAR, FAR); $('in').disabled = view.want <= NEAR; $('out').disabled = view.want >= FAR; };
@@ -252,12 +274,12 @@ async function start() {
   const name = window.__map ?? new URLSearchParams(location.search).get('map') ?? 'nave', first = AREAS[name]; if (!first) throw new Error(`Unknown map: ${name}`);
   noShadow = texture(2, gl.DEPTH_COMPONENT16, 1, 1, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
   [, hero] = await Promise.all([buildPrograms(), loadWorn(gl), document.fonts.load('700 40px "JetBrains Mono"')]); await load(name);
-  buildAtlas(); const s = first.map.start; place({ ...s, x: s.x + first.at[0], z: s.z + first.at[1] }); view.pitch = (s.pitch ?? 6) * RAD; chart = mountChart(); mountPicker(wear); size(); mood(); pave(999); camera(1);
+  buildAtlas(); const s = first.map.start; place({ ...s, x: s.x + first.at[0], z: s.z + first.at[1] }); view.pitch = (s.pitch ?? 6) * RAD; chart = mountChart(); mountPicker(wear); size(); mood(); pave(999); plant(999); camera(1);
   const order = [...Object.keys(AREAS), ...Object.keys(LINKS)].filter((n) => n !== name).sort((a, b) => { const d = (n) => Math.hypot((AREAS[n] ?? LINKS[n]).at[0] - player.x, (AREAS[n] ?? LINKS[n]).at[1] - player.z); return d(a) - d(b); });
   whole = (async () => { for (const n of order) await load(n).catch((e) => console.error(`${n}: ${e.message}`)); })();
   requestAnimationFrame((t) => { last = t; frame(t); $('loading').classList.add('done'); });
 }
 // Untuk pemeriksaan otomatis (check.mjs) dan gambar contoh.
 const wear = async (l) => { const was = hero; hero = await loadWorn(gl, l); was.dispose(); };
-window.__open = { get hero() { return hero; }, wear, player, view, keys, pace, pieces, tiles, body, moods, air, AREAS, place, get whole() { return whole; }, land: worldLand, get here() { return here; }, get chart() { return chart; }, halt: () => (halted = true), get ready() { return $('loading').classList.contains('done'); }, set rush(v) { rush = v; }, go: (p) => (destination = p), step(n = 1, dt = 0.05) { size(); for (let i = 0; i < n; i++) { time += dt; update(dt); camera(dt); } mood(); pave(999); render(); chart.update({ x: player.x, z: player.z, face: player.face, yaw: view.yaw }); return { x: player.x, y: player.y, z: player.z, gait: player.gait, error: gl.getError() }; }, draw: () => { size(); mood(); pave(999); camera(0.001); render(); gl.finish(); }, get size() { return [canvas.width, canvas.height, target?.cols, target?.rows]; } };
+window.__open = { get hero() { return hero; }, wear, player, view, keys, pace, pieces, tiles, body, moods, air, AREAS, place, get whole() { return whole; }, land: worldLand, get here() { return here; }, get chart() { return chart; }, halt: () => (halted = true), get ready() { return $('loading').classList.contains('done'); }, set rush(v) { rush = v; }, go: (p) => (destination = p), step(n = 1, dt = 0.05) { size(); for (let i = 0; i < n; i++) { time += dt; update(dt); camera(dt); } mood(); pave(999); plant(999); render(); chart.update({ x: player.x, z: player.z, face: player.face, yaw: view.yaw }); return { x: player.x, y: player.y, z: player.z, gait: player.gait, error: gl.getError() }; }, draw: () => { size(); mood(); pave(999); plant(999); camera(0.001); render(); gl.finish(); }, get size() { return [canvas.width, canvas.height, target?.cols, target?.rows]; } };
 start().catch(fail);

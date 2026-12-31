@@ -19,15 +19,23 @@ export function land(x, z) {
 }
 /** Salju di tempat landai, batu di tebing. */
 const cover = (x, z) => { const e = 0.8, up = 1 / Math.hypot(1, (land(x + e, z) - land(x - e, z)) / (2 * e), (land(x, z + e) - land(x, z - e)) / (2 * e)); return up > 0.74 + (vn(x * 0.3, z * 0.3) - 0.5) * 0.16 ? [M.snow, 1] : [M.rock, 1]; };
+/** Salju: gundukan panjang tertiup angin. Gradasinya dari kemiringan permukaan terhadap bulan; riak halus hanya di dekat kamera. hue sengaja di bawah 1: layar sudah jenuh pada salju yang lebih terang. */
+const SNOW = `float h[3];float f=smoothstep(.4,.06,px);for(int i=0;i<3;i++){vec2 q=p.xz+vec2(i==1?.5:0.,i==2?.5:0.);float w=fbm(q*vec2(.055,.10)+4.);h[i]=w*7.+.55*vn(vec2(q.x*.22+q.y*.12+w*4.,q.y*.62-q.x*.14))+.10*f*vn(vec2(q.x*.7+w*9.,q.y*2.6-q.x*.5));}
+    vec2 g=(vec2(h[1],h[2])-h[0])*2.;n=normalize(n+vec3(-g.x,0.,-g.y)*.85);float c=smoothstep(2.4,5.,h[0]),l=clamp(.5-dot(g,normalize(uMoon.xz))*.85,0.,1.);d=.16+.62*l+.26*c+.12*(h21(floor(p.xz*7.))-.5)*f;hue=mix(vec3(.50,.54,.60),vec3(.80,.73,.65),l*.6+c*.4);`;
+/** Jejak kaki di salju: k = jarak ke tepi jalan. Tengahnya padat dan lebih gelap, tepinya gundukan pucat. */
+export const TRAIL = `{float e=k+(vn(p.xz*.7)-.5)*1.1,t=smoothstep(.35,-.5,e),r=smoothstep(1.5,.5,e)*(1.-t);vec2 s=p.xz*vec2(1.5,1.25);s.x+=.5*mod(floor(s.y),2.);vec2 o=fract(s)-.5+(vec2(h21(floor(s)),h21(floor(s)+7.))-.5)*.3;float b=smoothstep(.34,.18,length(o*vec2(1.3,.9)))*smoothstep(.22,.05,px);d*=mix(1.,.52-.26*b,t);d+=.18*r;hue=mix(hue,vec3(.42,.43,.46),t);}`;
+// Jalan setapak di dalam area (lokal), menyambung ke lempeng batu di span.scene.mjs.
+const WAYS = [[[-148, 8], [-88, 3], [-63, 0]], [[64, 0], [90, 3], [148, -8]], [[66, -4], [56, -40], [46, -70], [44, -148]], [[-63, 4], [-58, 34], [-50, 148]]].flatMap((l) => l.slice(1).map((b, i) => [...l[i], ...b]));
+const TRAILS = `vec4 W[${WAYS.length}]=vec4[](${WAYS.map((v) => `vec4(${v.map((n) => n.toFixed(1)).join()})`).join()});for(int i=0;i<${WAYS.length};i++){vec2 a=W[i].zw-W[i].xy,b=w-W[i].xy;k=min(k,length(b-a*clamp(dot(b,a)/dot(a,a),0.,1.))-1.7);}`;
 export default {
   title: 'The Broken Span', edge: 150, grid: 2, land, cover,
   start: { x: -50, z: 130, yaw: 180 },
   moon: [0.3, 0.62, -0.72], moonlight: [0.82, 0.9, 1.02], ambient: [0.2, 0.235, 0.3], weather: 'snow', drop: 1.6,
   places: [['ujung timur jembatan', 40, 0], ['dasar jurang', 6, 32], ['perkemahan', -7, -12], ['rumah jaga', -66, -43], ['puncak undakan', -58, 39], ['celah utara', 44, -140]],
   // Salju: gundukan tertiup angin, berombak. Tebing: lapisan batu mendatar. Salju tipis di sisi atas batu.
-  surface: `if(m==16){float w=fbm(p.xz*vec2(.07,.11)+4.),r=vn(vec2(p.x*.55+p.z*.25+w*5.,p.z*1.5-p.x*.3)),f=smoothstep(.5,.06,px);d=min(.32+.56*w+.34*(r-.5)*f,.86);hue=mix(vec3(.84,.93,1.06),vec3(1.06,1.08,1.16),smoothstep(.45,.8,d));}
+  surface: `if(m==16){${SNOW}if(uArea==2){float k=vK;vec2 w=p.xz;${TRAILS}${TRAIL}}}
     else if(m==14){float b=vn(vec2(p.y*.85+fbm(p.xz*.12)*4.,(p.x+p.z)*.09)),c=vn(vec2((p.x-p.z)*.7,p.y*.16));d=.42+.55*b+.4*c;hue=vec3(1.02,1.05,1.12);if(n.y>.45&&b>.62){d=1.05;hue=vec3(1.15,1.22,1.32);}}
-    else if(m>=2&&m<=4&&n.y>.6){float s=smoothstep(.34,.62,fbm(p.xz*.5+p.y*.3)+(m==2?-.12:.06));d=mix(d,1.,s);hue=mix(hue,vec3(1.14,1.22,1.34),s);}`,
+    else if(m>=2&&m<=4&&n.y>.6){float s=smoothstep(.34,.62,fbm(p.xz*.5+p.y*.3)+(m==2?-.16:.06));if(m==2)hue*=.72;d=mix(d,m==2?.45+.4*d:1.,s);hue=mix(hue,m==2?vec3(.80,.84,.90):vec3(1.14,1.22,1.34),s);}`,
   // Menara Stillbell yang terbelah, kecil di atas punggung gunung utara; arah lain hanya bukit rendah.
   haze: `float n=smoothstep(.2,1.,-d.z);return vec3(.15,.185,.25)+n*vec3(.09,.125,.18)+smoothstep(.3,1.,d.z)*vec3(.05,.04,.03);`,
 };

@@ -103,12 +103,20 @@ layout(location=0) in vec3 aP;layout(location=1) in vec2 aM;layout(location=2) i
 out vec3 vP;out vec3 vN;out vec2 vL;flat out int vM;out float vT;out float vK;
 void main(){vP=aP/128.+uAt;vK=aK*42.-2.;vN=aN;vL=aL;vM=int(aM.x+.5);vT=aM.y/255.*1.5;gl_Position=place(vP);}`;
 // Titik contoh: warna tersinari + bahan + jarak. Warna disimpan sebagai akar supaya gelapnya halus.
-const MESH_FRAG = `${COMMON}
-in vec3 vP;in vec3 vN;in vec2 vL;flat in int vM;in float vT;in float vK;uniform vec3 uAt,uBase[32];uniform int uArea;/* 5 = tanah liar */ layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;
-float fbm(vec2 p){return vn(p)*.55+vn(p*2.3+7.)*.3+vn(p*5.1+3.)*.15;}
+const GROUND = `float fbm(vec2 p){return vn(p)*.55+vn(p*2.3+7.)*.3+vn(p*5.1+3.)*.15;}
+int gArea;float gK;/* tempat dan jarak ke jalan titik yang sedang dihitung; di file peta ditulis uArea dan vK */
 #define SURF inout int m,vec3 p,inout vec3 n,float dist,float px,inout float d,inout vec3 hue,inout vec3 glow
-${areas.map((a) => `void surf${a.id}(SURF){float wet=1.;${a.map.surface ?? ''}}`).join('\n')}
+${areas.map((a) => `void surf${a.id}(SURF){float wet=1.;${(a.map.surface ?? '').replace(/\buArea\b/g, 'gArea').replace(/\bvK\b/g, 'gK')}}`).join('\n')}
 ${links.map((l) => `void link${l.to}(SURF,float k,float wet){${l.map?.ground ?? ''}}`).join('\n')}
+/** Tanah: batu halus, rumput kering, dan sisa lantai batu di sekitar bangunan */
+void soil(SURF,int where){
+    float a=fbm(p.xz*.11),b=fbm(p.xz*.9+20.),g=smoothstep(.44,.64,a+(vn(p.xz*3.1)-.5)*.16+(h21(floor(p.xz*6.))-.5)*.07)*smoothstep(.6,.9,n.y),near=where==0?smoothstep(26.,4.,length(vec2(max(0.,abs(p.x)-48.),max(0.,max(-20.-p.z,p.z-58.))))):0.;
+    d=.42+.85*b*mix(vn(p.xz*4.3),.5,smoothstep(.05,.3,px));
+    if(px<.3){vec2 q=p.xz*1.55,c=floor(q),o=c+.5+(vec2(h21(c+2.),h21(c+6.))-.5)*.6;float r=length((q-o)*vec2(1.,1.25)),s=.13+.2*h21(c+8.),on=step(.62,h21(c+13.))*smoothstep(.3,.12,px);d=mix(d,mix(.35,1.05+.4*h21(c+4.),smoothstep(s+.10,s-.04,r)),on*smoothstep(s+.16,s+.06,r));} // kerikil
+    hue=mix(vec3(.92,.94,.96),vec3(.98,.84,.68),smoothstep(.30,.68,vn(p.xz*.045+9.)*.7+vn(p.xz*.4)*.3));d*=.84;
+    if(near>.02&&n.y>.93){vec2 q=p.xz/vec2(2.6,2.);q.x+=mod(floor(q.y),2.)*.5;vec2 id=floor(q),f=fract(q);float keep=step(h21(id+2.),near*1.15-.1),e=min(min(f.x,1.-f.x)*2.6,min(f.y,1.-f.y)*2.),j=mix(smoothstep(.03,.16,e),.85,smoothstep(.05,.25,px));d=mix(d,(.65+.5*h21(id))*mix(.3,1.,j),keep);if(keep>.5){m=2;g=0.;}}
+    if(g>.3){m=11;d*=1.07;hue=mix(vec3(1.),vec3(1.12,1.,.72),smoothstep(.45,.75,vn(p.xz*.06+31.)));}
+}
 /** Tanah liar: rumput dan batu The Glass Nave, lalu bercak demi bercak menjadi tanah area yang didekati. area = pemilik bahan 24..27. */
 void wilds(SURF,inout int area){
   vec2 q=p.xz;float t=fbm(q*.085+3.)*.72+vn(q*1.1)*.2+h21(floor(q*5.))*.08,big=.06+.9*smoothstep(.2,.8,t);
@@ -124,18 +132,29 @@ void roads(SURF,float k){
   float cover=max(gW.y*.9,max(gW.z*.95,gW.w*.6)),t=fbm(p.xz*.5+7.);if(cover>t+.12)return;if(h21(id+31.)<.10)return; // lempeng yang hilang
   m=2;hue=mix(vec3(1.),vec3(.86,.94,1.02),gW.x);glow=vec3(0.);d=(.5+.6*h21(id+3.))*mix(mix(.22,1.,smoothstep(.03,.18,b-a)),.85,smoothstep(.05,.25,px))*(.6+.4*smoothstep(0.,-.7,k));
 }
-void main(){
+/** Bentuk akhir tanah dan benda: tanah liar, permukaan khas area, jalan, dan tanah penghubung. */
+void lay(SURF,int where,vec3 at,float k,inout int area){
+  gArea=where;gK=k;
+  if(where==5)wilds(m,p,n,dist,px,d,hue,glow,area);
+  ${areas.filter((a) => a.map.surface).map((a) => `else if(where==${a.id})surf${a.id}(m,p-at,n,dist,px,d,hue,glow);`).join('')}
+  if(k<39.)roads(m,p,n,dist,px,d,hue,glow,k);
+  ${links.filter((l) => l.map?.ground).map((l) => `if(where==5&&gW.${W[l.to - 1]}>0.)link${l.to}(m,p,n,dist,px,d,hue,glow,k,gW.${W[l.to - 1]});`).join('')}
+}
+/** Riak air hujan: lingkaran yang melebar di tempat acak. */
+float ripple(vec2 p){float s=0.;for(int i=0;i<2;i++){vec2 q=p/.9+float(i)*7.3,c=floor(q),o;float t=uTime*1.5+h21(c+float(i)*3.)*9.,k=fract(t);o=c+.5+(vec2(h21(c+floor(t)),h21(c+floor(t)+5.))-.5)*.5;float r=length(q-o);s+=smoothstep(.12,.02,abs(r-k*.44))*(1.-k);}return s;}
+`;
+const MESH_FRAG = `${COMMON}
+in vec3 vP;in vec3 vN;in vec2 vL;flat in int vM;in float vT;in float vK;uniform vec3 uAt,uBase[32];uniform int uArea;/* 5 = tanah liar */ layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;
+${GROUND}void main(){
   gW=areas(vP.xz);int area=uArea;
   vec3 p=vP,n=normalize(vN),v=normalize(uEye-p);int m=vM;float dist=length(uEye-p),px=dist*uLens.y*.012,d=1.;vec3 hue=vec3(1.),glow=vec3(0.);
+  if(m==12){vec3 w=uHero+vec3(0.,1.6,0.)-uEye;float l=length(w),t=dot(p-uEye,w)/l;if(t<l-.8&&length(p-uEye-w/l*t)<1.2+.16*t)discard;} // daun di depan kamera tidak menutupi tokoh
   if(m==9&&inRose(p.xy))discard;
   if(m==10){if(!inRose(p.xy))discard;vec4 g=glass(p.xy,smoothstep(30.,75.,dist));if(g.a<.5)discard;bool inside=uEye.z>-16.7;vec3 c=g.rgb*(inside?.86:.30)+.008;if(!inside)c+=vec3(.05,.06,.08);c=mix(c,fog(c,p),.8)+shaft(p)*.6;o0=vec4(sqrt(clamp(c,0.,1.8)/1.8),10./255.);o1=vec4(.5,.5,enc(packD(dist)));return;}
   if(m==8){vec2 w=p.xz;vec3 q=normalize(vec3((vn(w*vec2(.5,1.1)+uTime*.35)-.5)*.13+(vn(w*1.7-uTime*.4)-.5)*.05,1.,(vn(w*vec2(.6,1.3)+9.-uTime*.3)-.5)*.13)),r=reflect(-v,q);r.y=abs(r.y);float f=.18+.82*pow(1.-max(0.,dot(v,q)),3.);
-    vec3 c=sky(r,true)*f*1.9+vec3(.03,.045,.07);c=fog(c,p);o0=vec4(sqrt(clamp(c,0.,1.8)/1.8),8./255.);o1=vec4(.5,1.,enc(packD(dist)));return;}
-  if(m==1){ // tanah: batu halus, rumput kering, dan sisa lantai batu di sekitar bangunan
-    float a=fbm(p.xz*.11),b=fbm(p.xz*.9+20.),g=smoothstep(.44,.64,a+(vn(p.xz*3.1)-.5)*.16+(h21(floor(p.xz*6.))-.5)*.07)*smoothstep(.6,.9,n.y),near=uArea==0?smoothstep(26.,4.,length(vec2(max(0.,abs(p.x)-48.),max(0.,max(-20.-p.z,p.z-58.))))):0.;
-    d=.42+.85*b*mix(vn(p.xz*4.3),.5,smoothstep(.05,.3,px));if(near>.02&&n.y>.93){vec2 q=p.xz/vec2(2.6,2.);q.x+=mod(floor(q.y),2.)*.5;vec2 id=floor(q),f=fract(q);float keep=step(h21(id+2.),near*1.15-.1),e=min(min(f.x,1.-f.x)*2.6,min(f.y,1.-f.y)*2.),j=mix(smoothstep(.03,.16,e),.85,smoothstep(.05,.25,px));d=mix(d,(.65+.5*h21(id))*mix(.3,1.,j),keep);if(keep>.5){m=2;g=0.;}}
-    if(g>.3){m=11;d*=.9;}
-  }else if(m==2){vec2 q=p.xz/vec2(2.4,1.9);q.x+=mod(floor(q.y),2.)*.5;vec2 id=floor(q),f=fract(q);float e=min(min(f.x,1.-f.x)*2.4,min(f.y,1.-f.y)*1.9);d=(.75+.4*h21(id))*mix(mix(.3,1.,smoothstep(.03,.12,e)),.9,smoothstep(.04,.2,px));}
+    vec3 c=sky(r,true)*f*1.9+vec3(.03,.045,.07);if(gW.x>.05)c+=vec3(.42,.50,.62)*ripple(w)*gW.x*smoothstep(45.,15.,dist);c=fog(c,p);o0=vec4(sqrt(clamp(c,0.,1.8)/1.8),8./255.);o1=vec4(.5,1.,enc(packD(dist)));return;}
+  if(m==1)soil(m,p,n,dist,px,d,hue,glow,uArea);
+  else if(m==2){vec2 q=p.xz/vec2(2.4,1.9);q.x+=mod(floor(q.y),2.)*.5;vec2 id=floor(q),f=fract(q);float e=min(min(f.x,1.-f.x)*2.4,min(f.y,1.-f.y)*1.9);d=(.75+.4*h21(id))*mix(mix(.3,1.,smoothstep(.03,.12,e)),.9,smoothstep(.04,.2,px));}
   else if(m==3||m==4||m==9){
     vec2 q=abs(n.y)>.6?p.xz:vec2(dot(p.xz,normalize(vec2(n.z,-n.x)+1e-5)),p.y),s=m==4?vec2(3.2,1.6):vec2(5.6,2.9);float row=floor(q.y/s.y);q.x+=mod(row,2.)*s.x*.5+h21(vec2(row,3.))*.3;
     vec2 id=vec2(floor(q.x/s.x),row),r=fract(vec2(q.x/s.x,row*0.+q.y/s.y));float e=min(min(r.x,1.-r.x)*s.x,min(r.y,1.-r.y)*s.y),w=max(.06,px*1.6);
@@ -151,16 +170,36 @@ void main(){
   else if(m==12)d=.35+1.*vn3(p*2.3);
   else if(m==21){d=.5;glow=vec3(1.7,.62,.14)*(.6+.6*vn(p.xz*1.7+uTime*.4));}
   else if(m==5)d=.45+.6*vn(vec2(p.x*9.+p.z*9.,p.y*2.));else if(m==6)d=.55+.6*vn(p.xz*5.+p.y*2.);
-  if(uArea==5)wilds(m,p,n,dist,px,d,hue,glow,area);
-  ${areas.filter((a) => a.map.surface).map((a) => `else if(uArea==${a.id})surf${a.id}(m,p-uAt,n,dist,px,d,hue,glow);`).join('')}
-  if(vK<39.)roads(m,p,n,dist,px,d,hue,glow,vK);
-  ${links.filter((l) => l.map?.ground).map((l) => `if(uArea==5&&gW.${W[l.to - 1]}>0.)link${l.to}(m,p,n,dist,px,d,hue,glow,vK,gW.${W[l.to - 1]});`).join('')}
+  lay(m,p,n,dist,px,d,hue,glow,uArea,uAt,vK,area);
+  if(m==8&&gW.x>.05)glow+=vec3(.42,.50,.62)*ripple(p.xz)*gW.x*smoothstep(45.,15.,dist);
   vec2 on=lamps(gW.z),sh=vec2(on.x>0.&&dot(n,uMoon)>0.?moonlit(p,normalize(vN)):0.,on.y>0.&&dot(n,uSunny)>0.?sunlit(p,normalize(vN)):0.);
   vec2 s=uHero.xz-p.xz,ld=normalize(on.x>=on.y?uMoon.xz:uSunny.xz);float al=dot(s,ld),shade=1.-.8*step(0.,al)*smoothstep(.42,.18,length(s-ld*al))*smoothstep(3.6,2.,al)*step(abs(p.y-uHero.y),.7);
   vec3 c=uBase[m]*hue*vT*light(p,n,vL.x,sh*shade,vL.y,m==11?.4:0.)*(m==2?.1+1.3*d*d+.25*d:.22+1.05*d);if(m==11)c*=vec3(.82,1.02,.80);if(m>=24)m+=4*area;
   if(abs(p.y-uHero.y)<.7)c*=1.-.6*exp(-dot(s,s)*4.);
   c=fog(c+glow,p)+shaft(p);c/=max(1.,max(c.r,max(c.g,c.b))/1.8);o0=vec4(sqrt(clamp(c,0.,1.8)/1.8),float(m)/255.);o1=vec4(n.x*.5+.5,n.y*.5+.5,enc(packD(dist)));
 }`;
+// Rumput: tiga helai per rumpun, hanya di titik yang tanahnya memang rumput (tanah dihitung dengan kode yang sama). Bergoyang tertiup angin.
+const GRASS_VERT = `${COMMON}${PLACE}
+layout(location=0) in vec4 aT;/* letak, jarak ke jalan */ layout(location=1) in vec2 aW;/* area, bahan */ uniform vec3 uAt[7];out vec3 vP;out vec3 vN;out vec3 vC;out float vH;
+${GROUND}
+void main(){
+  vec3 p=aT.xyz,n=vec3(0.,1.,0.),hue=vec3(1.),glow=vec3(0.);vN=n;gW=areas(p.xz);int m=int(aW.y+.5),where=int(aW.x+.5),area=where;float dist=length(uEye-p),d=1.,h=h21(p.xz*3.1),tall=0.;
+  if(dist<62.){if(m==1)soil(m,p,n,dist,.12,d,hue,glow,where);lay(m,p,n,dist,.12,d,hue,glow,where,uAt[where],aT.w,area);if(m==11)tall=mix(.45,1.25,h*vn(p.xz*.23+4.)*1.6)*smoothstep(62.,38.,dist)*smoothstep(-.2,1.6,aT.w);}
+  if(tall<.05){gl_Position=vec4(0.,0.,-9.,1.);vP=p;vC=vec3(0.);vH=0.;return;}
+  float b=float(gl_VertexID/3),g=h*40.+b*2.1,c=float(gl_VertexID%3),wind=(vn(p.xz*.12+vec2(uTime*.9,uTime*.2))-.35)*(.5+.6*gW.x)+sin(uTime*2.3+h*30.+b)*.06;vec2 at=vec2(cos(g),sin(g))*.26*(.4+h);
+  float w=max(.10,dist*uLens.y*.0085);p.xz+=at;if(c<1.5)p+=uRight*(c-.5)*w-vec3(0.,.12,0.);else{p.y+=tall*(.75+.3*fract(g));p.xz+=at*.8+vec2(wind,wind*.35)*tall;vec2 a=p.xz-uHero.xz;float r=length(a);if(abs(p.y-uHero.y)<1.5)p.xz+=a/(r+.01)*.5*smoothstep(1.1,.2,r);}
+  vH=c<1.5?0.:1.;vP=p;vC=hue*(.55+.6*d);gl_Position=place(p);
+}`;
+const GRASS_FRAG = `${COMMON}
+in vec3 vP;in vec3 vN;in vec3 vC;in float vH;uniform vec3 uBase[32];layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;
+void main(){
+  gW=areas(vP.xz);float dist=length(uEye-vP);vec2 on=lamps(gW.z),sh=vec2(on.x>0.?moonlit(vP,vN):0.,on.y>0.?sunlit(vP,vN):0.);
+  vec3 c=uBase[11]*vC*vec3(.82,1.02,.80)*light(vP,vN,1.,sh,1.,.4)*mix(.40,2.1,vH*vH);c=fog(c,vP);c/=max(1.,max(c.r,max(c.g,c.b))/1.8);o0=vec4(sqrt(clamp(c,0.,1.8)/1.8),11./255.);o1=vec4(.5,1.,enc(packD(dist)));
+}`;
+// Percikan hujan: tetes kecil yang melompat di titik tanah yang terbuka.
+const SPLASH_VERT = `${COMMON}layout(location=0) in vec4 aT;uniform float uPx;out vec2 vUv;out vec3 vC;flat out vec2 vG;out float vD;
+void main(){vec2 c=vec2(float(gl_VertexID&1),float(gl_VertexID>>1));float h=h21(aT.xz*7.),t=uTime*2.6+h*17.,k=fract(t),i=floor(t),w=smoothstep(.12,1.,areas(aT.xz).x),a=h21(vec2(i,h*91.))*6.283,z=.15;vec3 p=aT.xyz;float d=length(p-uEye);
+  bool on=h21(vec2(i,h*53.))<w*.8&&d<34.;p.xz+=vec2(cos(a),sin(a))*(.5+.22*k);p.y+=.08+1.3*k*(1.-k);z=max(z,d*uLens.y*2.*uPx);vUv=c;vD=d;vC=vec3(.62,.72,.88)*(1.-k*.5)*smoothstep(34.,14.,d);vG=vec2(k<.35?5.:k<.7?2.:1.,4.);gl_Position=on?uVP*vec4(p+uRight*(c.x-.5)*z+uUp*(c.y-.5)*z*1.6,1.):vec4(0.,0.,-9.,1.);}`;
 const DEPTH_VERT = `#version 300 es
 precision highp float;uniform mat4 uSun;uniform vec3 uAt;layout(location=0) in vec3 aP;layout(location=1) in vec2 aM;out vec2 vP;flat out int vM;void main(){vP=aP.xy/128.;vM=int(aM.x+.5);gl_Position=uSun*vec4(aP/128.+uAt,1.);}`;
 const DEPTH_FRAG = `${COMMON}in vec2 vP;flat in int vM;void main(){if(vM==10||vM==8||(vM==9&&inRose(vP)))discard;}`;
@@ -228,5 +267,5 @@ void main(){float id=float(gl_InstanceID),t=uTime;vec2 c=vec2(float(gl_VertexID&
   float d=length(p-uEye);if(uKind.x>2.5&&d<3.5)p.y=-900.;if(uKind.x<.5)vC*=mix(1.,.45,smoothstep(120.,320.,d));z=max(z,d*uLens.y*2.*uPx);vD=d;gl_Position=uVP*vec4(p+uRight*(c.x-.5)*z+uUp*(c.y-.5)*z*1.6,1.);}`;
 const MOTE_FRAG = `${COMMON}uniform sampler2D uAtlas,uG;uniform vec4 uView;in vec2 vUv;in vec3 vC;flat in vec2 vG;in float vD;out vec4 o;
 void main(){ivec2 g=ivec2((gl_FragCoord.xy+uView.xy)/uView.zw*vec2(${SX}.,${SY}.));if(dec(texelFetch(uG,g,0).ba)<vD-.9)discard;float k=texture(uAtlas,vec2(vG.x+vUv.x,vG.y+1.-vUv.y)/vec2(32.,16.)).r;o=vec4(vC*k,k*.6);}`;
-return { MESH_VERT, MESH_FRAG, DEPTH_VERT, DEPTH_FRAG, FULL_VERT, SKY_FRAG, CELL_FRAG, SCREEN_FRAG, HERO_VERT, HERO_FRAG, MOTE_VERT, MOTE_FRAG };
+return { MESH_VERT, MESH_FRAG, DEPTH_VERT, DEPTH_FRAG, FULL_VERT, SKY_FRAG, CELL_FRAG, SCREEN_FRAG, HERO_VERT, HERO_FRAG, MOTE_VERT, MOTE_FRAG, GRASS_VERT, GRASS_FRAG, SPLASH_VERT };
 }
