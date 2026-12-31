@@ -19,6 +19,8 @@ function spotsOf({ header: { width: w, height: h, frames, parts }, data, owner }
 
 /** files = isi .layer yang dipakai. effects = [{ layer: indeks file, only: nama part atau null, edge }]. */
 export async function compose({ files, effects }) {
-  const all = await Promise.all(files.map(async (b) => unpackLayer(await gunzip(b)))), { header, data, owner } = composeLayers(all, [2, 5, 8]);
+  const all = await Promise.all(files.map(async (b) => unpackLayer(await gunzip(b)))), least = all.reduce((a, b) => (b.header.frames < a.header.frames ? b : a)).header;
+  for (const { header: h } of all) Object.assign(h, { frames: least.frames, clips: least.clips, rest: least.rest }); // berkas utuh dari cache lama boleh bercampur dengan yang sudah dibelah
+  const { header, data, owner } = composeLayers(all, [2, 5, 8]);
   return { header: { ...header, rest: all[0].header.rest }, data, spots: effects.map((e) => spotsOf({ header, data, owner }, e)) };
 }
