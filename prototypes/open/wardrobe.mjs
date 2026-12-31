@@ -3,6 +3,7 @@ import { activeLayers, defaultEquipment } from '/src/shared/compose.ts';
 import { BLADE_MATERIALS, DYEABLE, lookFor } from '/src/shared/materials.ts';
 import { AURAS, RUNES } from '/src/shared/runes.ts';
 import { SETS } from '../gate/sets.mjs';
+import { grab } from './fetching.mjs';
 import MALE from './wear/items.json';
 import FEMALE from './wear/female/items.json';
 
@@ -45,18 +46,27 @@ function run(job) {
 export async function loadWorn(gl, saved = savedLoadout()) {
   try { return await dress(gl, resolve(saved)); } catch (e) { if (saved === SETS.site) throw e; console.error(e); return dress(gl, resolve(SETS.site)); }
 }
+/** Satu tumpukan gerakan jadi satu tekstur. Dikirim ke GPU sedikit demi sedikit kalau `soft`, supaya gambar tidak tersendat. */
+async function sheetOf(gl, { header, data, spots }, soft) {
+  const { width: w, height: h, frames } = header, tex = gl.createTexture(), some = soft ? 24 : frames, hold = () => { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex); };
+  hold(); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, w, h, frames); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, gl.NEAREST);
+  for (let f = 0; f < frames; f += some) { const n = Math.min(some, frames - f); hold(); gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, f, w, h, n, gl.RGBA, gl.UNSIGNED_BYTE, data, f * w * h * 4); if (soft) await new Promise((k) => setTimeout(k, 16)); }
+  return { header, tex, spots };
+}
+const INSTEAD = { run: 'walk', jump: 'idle', tired: 'idle' }; // dipakai selama gerakan aslinya masih diunduh
 async function dress(gl, lo) {
   const { file } = lo, keys = activeLayers(file, lo.equip), effects = [], weapon = lo.equip.weapon;
   const add = (def, key, level, only, edge, rate, lift) => effects.push({ def, lv: LEVEL[level ?? 2], rate, lift, carry: 0, job: { layer: keys.indexOf(key), only: only ?? null, edge } });
   if (lo.rune && keys.includes(weapon)) add(RUNES[lo.rune], weapon, lo.levels.rune, file.layers[weapon].fx ?? ['blade'], false, 1.5, 0.06);
   for (const [slot, aura] of Object.entries(lo.auras)) { const k = lo.equip[slot]; if (keys.includes(k)) add(AURAS[aura], k, lo.levels[slot], file.layers[k].fx, true, 0.55, 0.03); }
-  const files = await Promise.all(keys.map(async (k) => { const res = await fetch(FILES[`./wear/${lo.female ? 'female/' : ''}${k}.layer`]); if (!res.ok) throw new Error(`${k} is missing.`); return res.arrayBuffer(); })), bytes = files.reduce((s, b) => s + b.byteLength, 0);
-  const { header, data, spots } = await run({ files, effects: effects.map((e) => e.job) }), { parts } = header, tex = gl.createTexture(); effects.forEach((e, i) => (e.spots = spots[i]));
-  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex); gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA8, header.width, header.height, header.frames, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
-  for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, gl.NEAREST);
+  const urls = keys.map((k) => FILES[`./wear/${lo.female ? 'female/' : ''}${k}.layer`]), stack = async (list, soft) => { const files = await Promise.all(list.map(async (u) => (await grab(u)).buffer)); return sheetOf(gl, await run({ files, effects: effects.map((e) => e.job) }), soft); };
+  const sheets = [await stack(urls)], { parts, rest } = sheets[0].header; let gone = false;
   const look = lookFor(parts, { ...Object.fromEntries(Object.entries(lo.dye).map(([p, k]) => [p, DYEABLE[p].palette[k]])), blade: lo.blade }), tint = new Float32Array(48), row = new Float32Array(16);
   parts.forEach((p, i) => { const c = look[p].colors, a = hex(c[Math.floor((c.length - 1) / 2)]), b = hex(c.at(-1)), q = a.map((v, k) => (v * 0.72 + b[k] * 0.28) ** 1.35 * 1.9), lift = Math.max(1, 0.34 / Math.max(...q)); tint.set(q.map((v) => v * lift), i * 3); row[i] = ROW[p] ?? 5; }); // kain hitam tetap terbaca di malam hari
-  return { header, tint, row, glyphs: GLYPHS, effects, keys, bytes, dispose: () => gl.deleteTexture(tex) };
+  const pick = (gait) => { const sheet = sheets.find((q) => q.header.clips[gait]); return sheet ? { sheet, clip: sheet.header.clips[gait], as: gait } : pick(INSTEAD[gait]); };
+  /** Unduh gerakan sisanya (kalau berkasnya dibelah saat dikemas, lihat split.mjs). Gagal = dicoba lagi; tokoh tetap berjalan dengan gerakan pengganti. */
+  const finish = async () => { for (let wait = 4000; rest && sheets.length < 2 && !gone; wait = Math.min(60000, wait * 2)) { try { const more = await stack(urls.map((u) => u.replace(/\.\w+$/, '.more$&')), true); if (gone) gl.deleteTexture(more.tex); else sheets.push(more); } catch (e) { console.warn(`Running and jumping are still on their way: ${e.message}`); await new Promise((k) => setTimeout(k, wait)); } } };
+  return { tint, row, glyphs: GLYPHS, effects, keys, pick, finish, dispose: () => { gone = true; for (const q of sheets) gl.deleteTexture(q.tex); } };
 }
 
 // --- Rune dan aura: huruf yang lahir di piksel item, lalu melayang di dunia, jadi tertinggal di belakang saat tokoh berlari ---
@@ -81,15 +91,15 @@ export function mountEffects(gl) {
   const data = new Float32Array(MAX * 8), vao = gl.createVertexArray(), buf = gl.createBuffer(); let list = [], last = 0, was = null;
   gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, buf); gl.bufferData(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW); for (const i of [0, 1]) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 4, gl.FLOAT, false, 32, i * 16); gl.vertexAttribDivisor(i, 1); } gl.bindVertexArray(null);
   /** u = uniform program efek (uniform umum sudah terisi), letter = besar huruf tokoh saat ini. Dipanggil setelah tokoh digambar, blending masih menyala. */
-  return function draw(u, { hero, frame, at, axes: { r, f, u: up }, time, letter }) {
-    const dt = Math.min(0.05, Math.max(0, time - last)), { header: { width: w, height: h, box, range } } = hero, size = Math.max(CELL, letter * 1.25), drift = at.map((v, i) => (was && dt && Math.abs(v - was[i]) < 1 ? ((v - was[i]) / dt) * 0.55 : 0)); last = time; was = at; // ikut sebagian laju tokoh
+  return function draw(u, { hero, sheet, frame, at, axes: { r, f, u: up }, time, letter }) {
+    const dt = Math.min(0.05, Math.max(0, time - last)), { header: { width: w, height: h, box, range }, spots } = sheet, size = Math.max(CELL, letter * 1.25), drift = at.map((v, i) => (was && dt && Math.abs(v - was[i]) < 1 ? ((v - was[i]) / dt) * 0.55 : 0)); last = time; was = at; // ikut sebagian laju tokoh
     for (const p of list) { p.age += dt; for (let i = 0; i < 3; i++) p.at[i] += p.v[i] * dt; }
     list = list.filter((p) => p.age < p.life);
-    for (const e of hero.effects) {
-      const n = e.spots.count[frame], most = e.spots.at.length / 3 / e.spots.count.length; if (!n) continue;
+    for (const [i, e] of hero.effects.entries()) {
+      const own = spots[i], n = own.count[frame], most = own.at.length / 3 / own.count.length; if (!n) continue;
       e.carry = Math.min(e.carry + e.def.rate * e.rate * e.lv.rate * dt * (CELL / size), 20); // jauh = huruf lebih besar, jadi lebih sedikit
       for (; e.carry >= 1 && list.length < MAX; e.carry--) {
-        const o = (frame * most + Math.floor(Math.random() * n)) * 3, [px, py, pz] = e.spots.at.subarray(o, o + 3), x = box[0] + ((px + Math.random()) / w) * box[2], y = box[1] + ((py + Math.random()) / h) * box[3], z = (((pz - 1) / 253) * 2 - 1) * range - e.lift, j = e.def.jitter * e.lv.spread * CELL, side = (Math.random() * 2 - 1) * j;
+        const o = (frame * most + Math.floor(Math.random() * n)) * 3, [px, py, pz] = own.at.subarray(o, o + 3), x = box[0] + ((px + Math.random()) / w) * box[2], y = box[1] + ((py + Math.random()) / h) * box[3], z = (((pz - 1) / 253) * 2 - 1) * range - e.lift, j = e.def.jitter * e.lv.spread * CELL, side = (Math.random() * 2 - 1) * j;
         list.push({ at: [0, 1, 2].map((i) => at[i] + r[i] * x + up[i] * y + f[i] * z), v: [drift[0] + r[0] * side, -e.def.vel[1] * CELL + (Math.random() * 2 - 1) * j, drift[2] + r[2] * side], age: 0, life: (e.def.life[0] + Math.random() * (e.def.life[1] - e.def.life[0])) * e.lv.life, big: Math.random() < e.lv.big ? 2 : 1, def: e.def });
       }
     }

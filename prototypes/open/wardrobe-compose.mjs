@@ -19,6 +19,6 @@ function spotsOf({ header: { width: w, height: h, frames, parts }, data, owner }
 
 /** files = isi .layer yang dipakai. effects = [{ layer: indeks file, only: nama part atau null, edge }]. */
 export async function compose({ files, effects }) {
-  const { header, data, owner } = composeLayers(await Promise.all(files.map(async (b) => unpackLayer(await gunzip(b)))), [2, 5, 8]);
-  return { header, data, spots: effects.map((e) => spotsOf({ header, data, owner }, e)) };
+  const all = await Promise.all(files.map(async (b) => unpackLayer(await gunzip(b)))), { header, data, owner } = composeLayers(all, [2, 5, 8]);
+  return { header: { ...header, rest: all[0].header.rest }, data, spots: effects.map((e) => spotsOf({ header, data, owner }, e)) };
 }

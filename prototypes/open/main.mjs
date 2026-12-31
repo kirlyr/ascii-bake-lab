@@ -2,6 +2,7 @@
 import '@fontsource/jetbrains-mono/700.css';
 import '@fontsource/cinzel/latin-600.css';
 import { mountChart } from './chart.mjs';
+import { grab, step, watch } from './fetching.mjs';
 import { EDGE_ROW, MOOD, SX, SY, bases, noise, shaders } from './shaders.mjs';
 import { solids } from './solid.mjs';
 import { mountSurvey } from './survey.mjs';
@@ -17,7 +18,7 @@ const TAU = Math.PI * 2, wrap = (a) => a - TAU * Math.round(a / TAU), RAD = Math
 const MAPS = import.meta.glob('./maps/*.map.mjs'), MESH = import.meta.glob('./maps/*.mesh', { query: '?url', import: 'default' });
 const WALK = 3.4, RUN = 7.6, NEAR = 3, FAR = 46, LENS = 25 * RAD, EYE = 1.75; // laju, batas jarak kamera, setengah sudut pandang, tinggi bidikan
 const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
-const fail = (e) => { console.error(e); $('loading').classList.remove('done'); $('loading').textContent = 'The world could not be drawn here. Try a newer browser.'; };
+const fail = (e) => { console.error(e); $('loading').className = 'failed'; $('news').textContent = 'The world could not be drawn here. Try a newer browser.'; };
 
 const player = { x: 0, y: 0, z: 0, face: 0, gait: 'idle', speed: 0, phase: 0, fall: 0, breath: 1, tired: false, air: false, land: 0 }, keys = new Set(), stick = { on: false, id: -1, x0: 0, y0: 0, x: 0, y: 0, at: 0 };
 const view = { yaw: 0, pitch: 11 * RAD, dist: 12, want: 12, now: 12, focus: [0, 0, 0], idle: 9, eye: [0, 0, 0] }; // yaw 0 = melihat ke utara, + ke timur
@@ -37,7 +38,7 @@ async function program(vs, fs) {
   const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const { name } = gl.getActiveUniform(p, i); u[name.replace('[0]', '')] = gl.getUniformLocation(p, name); }
   return { p, u };
 }
-const gunzip = async (url) => { const res = await fetch(url); if (!res.ok) throw new Error(`${url} is missing.`); return new Uint8Array(await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); };
+const gunzip = async (url) => new Uint8Array(await new Response(new Blob([await grab(url)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 const texture = (unit, format, w, h, filter = gl.NEAREST) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, format, w, h); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, filter); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); return t; };
 const UNIT = { uAtlas: 0, uFig: 1, uShadow: 2, uPrevInk: 3, uG: 4, uPrev: 5, uInk: 6, uGlyph: 7, uShadowB: 8, uShadowS: 9, uRose: 10, uNoise: 11, uHaze: 12 };
 
@@ -52,8 +53,8 @@ function cluster(P, I, [from, n]) {
   }
   return [out, groups];
 }
-async function loadMesh(url) {
-  const buf = await gunzip(url), len = new DataView(buf.buffer).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(buf.subarray(4, 4 + len))), o = 4 + len, vao = gl.createVertexArray();
+async function loadMesh(file) {
+  const buf = await file, len = new DataView(buf.buffer).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(buf.subarray(4, 4 + len))), o = 4 + len, vao = gl.createVertexArray();
   gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, buf.subarray(o, o + head.vertices * 16), gl.STATIC_DRAW);
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); const at = buf.byteOffset + o, cut = at + head.vertices * 16, [order, groups] = cluster(new Int16Array(buf.buffer.slice(at, cut)), new Uint32Array(buf.buffer.slice(cut, cut + head.indices * 4)), head.soil); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, order, gl.STATIC_DRAW);
   attributes();
@@ -98,15 +99,23 @@ async function buildPrograms(first) {
   const links = await Promise.all(Object.entries(LINKS).map(async ([name, l]) => ({ ...l, to: AREAS[l.to].id, map: MAPS[`./maps/${name}.map.mjs`] ? (await MAPS[`./maps/${name}.map.mjs`]()).default : null }))); S = shaders({ areas: Object.values(AREAS), fade: FADE, links });
   { const t = texture(11, gl.R8, 256, 256, gl.LINEAR); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 256, gl.RED, gl.UNSIGNED_BYTE, noise()); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.REPEAT); bind(11, t); hazeMap = texture(12, gl.RGBA8, HAZE_W, HAZE_H, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); }
   const basic = brew(0), local = brew(first);
-  progs = Object.fromEntries(await Promise.all(Object.entries({ glass: [S.MESH_VERT, S.GLASS_FRAG], depth: [S.DEPTH_VERT, S.DEPTH_FRAG], sky: [S.FULL_VERT, S.SKY_FRAG], haze: [S.FULL_VERT, S.HAZE_FRAG], cell: [S.FULL_VERT, S.CELL_FRAG], screen: [S.FULL_VERT, S.SCREEN_FRAG], plain: [S.FULL_VERT, S.PLAIN_FRAG], hero: [S.HERO_VERT, S.HERO_FRAG], mote: [S.MOTE_VERT, S.MOTE_FRAG], splash: [S.SPLASH_VERT, S.MOTE_FRAG], rose: [S.FULL_VERT, S.ROSE_FRAG], effect: effectShaders(SX, SY) }).map(async ([k, l]) => [k, await program(...l)])));
+  progs = Object.fromEntries(await Promise.all(Object.entries({ glass: [S.MESH_VERT, S.GLASS_FRAG], depth: [S.DEPTH_VERT, S.DEPTH_FRAG], sky: [S.FULL_VERT, S.SKY_FRAG], haze: [S.FULL_VERT, S.HAZE_FRAG], cell: [S.FULL_VERT, S.CELL_FRAG], screen: [S.FULL_VERT, S.SCREEN_FRAG], plain: [S.FULL_VERT, S.PLAIN_FRAG], hero: [S.HERO_VERT, S.HERO_FRAG], mote: [S.MOTE_VERT, S.MOTE_FRAG], splash: [S.SPLASH_VERT, S.MOTE_FRAG], rose: [S.FULL_VERT, S.ROSE_FRAG], effect: effectShaders(SX, SY) }).map(async ([k, l]) => [k, await step(program(...l))])));
   const rose = texture(10, gl.RGBA8, 256, 256, gl.LINEAR); bind(10, null); paint(progs.rose, rose, 256, 256); bind(10, rose);
   effects = mountEffects(gl); await basic; await Promise.race([local, pause(4000)]);
 }
 /** Unduh satu area atau penghubung lalu letakkan di dunia. */
-async function load(name) {
-  if (pieces.has(name) || !has(name)) return; const area = AREAS[name], { at } = area ?? LINKS[name], m = area ? area.map : (await MAPS[`./maps/${name}.map.mjs`]()).default, raw = await loadMesh(await MESH[`./maps/${name}.mesh`]()); await pause(30);
+const meshOf = async (name) => gunzip(await MESH[`./maps/${name}.mesh`]());
+async function load(name, file = meshOf(name)) {
+  if (pieces.has(name)) return; const area = AREAS[name], { at } = area ?? LINKS[name], m = area ? area.map : (await MAPS[`./maps/${name}.map.mjs`]()).default, raw = await loadMesh(file); await pause(30);
   const L = { name, at, map: m, area: area ? area.id : 6, vao: raw.vao, indices: raw.indices, soil: raw.soil, groups: raw.groups, range: raw.range, sunny: name === 'reach', base: bases(m), fires: raw.fires.map(([x, y, z, k]) => [x + at[0], y, z + at[1], k]) };
   body.add(raw.solid, at); await pause(30); Object.assign(L, drawShadow(L)); pieces.set(name, L); casters.clear();
+}
+/** Wilayah lain diunduh saat didekati: sedikit sebelum jaraknya cukup dekat untuk terlihat. Satu per satu, yang terdekat dulu. */
+let busy = false; const later = new Map();
+function approach() {
+  if (busy) return; const at = middle(), now = performance.now(), far = (n) => { const { at: [x, z] } = AREAS[n] ?? LINKS[n]; return Math.hypot(x - at.x, z - at.z) - (AREAS[n] ? 200 : 160); };
+  const name = [...Object.keys(AREAS), ...Object.keys(LINKS)].filter((n) => has(n) && !pieces.has(n) && (later.get(n) ?? 0) < now && far(n) < sight() + 30).sort((a, b) => far(a) - far(b))[0]; if (!name) return;
+  busy = true; load(name).then(() => { if (AREAS[name]) brew(AREAS[name].id); if (survey.isOpen) survey.touch(); }, (e) => { console.warn(`${name}: ${e.message}`); later.set(name, performance.now() + 8000); }).finally(() => { busy = false; });
 }
 // Peta bayangan tetap per benda, jadi bayangannya tidak pernah berganti saat berjalan: dua potongan bulan terdekat, dan matahari.
 const casters = new Map(); let noShadow;
@@ -196,7 +205,7 @@ function update(dt) {
   }
   drop(player, body.ground(player.x, player.z, player.y), dt, (y) => body.wall(player.x, player.z, y));
   const k = leap(player, on), gait = k >= 0 ? 'jump' : (!on || went / dt < 0.4) && player.tired ? 'tired' : !on || went / dt < 0.4 ? 'idle' : player.speed > 5 ? 'run' : 'walk'; if (gait !== player.gait) { player.gait = gait; player.phase = 0; }
-  if (k >= 0) player.phase = k; else player.phase += dt * hero.header.clips[gait].fps * (gait === 'walk' ? clamp(player.speed / WALK, 0.5, 1.1) : 1);
+  if (k >= 0) player.phase = k; else { const { clip, as } = hero.pick(gait); player.phase += dt * clip.fps * (as === 'walk' ? clamp(player.speed / WALK, 0.5, gait === 'run' ? 2 : 1.1) : 1); }
 }
 function camera(dt) {
   const at = (k) => (reduced ? 1 : 1 - Math.exp(-dt * k)), w = canvas.width, h = canvas.height; view.dist += (view.want - view.dist) * at(7);
@@ -260,11 +269,12 @@ function render() {
   bind(3, null); bind(5, null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); bind(6, target.ink[on]); bind(7, target.glyph[on]); { const u = use(progs.screen); gl.uniform4f(u.uCell, cw, ch, fx, fy); gl.drawArrays(gl.TRIANGLES, 0, 3); }
   }
   // Tokoh
-  const { header: H0 } = hero, clip = H0.clips[player.gait], look = Math.atan2(view.eye[0] - player.x, view.eye[2] - player.z), v = ((Math.round((look - player.face) / (TAU / 16)) % 16) + 16) % 16, frame = clip.start + v * clip.count + (Math.floor(reduced && player.gait !== 'jump' ? 0 : player.phase) % clip.count);
+  const { sheet, clip } = hero.pick(player.gait), H0 = sheet.header, look = Math.atan2(view.eye[0] - player.x, view.eye[2] - player.z), v = ((Math.round((look - player.face) / (TAU / 16)) % 16) + 16) % 16, frame = clip.start + v * clip.count + (Math.floor(reduced && player.gait !== 'jump' ? 0 : player.phase) % clip.count);
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); const ppu = fl / Math.max(1, view.now); let letter = 0.024; while (letter * ppu < 4.6 * Math.min(dpr, 1.5)) letter *= 1.25;
   const top = [player.x, player.y + 1.8, player.z], clear = (d) => (body.reach(top, d, 120) > 119 ? 1 : 0), open = air.a > 0 ? clear(MOON) : 0, day = air.b > 0 ? clear(SUN) : 0, roof = body.reach(top, [0, 1, 0], 90) > 89 ? 1 : 0.4; hero.moon = mix(hero.moon ?? open, open, 0.08); hero.sun = mix(hero.sun ?? day, day, 0.08); hero.sky = mix(hero.sky ?? roof, roof, 0.08);
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D_ARRAY, sheet.tex);
   { const u = use(progs.hero); gl.uniform4fv(u.uBox, H0.box); gl.uniform4f(u.uEnv, hero.sky, hero.moon, hero.sun, ppu); gl.uniform1f(u.uFrame, frame); gl.uniform1f(u.uRange, H0.range); gl.uniform1f(u.uLetter, letter); gl.uniform3fv(u.uTint, hero.tint); gl.uniform1fv(u.uRow, hero.row); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
-  if (!reduced) effects(use(progs.effect), { hero, frame, at: [player.x, player.y, player.z], axes: a, time, letter });
+  if (!reduced) effects(use(progs.effect), { hero, sheet, frame, at: [player.x, player.y, player.z], axes: a, time, letter });
   // Api, debu kaca, cuaca
   { const u = use(progs.mote); gl.uniform1f(u.uDry, clamp((1 - hero.sky) / 0.6, 0, 1) * 15); const draw = (kind, arg, n) => { gl.uniform2f(u.uKind, kind, arg); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n); }; gl.uniform1f(u.uPx, (4.5 * dpr) / h); 
     // Api yang dekat saja; urutannya tetap, supaya nyalanya tidak melompat. Cuaca menebal bersama bobot areanya, bisa dua sekaligus.
@@ -290,7 +300,7 @@ function tune(ms) {
 const size = () => { const dpr = Math.min(devicePixelRatio || 1, pace.now.sharp), w = Math.round(stage.clientWidth * dpr), h = Math.round(stage.clientHeight * dpr); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } };
 let last = 0, halted = false;
 const sound = mountSound();
-function frame(now) { if (halted) return; requestAnimationFrame(frame); if (!chart.isOpen) tune(now - last); const dt = Math.min(0.05, (now - last) / 1000); last = now; time += dt; chart.update({ x: player.x, z: player.z, face: player.face, yaw: view.yaw }); if (chart.isOpen) { if (stick.on) dropStick(); destination = null; return; } size(); if (survey.isOpen) { if (stick.on) dropStick(); destination = null; const n = tiles.size; pave(4); if (tiles.size !== n) survey.touch(); if (survey.stale) { above(); render(); survey.draw(); } return; } update(dt); mood(); pave(1); plant(1); camera(dt); sound.update({ x: player.x, y: player.y, z: player.z, yaw: view.yaw, moods, gait: player.air || player.gait === 'tired' ? 'idle' : player.land > 0 ? 'run' : player.gait, phase: player.land > 0 ? 2 : player.phase /* 2 = kaki menyentuh tanah */, fires: lit.map((q) => q.f) }); render(); }
+function frame(now) { if (halted) return; approach(); requestAnimationFrame(frame); if (!chart.isOpen) tune(now - last); const dt = Math.min(0.05, (now - last) / 1000); last = now; time += dt; chart.update({ x: player.x, z: player.z, face: player.face, yaw: view.yaw }); if (chart.isOpen) { if (stick.on) dropStick(); destination = null; return; } size(); if (survey.isOpen) { if (stick.on) dropStick(); destination = null; const n = tiles.size; pave(4); if (tiles.size !== n) survey.touch(); if (survey.stale) { above(); render(); survey.draw(); } return; } update(dt); mood(); pave(1); plant(1); camera(dt); sound.update({ x: player.x, y: player.y, z: player.z, yaw: view.yaw, moods, gait: player.air || player.gait === 'tired' ? 'idle' : player.land > 0 ? 'run' : player.gait, phase: player.land > 0 ? 2 : player.phase /* 2 = kaki menyentuh tanah */, fires: lit.map((q) => q.f) }); render(); }
 
 // --- Masukan ---
 const KEYS = { arrowup: 'w', arrowdown: 's', arrowleft: 'a', arrowright: 'd', w: 'w', a: 'a', s: 's', d: 'd', q: 'q', e: 'e', shift: 'shift' }, zoomBy = (k) => { view.want = clamp(view.want * k, NEAR, FAR); $('in').disabled = view.want <= NEAR; $('out').disabled = view.want >= FAR; };
@@ -321,18 +331,19 @@ stage.addEventListener('pointerup', letGo); stage.addEventListener('pointercance
 canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); fail('context lost'); });
 
 const place = ({ x, z, y, yaw }) => { Object.assign(player, { x, z, air: false, fall: 0, land: 0 }); player.y = body.ground(x, z, y ?? worldLand(x, z) + 0.6); if (yaw !== undefined) { player.face = yaw * RAD; view.yaw = Math.PI - yaw * RAD; } view.focus = [x, player.y + EYE, z]; view.now = view.dist; };
-let whole = null; // selesai saat seluruh dunia sudah dimuat
+let whole = null; // untuk pemeriksaan: muat seluruh dunia sekarang
+const everything = async () => { for (const n of [...Object.keys(AREAS), ...Object.keys(LINKS)]) { while (busy) await pause(20); if (has(n)) await load(n); } for (const a of Object.values(AREAS)) await brew(a.id); };
 async function start() {
   if (!gl) throw new Error('WebGL 2 is not available.');
   const name = window.__map ?? new URLSearchParams(location.search).get('map') ?? 'rainhold', first = AREAS[name]; if (!first) throw new Error(`Unknown map: ${name}`);
   noShadow = texture(2, gl.DEPTH_COMPONENT16, 1, 1, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
-  [, hero] = await Promise.all([buildPrograms(first.id), loadWorn(gl), document.fonts.load('700 40px "JetBrains Mono"')]); await load(name);
+  watch((k) => { $('level0').style.width = `${Math.round(k * 100)}%`; $('news').textContent = `${first.map.title} is coming into view… ${Math.round(k * 100)}%`; });
+  const file = meshOf(name); file.catch(() => {}); // peta, tokoh, dan program disiapkan bersamaan
+  [, hero] = await Promise.all([buildPrograms(first.id), loadWorn(gl), document.fonts.load('700 40px "JetBrains Mono"')]); await load(name, file); watch(null);
   buildAtlas(); const s = first.map.start; place({ ...s, x: s.x + first.at[0], z: s.z + first.at[1] }); view.pitch = (s.pitch ?? 6) * RAD; chart = mountChart(); survey = mountSurvey({ body, land: worldLand, player, go: (x, z, y) => place({ x, z, y }) }); mountPicker(wear); size(); mood(); pave(999); plant(999); camera(1);
-  const order = [...Object.keys(AREAS), ...Object.keys(LINKS)].filter((n) => n !== name).sort((a, b) => { const d = (n) => Math.hypot((AREAS[n] ?? LINKS[n]).at[0] - player.x, (AREAS[n] ?? LINKS[n]).at[1] - player.z); return d(a) - d(b); });
-  whole = (async () => { for (const n of order) await load(n).catch((e) => console.error(`${n}: ${e.message}`)); for (const n of order) if (AREAS[n]) await brew(AREAS[n].id); })();
-  requestAnimationFrame((t) => { last = t; frame(t); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); /* tunggu gambar pertama benar-benar jadi */ $('loading').classList.add('done'); });
+  requestAnimationFrame((t) => { last = t; frame(t); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); /* tunggu gambar pertama benar-benar jadi */ $('loading').classList.add('done'); hero.finish(); });
 }
 // Untuk pemeriksaan otomatis (check.mjs) dan gambar contoh.
-const wear = async (l) => { const was = hero; hero = await loadWorn(gl, l); was.dispose(); };
-window.__open = { get survey() { return survey; }, get hero() { return hero; }, wear, player, view, keys, pace, pieces, tiles, body, moods, air, AREAS, place, get whole() { return whole; }, land: worldLand, get here() { return here; }, get chart() { return chart; }, halt: () => (halted = true), get ready() { return $('loading').classList.contains('done'); }, set rush(v) { rush = v; }, go: (p) => (destination = p), step(n = 1, dt = 0.05) { size(); for (let i = 0; i < n; i++) { time += dt; update(dt); camera(dt); } mood(); pave(999); plant(999); render(); chart.update({ x: player.x, z: player.z, face: player.face, yaw: view.yaw }); return { x: player.x, y: player.y, z: player.z, gait: player.gait, error: gl.getError() }; }, letters: () => { const { cols, rows, cells, flip } = target, a = new Uint8Array(cols * rows * 4), k = new Uint8Array(cols * rows * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, cells[flip]); gl.readBuffer(gl.COLOR_ATTACHMENT1); gl.readPixels(0, 0, cols, rows, gl.RGBA, gl.UNSIGNED_BYTE, a); gl.readBuffer(gl.COLOR_ATTACHMENT0); gl.readPixels(0, 0, cols, rows, gl.RGBA, gl.UNSIGNED_BYTE, k); gl.bindFramebuffer(gl.FRAMEBUFFER, null); return { cols, rows, glyph: a, ink: k, base: prevBase }; }, set calm(v) { setCalm(v); }, draw: () => { size(); mood(); pave(999); plant(999); camera(0.001); render(); gl.finish(); }, get size() { return [canvas.width, canvas.height, target?.cols, target?.rows]; } };
+const wear = async (l) => { const was = hero; hero = await loadWorn(gl, l); was.dispose(); hero.finish(); };
+window.__open = { get survey() { return survey; }, get hero() { return hero; }, wear, player, view, keys, pace, pieces, tiles, body, moods, air, AREAS, place, get whole() { return (whole ??= everything()); }, land: worldLand, get here() { return here; }, get chart() { return chart; }, halt: () => (halted = true), get ready() { return $('loading').classList.contains('done'); }, set rush(v) { rush = v; }, go: (p) => (destination = p), step(n = 1, dt = 0.05) { size(); for (let i = 0; i < n; i++) { time += dt; update(dt); camera(dt); } mood(); pave(999); plant(999); render(); chart.update({ x: player.x, z: player.z, face: player.face, yaw: view.yaw }); return { x: player.x, y: player.y, z: player.z, gait: player.gait, error: gl.getError() }; }, letters: () => { const { cols, rows, cells, flip } = target, a = new Uint8Array(cols * rows * 4), k = new Uint8Array(cols * rows * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, cells[flip]); gl.readBuffer(gl.COLOR_ATTACHMENT1); gl.readPixels(0, 0, cols, rows, gl.RGBA, gl.UNSIGNED_BYTE, a); gl.readBuffer(gl.COLOR_ATTACHMENT0); gl.readPixels(0, 0, cols, rows, gl.RGBA, gl.UNSIGNED_BYTE, k); gl.bindFramebuffer(gl.FRAMEBUFFER, null); return { cols, rows, glyph: a, ink: k, base: prevBase }; }, set calm(v) { setCalm(v); }, draw: () => { size(); mood(); pave(999); plant(999); camera(0.001); render(); gl.finish(); }, get size() { return [canvas.width, canvas.height, target?.cols, target?.rows]; } };
 start().catch(fail);

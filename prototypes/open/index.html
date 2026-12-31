@@ -2,7 +2,7 @@
 <html lang="en">
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>The Glass Nave</title>
+<title>Rainhold</title>
 <style>
 :root{color-scheme:dark;--gold:#d4a64a;--text:#e6dfd2;--muted:#a59d90;--line:#ffffff2e;--stone:#141312}
 *{box-sizing:border-box}
@@ -27,13 +27,15 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 #mark::after{content:'';position:absolute;left:50%;top:100%;width:5em;height:5em;transform:translate(-50%,-32%);background:radial-gradient(closest-side,#ffd98a66,#ffd98a22 45%,transparent);mix-blend-mode:screen}
 #sign{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);margin:0;padding:8px 16px;white-space:pre;text-align:center;font:600 16px/1.5 Cinzel,Georgia,serif;color:var(--text);background:#141312cc;border:1px solid var(--line);opacity:0;transition:opacity .4s;pointer-events:none}
 #breath{position:fixed;left:50%;bottom:56px;transform:translateX(-50%);text-align:center;color:var(--muted);text-shadow:0 1px 6px #000;pointer-events:none}#breath[hidden]{display:none}#breath i{display:block;width:180px;height:4px;margin-top:4px;background:var(--line)}#level{display:block;height:100%;background:var(--gold)}#breath.tired{color:#e0795a}#breath.tired #level{background:#e0795a}
-#loading{position:fixed;inset:0;display:grid;place-items:center;background:#050506;color:var(--text);font:600 20px Cinzel,Georgia,serif;padding:24px;text-align:center;transition:opacity .8s}
+#loading{position:fixed;inset:0;z-index:3;background:#050506;transition:opacity .8s}
 #loading.done{opacity:0;pointer-events:none}
+#loading img{width:100%;height:100%;object-fit:cover;opacity:.55}#loading.failed img,#loading.failed i{display:none}
+#loading div{position:absolute;left:50%;bottom:72px;transform:translateX(-50%);width:min(420px,calc(100% - 48px));text-align:center;text-shadow:0 1px 6px #000}#news{margin:0;font:600 18px/1.4 Cinzel,Georgia,serif}#loading i{display:block;height:2px;margin-top:12px;background:var(--line)}#level0{display:block;width:0;height:100%;background:var(--gold);transition:width .3s}
 #stick{position:fixed;left:0;top:0;pointer-events:none}#stick[hidden]{display:none}
 #stick:before,#knob{content:"";position:absolute;border-radius:50%;border:1px solid var(--gold)}#stick:before{left:-60px;top:-60px;width:120px;height:120px;opacity:.55;background:#14131266}#knob{left:-24px;top:-24px;width:48px;height:48px;background:#d4a64acc}
 .slim{display:none}
 @media (max-width:720px){header{left:16px;top:16px}#tools{right:16px;top:auto;bottom:24px}#help{left:16px;bottom:36px;right:130px}#pace{right:16px;top:auto;bottom:80px}#calm{right:16px;top:auto;bottom:190px}#sign{bottom:150px}.wide{display:none}.slim{display:inline}}
-@media (prefers-reduced-motion:reduce){#help,#mark,#loading,#stage{transition:none}}
+@media (prefers-reduced-motion:reduce){#help,#mark,#loading,#level0,#stage{transition:none}}
 </style>
 <main id="stage" aria-label="An open night landscape drawn entirely in letters, seen from behind a small hero. Walk with W A S D or the arrow keys, hold Shift to run, press Space to jump, drag to look around, scroll to zoom. On a touch screen, the left side walks and the right side looks around."><canvas id="view"></canvas></main>
 <div id="tools" role="group" aria-label="Zoom"><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button></div>
@@ -44,7 +46,7 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 <div id="stick" aria-hidden="true" hidden><i id="knob"></i></div>
 <button id="calm" aria-pressed="false" title="Slower letters and a steadier camera (C)">Calm letters off</button>
 <button id="pace" aria-pressed="false" title="Test speed">Walk ×6</button>
-<header><h1 id="place" aria-live="polite">The Glass Nave</h1></header>
-<div id="loading" role="status">The world is coming into view…</div>
+<header><h1 id="place" aria-live="polite">Rainhold</h1></header>
+<div id="loading"><img src="./arrival.webp" alt=""><div><p id="news">Rainhold is coming into view…</p><i aria-hidden="true"><b id="level0"></b></i></div></div>
 <script type="module" src="./main.mjs"></script>
 </html>
