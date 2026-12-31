@@ -35,7 +35,7 @@ export const height = (x, z) => plain(x, z) - 3.6 * smooth(0.5, -1.1, rift(x, z)
 export const onBridge = (x, z) => BRIDGES.find(([bx, bz, l, w, a]) => { const dx = x - bx, dz = z - bz, c = Math.cos(a), s = Math.sin(a); return Math.abs(dx * c - dz * s) < l && Math.abs(dx * s + dz * c) < w; });
 export const LAMPS = [[-5, -60], [5, -30], [-5, 0], [5, 16], [-62, -4], [62, -4], [-70, -44], [70, -58], [4, -88]].map(([x, z]) => [x, plain(x, z) + 3.2, z]);
 export default {
-  title: 'The Ember Flats', edge: 130, land: height, start: { x: 0, z: -118, yaw: 0, pitch: 5 }, drop: 3, weather: 'ash', zenith: [0.03, 0.02, 0.022], clouds: [0.13, 0.065, 0.045], stars: 0,
+  title: 'The Ember Flats', edge: 130, land: height, grid: 2.8, start: { x: 0, z: -118, yaw: 0, pitch: 5 }, drop: 3, weather: 'ash', zenith: [0.03, 0.02, 0.022], clouds: [0.13, 0.065, 0.045], stars: 0,
   places: [['aula', 0, 100], ['jembatan barat', -69, 8], ['jembatan timur', 71, 8]],
   cover: (x, z) => [HEAPS.some(([hx, hz, r]) => Math.hypot(x - hx, z - hz) < r * 0.8) ? M.ash : M.own1, 1],
   moonlight: [0.84, 0.82, 0.94], ambient: [0.16, 0.125, 0.13],
@@ -45,13 +45,14 @@ export default {
   surface: `if(m==24){float a=vn(p.xz*.55+vec2(uTime*.05,0.)),b=vn(p.xz*1.7-uTime*.09);d=.3;glow+=mix(vec3(.55,.09,.015),vec3(1.7,.62,.12),smoothstep(.3,.75,a*.65+b*.35));}
 if(m==25){vec2 q=p.xz*.16+(vec2(vn(p.xz*.5),vn(p.xz*.5+9.))-.5)*.35,c=floor(q);float a=9.,b=9.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 o=c+vec2(x,y);float r=length(o+.5+(vec2(h21(o),h21(o+9.))-.5)*.8-q);if(r<a){b=a;a=r;}else b=min(b,r);}
 float e=b-a,w=.05+px*.10,hot=smoothstep(.50,.72,vn(p.xz*.035+4.)),k=smoothstep(w,w*.3,e);d=mix(.55+.5*fbm(p.xz*.7),.25,k);glow+=vec3(1.25,.36,.06)*k*hot*(.75+.25*sin(uTime*.7+p.x*.2+p.z*.13));}
-if(m==26){vec3 v=normalize(uEye-vec3(0.,0.,430.)-p);float f=abs(dot(n,v)),a=fbm(p.xy*.05+uTime*.02)*.6+vn(p.zy*.11-uTime*.03)*.4;d=0.;hue=vec3(0.);glow+=mix(sky(-v,false),vec3(.23,.115,.085)*(.35+1.3*a)*(1.-.5*n.y),smoothstep(.12,.75,f+(a-.5)*.5));}
+if(m==26){vec3 v=normalize(p+vec3(0.,0.,430.)-uEye);bool up=p.y<232.5&&p.y>231.5;vec2 q=up?p.xz:vec2(p.x,p.y*1.6+90.);float a=fbm(q*.011+vec2(uTime*.012,0.))*.62+vn(q*.045+vec2(uTime*.05,-uTime*.02))*.38,e=smoothstep(248.,170.,abs(p.x))*(up?smoothstep(40.,110.,p.z):smoothstep(130.,190.,p.y));d=0.;hue=vec3(0.);vec3 w=p+vec3(0.,0.,430.),f=fog(vec3(0.),w);glow+=(mix(sky(v,false),mix(vec3(.055,.034,.036),vec3(.30,.145,.085),smoothstep(.42,.75,a)),e*smoothstep(.30,.50,a))-f)/max(.02,fog(vec3(1.),w).x-f.x);}
 if(m==27){float a=vn(vec2((p.x+p.z)*.8,p.y*.22+uTime*.9)),b=vn(vec2((p.x-p.z)*2.1,p.y*.7+uTime*1.6));bool big=p.z>150.;if(big){a=vn(vec2(p.x*.16,p.y*.07-uTime*.35));b=vn(vec2(p.x*.5,p.y*.2-uTime*.8));}float k=a*.62+b*.38;d=.3;if(big){float t=k+.24-p.y*.0042;glow+=mix(mix(vec3(.16,.022,.012),vec3(1.0,.24,.04),smoothstep(.12,.52,t)),vec3(1.8,1.12,.46),smoothstep(.52,.95,t));}else glow+=mix(vec3(.75,.15,.025),vec3(1.75,.86,.26),smoothstep(.25,.72,k+.05));}
 if(m!=24&&m<26){bool inside=abs(p.x)<80.&&p.z>44.&&p.z<165.&&p.y<170.;vec3 a=vec3(1.25,.50,.15);
-if(inside){vec3 q=vec3(0.,40.,160.)-p,s=vec3(clamp(p.x,-30.,30.),4.,clamp(p.z,60.,155.))-p,t=vec3(30.,clamp(p.y,8.,62.),88.)-p;s.x=(p.x<0.?-30.:30.)-p.x;float l=length(q),e=length(s),r=length(t),aisle=mix(1.,.42,smoothstep(44.,52.,abs(p.x)));
-glow+=a*(.25+.8*d)*aisle*((.16+.84*max(0.,dot(n,q/l)))*exp(-l*.0125)*.80+(.2+.8*max(0.,dot(n,s/e)))*exp(-e*.05)*.55+(.12+max(0.,dot(n,t/r)))*exp(-r*.045)*.72+.035);glow+=vec3(.20,.27,.42)*(.3+.7*d)*(max(0.,n.x*sign(p.x))*.55+.28*max(0.,-n.z)+.12)*smoothstep(18.,70.,p.y)*mix(1.,.6,step(abs(p.x),44.));}
+if(inside){if(p.y>118.)hue*=.45;vec3 q=vec3(0.,40.,160.)-p,s=vec3(clamp(p.x,-30.,30.),4.,clamp(p.z,60.,155.))-p,t=vec3(30.,clamp(p.y,8.,62.),88.)-p;s.x=(p.x<0.?-30.:30.)-p.x;float l=length(q),e=length(s),r=length(t),aisle=mix(1.,.62,smoothstep(44.,52.,abs(p.x)));
+glow+=a*(.25+.8*d)*aisle*((.16+.84*max(0.,dot(n,q/l)))*exp(-l*.0125)*.80+(.2+.8*max(0.,dot(n,s/e)))*exp(-e*.05)*.55+(.12+max(0.,dot(n,t/r)))*exp(-r*.045)*.72+.06);glow+=vec3(.20,.27,.42)*(.3+.7*d)*(max(0.,n.x*sign(p.x))*.55+.28*max(0.,-n.z)+.12)*smoothstep(18.,70.,p.y)*mix(1.,.6,step(abs(p.x),44.));}
 else{float g=length(vec2(max(0.,abs(p.x)-19.),p.z-44.)),h=length(vec2(abs(p.x)-33.,p.z-30.));glow+=a*(.2+.8*d)*(step(p.z,48.)*exp(-g*.055)*smoothstep(95.,20.,p.y)*.28+exp(-h*.09)*smoothstep(60.,0.,p.y)*.45*(.4+.6*max(0.,-n.z)));
+vec3 c=vec3(78.,2.,-46.)-p;float o=length(c);if(o<34.)glow+=a*(.3+.7*d)*(.25+.75*max(0.,dot(n,c/o)))*exp(-o*.075)*.8;
 if(p.z>10.&&m!=25)glow+=vec3(.21,.088,.05)*d*(.55-.45*n.z)*smoothstep(8.,60.,p.y);}
 if(m==7&&abs(p.x)<17.&&abs(p.z-134.)<4.&&p.y>10.6&&p.y<76.){float h=smoothstep(32.,11.,p.y+vn(p.xy*.3)*8.);d*=.5;glow*=.35;glow+=mix(vec3(.0),vec3(1.8,1.25,.62),h*h);}
-if(p.y>120.&&p.z>66.&&!inside){vec3 v=normalize(uEye-vec3(0.,0.,430.)-p);float k=smoothstep(140.,215.,p.y+(vn(p.xy*.06+uTime*.03)-.5)*50.);d*=1.-k;hue*=1.-k;glow=mix(glow,sky(-v,false),k);}}`,
+if(p.y>120.&&p.z>66.&&!inside){vec3 v=normalize(uEye-vec3(0.,0.,430.)-p);float k=smoothstep(140.,215.,p.y+(vn(p.xy*.06+uTime*.03)-.5)*50.);d*=1.-k;hue*=1.-k;vec3 w=p+vec3(0.,0.,430.),f=fog(vec3(0.),w);glow=mix(glow,(sky(-v,false)-f)/max(.02,fog(vec3(1.),w).x-f.x),k);}}`,
 };
