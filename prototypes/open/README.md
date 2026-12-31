@@ -12,7 +12,12 @@ Tanah di antara area dibuat saat bermain (`makeTile` di main.mjs). Peta dunia (t
 - Gambar periksa: `node prototypes/open/shot.cjs <nama> /tmp/a '[{"at":[0,120],"yaw":0,"dist":12,"pitch":4}]'` (yaw kamera: 0 = melihat ke utara, 90 = timur)
 - Periksa: `node prototypes/open/check.mjs <nama>`
 - Periksa semua jalan antararea, pergi dan pulang: `node prototypes/open/journey.mjs [area]`
-- Bake tokoh: `node prototypes/open/roam-cli.mjs` → `roam.hero`
+- Bake item tokoh: `node prototypes/gate/layer-cli.mjs all open` dan `... all open female` → `wear/` (±1,5 menit masing-masing)
+
+## Tokoh dari Tavern
+`wardrobe.mjs` membaca susunan pengunjung (tautan `?loadout=`, lalu localStorage Tavern `ascii-hero-loadout`, lalu `SETS.site`), mengunduh hanya
+item yang dipakai (±3,5–4 MB), menumpuknya di Web Worker, dan menggambar rune + aura. Kalau item Tavern bertambah atau berubah, bake ulang.
+`hero-picker.mjs` hanya alat uji di demo.
 
 ## Menambah peta: tiga file di `maps/`, file inti tidak diubah
 
