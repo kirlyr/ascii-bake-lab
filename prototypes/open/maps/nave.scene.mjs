@@ -1,10 +1,11 @@
 // The Glass Nave: aula, badan depan, dan reruntuhan di sekelilingnya. Hanya dipakai saat menyusun mesh.
+import { road } from '../world.mjs';
 import { kit } from '../bake.mjs';
 import { LAKE, WATER, land } from './nave.map.mjs';
 export function build() {
 const { M, box, stand, fire, rnd, rubble: pile, out } = kit(land);
 const brazier = (x, z, y0 = land(x, z), s = 1) => { box(M.trim, x, y0 + 0.4 * s, z, 1.9 * s, 0.8 * s, 1.9 * s); box(M.iron, x, y0 + 1.15 * s, z, 1.5 * s, 0.7 * s, 1.5 * s); box(M.iron, x, y0 + 1.35 * s, z, 1.9 * s, 0.3 * s, 1.9 * s); fire(x, y0 + 1.6 * s, z, s); };
-const rubble = (n, at, size) => pile(n, at, size, (i) => (i % 3 ? M.wall : M.trim));
+const rubble = (n, at, size) => { const from = out.boxes.length; pile(n, at, size, (i) => (i % 3 ? M.wall : M.trim)); out.boxes.push(...out.boxes.splice(from).filter((b) => road(b.c[0], b.c[2]) > Math.max(...b.h))); }; // batu tidak menutupi jalan
 // --- Aula: dinding jendela di utara (z -16), dua dinding samping yang runtuh dan bisa dimasuki, dinding depan di selatan (z 24) ---
 box(M.rose, 0, 29, -16.7, 74, 66, 1.8);
 for (const [x, w, h] of [[-42.5, 11, 78], [42.5, 11, 41]]) stand(M.wall, x, -16.7, w, h, 3, 0);
