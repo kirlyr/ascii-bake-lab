@@ -4,6 +4,7 @@ import '@fontsource/cinzel/latin-600.css';
 import { mountChart } from './chart.mjs';
 import { EDGE_ROW, MOOD, SX, SY, bases, shaders } from './shaders.mjs';
 import { solids } from './solid.mjs';
+import { mountSound } from './sound.mjs';
 import { mountPicker } from './hero-picker.mjs';
 import { effectShaders, loadWorn, mountEffects } from './wardrobe.mjs';
 import { AREAS, FADE, LIMIT, LINKS, placeAt, road, weights, worldLand } from './world.mjs';
@@ -238,7 +239,8 @@ function tune(ms) {
 }
 const size = () => { const dpr = Math.min(devicePixelRatio || 1, SHARP[pace.level]), w = Math.round(stage.clientWidth * dpr), h = Math.round(stage.clientHeight * dpr); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } };
 let last = 0, halted = false;
-function frame(now) { if (halted) return; requestAnimationFrame(frame); if (!chart.isOpen) tune(now - last); const dt = Math.min(0.05, (now - last) / 1000); last = now; time += dt; chart.update({ x: player.x, z: player.z, face: player.face, yaw: view.yaw }); if (chart.isOpen) { if (stick.on) dropStick(); destination = null; return; } size(); update(dt); mood(); pave(1); plant(1); camera(dt); render(); }
+const sound = mountSound();
+function frame(now) { if (halted) return; requestAnimationFrame(frame); if (!chart.isOpen) tune(now - last); const dt = Math.min(0.05, (now - last) / 1000); last = now; time += dt; chart.update({ x: player.x, z: player.z, face: player.face, yaw: view.yaw }); if (chart.isOpen) { if (stick.on) dropStick(); destination = null; return; } size(); update(dt); mood(); pave(1); plant(1); camera(dt); sound.update({ x: player.x, y: player.y, z: player.z, yaw: view.yaw, moods, gait: player.gait, phase: player.phase, fires: lit.map((q) => q.f) }); render(); }
 
 // --- Masukan ---
 const KEYS = { arrowup: 'w', arrowdown: 's', arrowleft: 'a', arrowright: 'd', w: 'w', a: 'a', s: 's', d: 'd', q: 'q', e: 'e', shift: 'shift' }, zoomBy = (k) => { view.want = clamp(view.want * k, NEAR, FAR); $('in').disabled = view.want <= NEAR; $('out').disabled = view.want >= FAR; };
