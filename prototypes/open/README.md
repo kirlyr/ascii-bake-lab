@@ -84,14 +84,14 @@ export default {
 
 ## Suara
 
-`sound.mjs` = cuaca, api, langkah kaki, dan musik. Dihitung browser (Web Audio), kecuali langkah di batu: empat rekaman Kenney RPG Audio (CC0) di `sound/stone.mjs`. Bawaannya mati;
+`sound.mjs` = cuaca, api, langkah kaki, dan musik. Dihitung browser (Web Audio), kecuali langkah di batu dan papan kayu: delapan rekaman Kenney (CC0) di `sound/steps.mjs`. Bawaannya mati;
 AudioContext baru dibuat setelah tombol Sound ditekan. Bahan bunyi ada di `sound/buffers.mjs`, musik di `sound/score.mjs`.
 
 ```js
 const sound = mountSound();
 sound.update({ x, y, z, yaw, moods, gait, phase, fires }); // tiap gambar; moods = weights(x, z), phase = player.phase, fires = [[x, y, z, besar]] terdekat (paling banyak 4)
 ```
-- Cuaca mengikuti `moods`, jadi berubah pelan seperti gambarnya. Jenis langkah dipilih `groundAt` (batu, kerikil, rumput, salju, pasir, abu, basah).
+- Cuaca mengikuti `moods`, jadi berubah pelan seperti gambarnya. Jenis langkah dipilih `groundAt` (batu, papan, kerikil, rumput, salju, pasir, abu, basah).
 - Musik: satu tema (`THEME`). The Glass Nave memainkannya utuh, tipis, dan teredam dari luar temboknya. Wilayah lain hanya sepotong lalu diam lama; di jalan tanpa musik.
 - Menilai tanpa dunia 3D: `npm run dev` lalu `/prototypes/open/listen.html` (geser penanda di peta, atur keras tiap lapisan).
 
