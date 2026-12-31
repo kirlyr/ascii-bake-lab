@@ -149,7 +149,7 @@ function render() {
   // Api, rune, debu kaca, cuaca
   const c = Math.cos(look), s = Math.sin(look), [hx, hy, hz] = H0.heads.slice(frame * 3, frame * 3 + 3), tip = [player.x + hx * c + hz * s, player.y + hy, player.z - hx * s + hz * c], sort = { rain: 1, snow: 2, ash: 3, sand: 4 }[map.weather];
   { const u = use(progs.mote), draw = (kind, arg, n) => { gl.uniform2f(u.uKind, kind, arg); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n); }; gl.uniform1f(u.uPx, (4.5 * dpr) / h); gl.uniform3fv(u.uTip, tip); const all = new Float32Array(128); world.fires.forEach((f, i) => all.set(f, i * 4)); gl.uniform4fv(u.uAll, all);
-    if (world.fires.length) draw(0, world.fires.length, world.fires.length * (coarse ? 40 : 60)); draw(1, 0, 70); if (map.dust) draw(2, 0, coarse ? 160 : 300); if (sort && !reduced) draw(3, sort, coarse ? 700 : 1500); }
+    if (world.fires.length) draw(0, world.fires.length, world.fires.length * (coarse ? 50 : 85)); draw(1, 0, 70); if (map.dust) draw(2, 0, coarse ? 160 : 300); if (sort && !reduced) draw(3, sort, coarse ? 700 : 1500); }
   const k = (canvas.clientHeight / h) * fl, px = 2.75 * k / view.now, q = [player.x, player.y + 3, player.z].map((o, i) => o - view.eye[i]), z = dot(q, a.f); // penanda saat tokoh kecil
   $('mark').style.opacity = z > 0 ? smooth(52, 34, px) : 0; $('mark').style.transform = `translate(${canvas.clientWidth / 2 + (dot(q, a.r) / z) * k}px,${canvas.clientHeight / 2 - (dot(q, a.u) / z) * k}px) translate(-50%,-100%)`;
 }
