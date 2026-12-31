@@ -32,13 +32,13 @@ export function toolkit(height) {
   const torch = (F, x, y) => { F.box(M.iron, x, y - 0.45, 0.3, 0.1, 0.7, 0.1, { shadow: false }); F.box(M.iron, x, y - 0.7, 0.15, 0.08, 0.08, 0.35, { shadow: false }); F.box(M.iron, x, y - 0.12, 0.3, 0.3, 0.12, 0.3, { shadow: false }); F.light(x, y + 0.1, 0.3, 'torch'); };
   const bush = (x, z, r) => { const y = height(x, z); for (let i = 0; i < 5; i++) { const a = rnd() * 6.28, b = rnd() * 0.8; W.add(leaf, M.foliage, x + Math.cos(a) * r * b, y + r * range(0.35, 0.75), z + Math.sin(a) * r * b, { scale: [r * range(0.55, 0.85), r * range(0.45, 0.7), r * range(0.55, 0.85)], tone: range(0.8, 1.15) }); } W.round(x, z, r * 0.7, y + r, y - 1); };
   const tree = (x, z, h, r) => { const y = height(x, z), L = at(x, z, 0, y); L.add(open(0.16, 0.36, h + 0.6, 6), M.bark, 0, h / 2 - 0.3, 0); for (let i = 0; i < 3; i++) L.add(open(0.05, 0.12, 1.8, 4), M.bark, Math.cos(i * 2.1) * 0.5, h * 0.8, Math.sin(i * 2.1) * 0.5, { rot: [Math.sin(i * 2.1) * 0.8, 0, -Math.cos(i * 2.1) * 0.8] });
-    for (let i = 0; i < 13; i++) { const t = (i + rnd()) / 13, a = i * 2.4, q = r * Math.sin(PI * (0.18 + t * 0.78)) * Math.sqrt(0.3 + 0.7 * rnd()); L.add(leaf, M.foliage, Math.cos(a) * q, h * 0.72 + t * r * 1.9, Math.sin(a) * q, { scale: [r * range(0.42, 0.58), r * range(0.32, 0.45), r * range(0.42, 0.58)], tone: range(0.75, 1.2) }); } L.round(0, 0, 0.5, h); L.solid(-r * 0.72, -r * 0.72, r * 0.72, r * 0.72, h * 0.72 + r * 1.8, 2.7); }; // tajuk menahan kamera, tokoh lewat di bawahnya
+    for (let i = 0; i < 10; i++) { const t = (i + rnd()) / 10, a = i * 2.4, q = r * Math.sin(PI * (0.18 + t * 0.78)) * Math.sqrt(0.3 + 0.7 * rnd()); L.add(leaf, M.foliage, Math.cos(a) * q, h * 0.72 + t * r * 1.9, Math.sin(a) * q, { scale: [r * range(0.42, 0.58), r * range(0.32, 0.45), r * range(0.42, 0.58)], tone: range(0.75, 1.2) }); } L.round(0, 0, 0.5, h); L.solid(-r * 0.72, -r * 0.72, r * 0.72, r * 0.72, h * 0.72 + r * 1.8, 2.7); }; // tajuk menahan kamera, tokoh lewat di bawahnya
   /** Ke format bersama: tabrakan hanya dari `solids`, lingkaran = satu kotak kecil atau dua kotak bersilang. dz = geser scene ke selatan. */
   const finish = (dz = 0) => {
     scene.position.z = dz;
-    scene.traverse((o) => { if (o.isMesh) Object.assign(o.userData, { solid: false, double: o.userData.mat === M.cloth }); });
+    scene.traverse((o) => { if (o.isMesh) Object.assign(o.userData, { solid: false, double: o.geometry.type === 'PlaneGeometry' }); });
     const boxes = solids.flatMap(({ x, z, r, hx = r * 0.82, hz = r * 0.82, yaw = 0, y0, y1 }) => (r > 0.7 ? [0, PI / 4] : [yaw]).map((a) => ({ c: [x, (y0 + y1) / 2, z + dz], h: [hx, (y1 - y0) / 2, hz], rot: [0, a, 0] })));
-    return { scene, solids: boxes, fires: lights.map(({ at: [x, y, z], kind }) => [x, y, z + dz, kind === 'fire' ? 1 : 0.45]) };
+    return { scene, solids: boxes, fires: lights.map(({ at: [x, y, z], kind }) => [x, y, z + dz, { fire: 1, torch: 0.45, dim: 0.24 }[kind]]) };
   };
   return { scene, solids, W, at, put, rnd, range, flat, arch, oct, cube, stone, leaf, cyl, span, rubble, torch, bush, tree, finish };
 }

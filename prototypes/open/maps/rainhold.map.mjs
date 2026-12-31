@@ -21,7 +21,7 @@ export const ROADS = [
   [1.0, [44, 9], [40, -6], [36, -20], [27, -26], [12, -26], [0, -26]],      // cabang ke gerbang timur
   [0.7, [0, 1.6], [-4, 1.1]], [0.7, [0, 1.6], [4.2, 1.3]],                  // api unggun, pedang
   [0.9, [0, -26], [-10.5, -27]], [0.8, [0, -30], [9, -35], [11.2, -36.2]], [0.7, [0, -23], [5, -22]],
-  [0.8, [-4, -28], [-12, -36], [-15, -44], [-15, -50], [-16, -58], [-6, -70], [12, -80], [20, -108], [30, -180]], // gerbang kecil utara → bawah saluran air
+  [0.8, [-4, -28], [-14, -35], [-15, -44], [-15, -50], [-15, -58], [-4, -68], [6, -78], [6, -104], [16, -122], [30, -180]], // gerbang kecil utara → lengkungan tembok penampung
   [0.8, [-1, 24], [-20, 16], [-38, 4], [-52, -3], [-58, -6]],               // barat, ke tepi waduk
 ];
 function toSegment(x, z, [ax, az], [bx, bz]) {
@@ -73,7 +73,7 @@ export const PLACES = [
   { name: 'Castle Gate', x: 0, z: 13.5, r: 3.4, tag: [0, 9.4, 15.1] },
   { name: 'Quest Board', x: 6, z: 0.3, r: 1.9, tag: [7, 3.4, 1], page: 'Work', text: 'See the projects', href: '/quests' },
   { name: 'Tavern', x: -10, z: -5.4, r: 2.1, tag: [-11, 5.4, -5], page: 'Customize', text: 'Customize the hero', href: '/tavern' },
-  { name: 'The Library', x: 0, z: -13.6, r: 2, tag: [0, 7.6, -14.9], page: 'About', text: 'Read the lore', href: '/lore' },
+  { name: 'The Library', x: 0, z: -16.6, r: 2, tag: [0, 4.2, -18.6], page: 'About', text: 'Read the lore', href: '/lore' },
   { name: 'Raven Tower', x: 10.6, z: -13.8, r: 2, tag: [11.4, 7.2, -14.5], page: 'Contact', text: 'Send a raven', href: '/raven' },
   { name: 'Maren', npc: 'keeper', x: -2.9, z: 8.6, r: 1.8, act: 'Talk', text: 'Gatekeeper' },
   { name: 'Campfire', x: -5.2, z: 22.6, r: 2.3, act: 'Look', text: 'Still warm' },
@@ -84,12 +84,12 @@ export default {
   title: 'Rainhold', edge: EDGE, water: WATER,
   land: (x, z) => height(x, z - OZ),
   cover: (x, z) => [M.grass, 0.75 + 0.5 * noise(x * 0.12, z * 0.12)],
-  grid: 2.2,
-  start: { x: 62, z: 29.5, yaw: 270 }, // di jalan timur, dari arah The Glass Nave
-  places: [['gate', 0, 13.5], ['plaza', 3.2, -3], ['east gate', 27, -4], ['north postern', -15, -28], ['south breach', 15, 13.5], ['west breach', -27, 5], ['quest board', 6, 0.3], ['tavern', -10, -5.4], ['library', 0, -13.4], ['raven tower', 10.6, -13.8], ['aqueduct', 10, -56], ['reservoir', -62, 18]],
-  moon: [0.13, 0.66, -0.74], moonlight: [0.68, 0.76, 0.96], ambient: [0.27, 0.31, 0.38],
+  grid: 3,
+  start: { x: 3.7, z: 2.8, yaw: 181, pitch: -8 }, // alun-alun, di depan perpustakaan
+  places: [['gate', 0, 13.5], ['plaza', 3.2, -3], ['east gate', 27, -4], ['north postern', -15, -28], ['south breach', 15, 13.5], ['west breach', -27, 5], ['quest board', 6, 0.3], ['tavern', -10, -5.4], ['library', 0, -13.4], ['map table', 0, -16.6], ['great wall arch', 6, -70], ['behind the great wall', 8, -90], ['maker\'s gate', 66, 30], ['raven tower', 10.6, -13.8], ['reservoir', -62, 18]],
+  moon: [0.13, 0.66, -0.74], moonlight: [0.68, 0.76, 0.96], ambient: [0.36, 0.41, 0.50], fog: 1.15,
   weather: 'rain',
-  base: { 24: [0.05, 0.05, 0.06], 25: [1, 0.66, 0.28] }, letters: { 24: 0, 25: 4 }, // 24 = lubang gelap, 25 = jendela menyala
+  base: { 24: [0.05, 0.05, 0.06], 25: [1, 0.66, 0.28], 26: [1.4, 1.27, 0.98], 27: [0.8, 0.9, 1.05] }, letters: { 24: 0, 25: 4, 26: 4, 27: 9 }, // 24 = lubang gelap, 25 = jendela menyala, 26 = kertas, 27 = air terjun
   surface: `if(m==11&&n.y>.8){
     ${ROAD_GLSL}float wet=1.;vec2 w=p.xz-vec2(430.,0.);${RAIN_GROUND}
   }else if(m==3||m==4){ // batu kastil lebih kecil daripada balok para pembuat; lumut di kaki tembok
@@ -97,7 +97,11 @@ export default {
       vec2 id=vec2(floor(q.x/s.x),row),r=fract(q/s);float e=min(min(r.x,1.-r.x)*s.x,min(r.y,1.-r.y)*s.y),w=max(.05,px*1.5);
       d=(.6+.55*h21(id))*mix(mix(.3,.8,smoothstep(.1,.6,px)),1.,smoothstep(w*.4,w*1.3,e))*(.65+.6*fbm(q*.5));if(abs(n.y)<.6)d*=.75+.4*vn(vec2(q.x*2.2,p.y*.3));}
     hue=mix(vec3(1.),vec3(.74,.92,.72),smoothstep(3.4,-.3,p.y)*smoothstep(.35,.65,vn(p.xz*.7+p.y)));
+  }else if(m==26){if(p.y<2.5){d=.8;glow+=vec3(.95,.92,.74);} // peta kosong di meja; yang digantung luntur oleh hujan
+    else{float r=vn(vec2((p.x+p.z)*3.,p.y*.7)),q=vn(vec2(p.x+p.z,p.y)*2.2+9.);d=.95-.75*smoothstep(.5,.75,q)*(.4+.6*r)-.25*smoothstep(.6,.8,r);hue=mix(vec3(1.),vec3(.6,.75,1.),smoothstep(.5,.8,q));}
+  }else if(m==27){float r=vn(vec2(p.x*2.4,p.y*.16+uTime*2.5));d=.5+r;glow+=vec3(.26,.32,.40)*r*r*2.;
+  }else if(m==16){d=.8;glow+=vec3(.13,.12,.12);
   }else if(m==24)d=.3;else if(m==25){d=.7;glow+=vec3(1.5,.72,.17)*(.8+.3*vn(p.xz*2.+p.y*3.));}`,
   // Timur: The Glass Nave. Utara: Stillbell Peak. Barat rendah, arah laut.
-  haze: `return vec3(.075,.095,.125)+smoothstep(-.2,1.,d.z)*vec3(.06,.075,.095)+smoothstep(.2,1.,d.x)*vec3(.05,.045,.03);`,
+  haze: `return vec3(.115,.145,.19)+smoothstep(-.2,1.,d.z)*vec3(.07,.09,.115)+smoothstep(.2,1.,d.x)*vec3(.15,.125,.10);`,
 };
