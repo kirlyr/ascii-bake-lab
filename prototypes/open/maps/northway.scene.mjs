@@ -26,17 +26,17 @@ export function build() {
     L.box(M.iron, 0, 4.25, 0, 0.5, 0.1, 0.5); L.light(0, 4.4, 0, 'torch');
   }
 
-  // Patok batu di kedua sisi jalan; di utara tinggal ujungnya yang terlihat di atas salju.
-  for (let Z = -92, i = 0; Z > -292; Z -= range(8, 12), i++) { if (Z < -132 && Z > -166) continue; const [x, z] = onRoad(Z).side(i % 2 ? 3.1 : -3.1), w = cold(x, z), h = range(0.8, 1.6) * (1 - w * 0.35), L = at(x, z, onRoad(Z).yaw + range(-0.2, 0.2), land(x, z), lean()); L.box(M.trim, 0, h / 2 - 0.3, 0, 0.55, h + 0.6, 0.45); L.box(M.trim, 0, h, 0, 0.7, 0.16, 0.6); if (w > 0.2) { cap(L, 0, h + 0.08, 0, 0.66, 0.56, 0.1 + w * 0.12); drift(x + 0.3, z + 0.5, 1.1 + w, 0.35 + w * 0.2); } L.round(0, 0, 0.4, h); }
+  // Patok batu di kedua sisi jalan; di salju diganti tongkat penanda berkain merah.
+  for (let Z = -92, i = 0; Z > -292; Z -= range(8, 12), i++) { if (Z < -132 && Z > -166) continue; const [x, z] = onRoad(Z).side(i % 2 ? 3.1 : -3.1), w = cold(x, z), h = range(0.8, 1.6) * (1 - w * 0.35), L = at(x, z, onRoad(Z).yaw + range(-0.2, 0.2), land(x, z), lean()); if (w > 0.2) { L.box(M.wood, 0, 1.1, 0, 0.16, 2.8, 0.16); L.box(M.cloth, 0, 2.1, 0, 0.26, 0.42, 0.26); drift(x + 0.3, z + 0.5, 1.1 + w, 0.35 + w * 0.2); L.round(0, 0, 0.2, 2.4); continue; } L.box(M.trim, 0, h / 2 - 0.3, 0, 0.55, h + 0.6, 0.45); L.box(M.trim, 0, h, 0, 0.7, 0.16, 0.6); L.round(0, 0, 0.4, h); }
 
   // Tiang lentera dengan lonceng kecil terbungkus kain, sama dengan di The Broken Span.
   for (const [Z, s] of [[-178, 1], [-206, -1], [-236, 1], [-268, -1]]) { const p = onRoad(Z), [x, z] = p.side(3.6 * s), y = land(x, z), L = at(x, z, p.yaw, y); L.box(M.wood, 0, 1.7, 0, 0.2, 4, 0.2); L.box(M.wood, 0, 3.35, 0, 1.9, 0.14, 0.14); L.add(cyl(0.06, 0.32, 0.7, 7), M.cloth, -0.75 * s, 2.85, 0); L.box(M.iron, 0.6 * s, 2.98, 0, 0.32, 0.44, 0.32); L.light(0.6 * s, 2.78, 0, 'torch'); cap(L, 0, 3.42, 0, 1.8, 0.2, 0.1); L.round(0, 0, 0.3, 3.4); drift(x, z, 1.5, 0.4); }
 
-  // The Frost Steps: undakan lebar di lereng tempat embun beku mulai, lalu undakan landai yang separuh tertimbun di utara.
+  // The Frost Steps: undakan balok kayu di lereng tempat embun beku mulai, lalu undakan salju padat bertepi balok di utara.
   const flight = (from, to, gap, wide, snowy) => { for (let Z = from, i = 0; Z > to; Z -= gap, i++) {
     const p = onRoad(Z), n = onRoad(Z - gap), len = Math.hypot(n.x - p.x, n.z - p.z), x = (p.x + n.x) / 2, z = (p.z + n.z) / 2, y = Math.max(land(p.x, p.z), land(n.x, n.z), land(x, z)) + 0.1, L = at(x, z, p.yaw, y), w = wide + range(-0.5, 0.5);
-    for (let k = -1; k <= 1; k++) L.box(M.path, (k * w) / 3 + range(-0.04, 0.04), -0.8, 0, w / 3 - 0.08, 1.6, len + 0.25, { tone: snowy ? range(0.48, 0.66) : range(0.68, 0.92) });
-    L.box(M.trim, 0, -0.1, -len / 2 - 0.1, w, 0.2, 0.22, { tone: 1.1 }); L.solid(-w / 2, -len / 2 - 0.12, w / 2, len / 2 + 0.12, 0, -2);
+    for (let k = -1; k <= 1; k++) L.box(snowy ? M.snow : M.wood, (k * w) / 3 + range(-0.04, 0.04), -0.8, 0, w / 3 - 0.08, 1.6, len + 0.25, { tone: snowy ? 0.5 : range(0.8, 1.1) });
+    L.box(M.wood, 0, -0.08, -len / 2 - 0.1, w + 0.4, 0.3, 0.34, { tone: 1.45 }); L.solid(-w / 2, -len / 2 - 0.12, w / 2, len / 2 + 0.12, 0, -2);
     for (const s of [-1, 1]) if (snowy || i % 3 === 0) L.add(leaf, M.snow, s * (w / 2 - 0.2), -0.02, range(-0.6, 0.6), { scale: [range(0.7, 1.2) * (snowy ? 1.2 : 0.8), snowy ? 0.24 : 0.14, len * 0.55], tone: 0.56 });
   } };
   flight(-137, -159, 1.7, 6.6, false); flight(-271, -297, 4.2, 6.2, true);

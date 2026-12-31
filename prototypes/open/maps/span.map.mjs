@@ -23,8 +23,8 @@ const cover = (x, z) => { const e = 0.8, up = 1 / Math.hypot(1, (land(x + e, z) 
 const SNOW = `float h[3];float f=smoothstep(.4,.06,px);for(int i=0;i<3;i++){vec2 q=p.xz+vec2(i==1?.5:0.,i==2?.5:0.);float w=fbm(q*vec2(.055,.10)+4.);h[i]=w*7.+.55*vn(vec2(q.x*.22+q.y*.12+w*4.,q.y*.62-q.x*.14))+.10*f*vn(vec2(q.x*.7+w*9.,q.y*2.6-q.x*.5));}
     vec2 g=(vec2(h[1],h[2])-h[0])*2.;n=normalize(n+vec3(-g.x,0.,-g.y)*.85);float c=smoothstep(2.4,5.,h[0]),l=clamp(.5-dot(g,normalize(uMoon.xz))*.85,0.,1.);d=.16+.62*l+.26*c+.12*(h21(floor(p.xz*7.))-.5)*f;hue=mix(vec3(.50,.54,.60),vec3(.80,.73,.65),l*.6+c*.4);`;
 /** Jejak kaki di salju: k = jarak ke tepi jalan. Tengahnya padat dan lebih gelap, tepinya gundukan pucat. */
-export const TRAIL = `{float e=k+(vn(p.xz*.7)-.5)*1.1,t=smoothstep(.35,-.5,e),r=smoothstep(1.5,.5,e)*(1.-t);vec2 s=p.xz*vec2(1.5,1.25);s.x+=.5*mod(floor(s.y),2.);vec2 o=fract(s)-.5+(vec2(h21(floor(s)),h21(floor(s)+7.))-.5)*.3;float b=smoothstep(.34,.18,length(o*vec2(1.3,.9)))*smoothstep(.22,.05,px);d*=mix(1.,.52-.26*b,t);d+=.18*r;hue=mix(hue,vec3(.42,.43,.46),t);}`;
-// Jalan setapak di dalam area (lokal), menyambung ke lempeng batu di span.scene.mjs.
+export const TRAIL = `{float e=k+(vn(p.xz*.7)-.5)*1.1,t=smoothstep(.35,-.5,e),r=smoothstep(1.5,.5,e)*(1.-t);vec2 s=p.xz*vec2(1.5,1.25);s.x+=.5*mod(floor(s.y),2.);vec2 o=fract(s)-.5+(vec2(h21(floor(s)),h21(floor(s)+7.))-.5)*.3;float b=smoothstep(.34,.18,length(o*vec2(1.3,.9)))*smoothstep(.22,.05,px);d*=mix(1.,.64-.28*b,t);d+=.18*r;hue=mix(hue,vec3(.50,.51,.55),t);}`;
+// Jalan setapak di dalam area (lokal), ditandai tongkat di span.scene.mjs.
 export const PATHS = [[[-148, 8], [-128, 3], [-112, 0]], [[112, 0], [128, 0], [148, -8]], [[88, -14], [70, -48], [52, -84], [44, -148]], [[-88, 14], [-72, 48], [-50, 128], [-50, 148]]];
 const WAYS = PATHS.flatMap((l) => l.slice(1).map((b, i) => [...l[i], ...b]));
 const TRAILS = `vec4 W[${WAYS.length}]=vec4[](${WAYS.map((v) => `vec4(${v.map((n) => n.toFixed(1)).join()})`).join()});for(int i=0;i<${WAYS.length};i++){vec2 a=W[i].zw-W[i].xy,b=w-W[i].xy;k=min(k,length(b-a*clamp(dot(b,a)/dot(a,a),0.,1.))-1.7);}`;

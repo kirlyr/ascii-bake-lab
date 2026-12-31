@@ -1,6 +1,8 @@
 // Dunia 3D → huruf. Urutannya: (1) scene digambar ke gambar kecil, beberapa titik per huruf; (2) tiap sel memilih huruf dan warna;
 // (3) huruf ditempel ke layar. Grid huruf ikut bergeser saat kamera berputar, jadi hurufnya tidak berenang di atas benda.
 import { ROSE } from './maps/nave.map.mjs';
+import { along, smoothLine } from './maps/ways.mjs';
+import { AREAS, ROADS as ways } from './world.mjs';
 export const SX = 2, SY = 3; // titik contoh per sel huruf
 const HAZE = `float n=smoothstep(.2,1.,-d.z),e=smoothstep(.2,1.,d.x),s=smoothstep(.2,1.,d.z),w=smoothstep(.2,1.,-d.x);
   return vec3(.085,.095,.12)+n*vec3(.09,.12,.17)+e*vec3(.19,.135,.065)+s*vec3(.14,.06,.035)+w*vec3(.08,.10,.12);`;
@@ -142,13 +144,16 @@ void soil(SURF,int where){
     if(near>.02&&n.y>.93){vec2 q=p.xz/vec2(2.6,2.);q.x+=mod(floor(q.y),2.)*.5;vec2 id=floor(q),f=fract(q);float keep=step(h21(id+2.),near*1.15-.1),e=min(min(f.x,1.-f.x)*2.6,min(f.y,1.-f.y)*2.),j=mix(smoothstep(.03,.16,e),.85,smoothstep(.05,.25,px));d=mix(d,(.65+.5*h21(id))*mix(.3,1.,j),keep);if(keep>.5){m=2;g=0.;}}
     if(g>.3){m=11;d*=1.07;hue=mix(vec3(1.),vec3(1.12,1.,.72),smoothstep(.45,.75,vn(p.xz*.06+31.)));}
 }
-/** Jalan antararea: lempeng batu yang makin tertutup salju, pasir, atau abu. k = jarak ke tepi jalan. */
+/** Jalan di sekitar The Glass Nave: tanah terinjak bertabur pecahan kaca jendelanya. Makin jauh makin jarang, lalu jalan khas area tujuan mengambil alih. k = jarak ke tepi jalan. */
 void roads(SURF,float k){
-  k+=(vn(p.xz*.8)-.5)*1.3+(vn(p.xz*2.6)-.5)*.5;if(k>0.){d*=mix(.72,1.,smoothstep(0.,1.6,k));return;}
-  vec2 g=p.xz*vec2(.92,1.04),c=floor(g),id=c;float a=9.,b=9.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 o=c+vec2(x,y),e=o+.5+(vec2(h21(o),h21(o+9.))-.5)*.7;float r=length(g-e);if(r<a){b=a;a=r;id=o;}else b=min(b,r);}
-  float cover=max(gW.y*.9,max(gW.z*.95,gW.w*.6)),t=fbm(p.xz*.5+7.);if(cover>t+.12)return;if(h21(id+31.)<.10)return; // lempeng yang hilang
-  m=2;hue=mix(vec3(1.),vec3(.86,.94,1.02),gW.x);glow=vec3(0.);d=(.5+.6*h21(id+3.))*mix(mix(.22,1.,smoothstep(.03,.18,b-a)),.85,smoothstep(.05,.25,px))*(.6+.4*smoothstep(0.,-.7,k));
+  float e=k+(vn(p.xz*.8)-.5)*1.1,far=1.-rest(gW);if(e>1.||n.y<.8)return;float t=smoothstep(.5,-.5,e)*smoothstep(.55,.30,far+(vn(p.xz*.45)-.5)*.3);if(t<.02)return;
+  if(t>.4)m=1;hue=mix(hue,vec3(1.12,1.04,.94),t);d=mix(d,.62+.30*vn(p.xz*1.3),t);
+  vec2 g=p.xz*2.9,c=floor(g),id=c;float a=9.,b=9.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 o=c+vec2(x,y),q=o+.5+(vec2(h21(o),h21(o+9.))-.5)*.8;float r=length(g-q);if(r<a){b=a;a=r;id=o;}else b=min(b,r);}
+  float h=h21(id+31.),q=h21(id+5.),on=step(h,.36*t)*mix(smoothstep(.04,.16,b-a),.8,smoothstep(.05,.2,px));vec3 v=q<.42?vec3(1.15,.68,.25):q<.68?vec3(.24,.42,1.1):q<.84?vec3(.95,.18,.12):vec3(1.,.92,.74);
+  hue=mix(hue,v*1.05,on);d=mix(d,.85,on);glow+=v*on*(.05+.08*h21(id+17.));
 }
+${areas.filter((a) => a.id === own && a.map.way).map((a) => { const r = ways.find((w) => AREAS[w.to].id === own), at = a.at; return `/** Jalan khas area ini. k = jarak ke tepi, s = panjang sepanjang jalan, u = jarak dari tengah, on = seberapa jauh ia sudah menggantikan jalan kaca. */
+void way(SURF,int where,vec2 w){float k=9.,s=0.;${along([[a.map.way.w, ...smoothLine([...r.line, ...a.map.way.to.map(([x, z]) => [x + at[0], z + at[1]])])]])}if(k>1.5)return;float u=k+${f1(a.map.way.w)},on=where==5?smoothstep(.12,.34,gW.${W[own - 1]}+(vn(w*.45)-.5)*.2):1.;if(on<=0.)return;${a.map.way.draw}}`; }).join('')}
 /** Bentuk akhir tanah dan benda: tanah liar (where 5: bercak demi bercak menjadi tanah wilayah yang didekati), permukaan khas wilayah, jalan, dan tanah penghubung. area = pemilik bahan 24..27. */
 void lay(SURF,int where,vec3 at,float k,inout int area){
   gArea=where;gK=k;${own ? `bool on=where==${own};vec3 q=p-at;float w=gW.${W[own - 1]},lit=1.,dim=1.;
@@ -159,6 +164,7 @@ void lay(SURF,int where,vec3 at,float k,inout int area){
   if(on){surf(m,q,n,dist,px,d,hue,glow);d*=dim;glow*=lit;}` : ''}
   if(k<39.)roads(m,p,n,dist,px,d,hue,glow,k);
   ${links.some((l) => l.to === own && l.map?.ground) ? `if(where==5&&gW.${W[own - 1]}>0.)link(m,p,n,dist,px,d,hue,glow,k,gW.${W[own - 1]});` : ''}
+  ${of(own).map.way ? `if((where==5?k<6.:where==${own})&&n.y>.7&&(m==1||m==11||(m>=16&&m<=18)||m==25))way(m,p,n,dist,px,d,hue,glow,where,p.xz);` : ''}
 }
 /** Riak air hujan: lingkaran yang melebar di tempat acak. */
 float ripple(vec2 p){float s=0.;for(int i=0;i<2;i++){vec2 q=p/.9+float(i)*7.3,c=floor(q),o;float t=uTime*1.5+h21(c+float(i)*3.)*9.,k=fract(t);o=c+.5+(vec2(h21(c+floor(t)),h21(c+floor(t)+5.))-.5)*.5;float r=length(q-o);s+=smoothstep(.12,.02,abs(r-k*.44))*(1.-k);}return s;}
