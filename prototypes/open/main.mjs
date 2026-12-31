@@ -33,16 +33,25 @@ function program(vs, fs) {
 }
 const gunzip = async (url) => { const res = await fetch(url); if (!res.ok) throw new Error(`${url} is missing.`); return new Uint8Array(await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); };
 const texture = (unit, format, w, h, filter = gl.NEAREST) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, format, w, h); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, filter); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); return t; };
-const UNIT = { uAtlas: 0, uFig: 1, uShadow: 2, uC: 3, uG: 4, uPrev: 5, uInk: 6, uGlyph: 7, uShadowB: 8, uShadowS: 9 };
+const UNIT = { uAtlas: 0, uFig: 1, uShadow: 2, uC: 3, uG: 4, uPrev: 5, uInk: 6, uGlyph: 7, uShadowB: 8, uShadowS: 9, uRose: 10 };
 
 // --- Muat peta, tokoh, dan huruf ---
 const attributes = () => [[0, 3, gl.SHORT, false, 0], [1, 2, gl.UNSIGNED_BYTE, false, 6], [2, 3, gl.BYTE, true, 8], [3, 2, gl.UNSIGNED_BYTE, true, 12], [4, 1, gl.UNSIGNED_BYTE, true, 14]].forEach(([i, n, type, norm, at]) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, type, norm, 16, at); });
+/** Segitiga dikelompokkan per petak 26 unit (tiga bagian: benda, tanah, bidang), supaya yang di luar pandangan tidak digambar dan yang dekat digambar dulu. */
+function cluster(P, I, [from, n]) {
+  const out = new Uint32Array(I.length), groups = []; let o = 0;
+  for (const [a, b, soil] of [[0, from, 0], [from, from + n, 1], [from + n, I.length, 0]]) {
+    const bins = new Map(); for (let i = a; i < b; i += 3) { const v = I[i] * 8, w = I[i + 1] * 8, q = I[i + 2] * 8, f = (k) => Math.floor((P[v + k] + P[w + k] + P[q + k]) / 384 / 26), key = f(0) + 50 + (f(1) + 50) * 128 + (f(2) + 50) * 16384; let l = bins.get(key); if (!l) bins.set(key, (l = [])); l.push(i); }
+    for (const l of bins.values()) { const g = { at: o, n: l.length * 3, soil }, lo = [1e9, 1e9, 1e9], hi = [-1e9, -1e9, -1e9]; for (const i of l) for (let k = 0; k < 3; k++) { const v = I[i + k]; out[o++] = v; for (let c = 0; c < 3; c++) { const x = P[v * 8 + c] / 128; if (x < lo[c]) lo[c] = x; if (x > hi[c]) hi[c] = x; } } g.mid = lo.map((v, c) => (v + hi[c]) / 2); g.far = Math.hypot(...lo.map((v, c) => (hi[c] - v) / 2)); groups.push(g); }
+  }
+  return [out, groups];
+}
 async function loadMesh(url) {
   const buf = await gunzip(url), len = new DataView(buf.buffer).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(buf.subarray(4, 4 + len))), o = 4 + len, vao = gl.createVertexArray();
   gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, buf.subarray(o, o + head.vertices * 16), gl.STATIC_DRAW);
-  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, buf.subarray(o + head.vertices * 16, o + head.vertices * 16 + head.indices * 4), gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); const at = buf.byteOffset + o, cut = at + head.vertices * 16, [order, groups] = cluster(new Int16Array(buf.buffer.slice(at, cut)), new Uint32Array(buf.buffer.slice(cut, cut + head.indices * 4)), head.soil); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, order, gl.STATIC_DRAW);
   attributes();
-  gl.bindVertexArray(null); return { ...head, vao, fires: head.fires };
+  gl.bindVertexArray(null); return { ...head, groups, vao, fires: head.fires };
 }
 // Atlas 32×16: per baris satu bahan, 8 tingkat terang × 4 variasi huruf (sama dengan The Glass Nave).
 const RAMPS = [
@@ -72,12 +81,14 @@ function drawShadow(L) {
 const pause = (ms) => new Promise((f) => setTimeout(f, ms)), has = (name) => MESH[`./maps/${name}.mesh`] && MAPS[`./maps/${name}.map.mjs`];
 async function buildPrograms() {
   const links = await Promise.all(Object.entries(LINKS).map(async ([name, l]) => ({ ...l, to: AREAS[l.to].id, map: MAPS[`./maps/${name}.map.mjs`] ? (await MAPS[`./maps/${name}.map.mjs`]()).default : null }))), S = shaders({ areas: Object.values(AREAS), fade: FADE, links });
-  progs = Object.fromEntries([['mesh', 'MESH_VERT', 'MESH_FRAG'], ['depth', 'DEPTH_VERT', 'DEPTH_FRAG'], ['sky', 'FULL_VERT', 'SKY_FRAG'], ['cell', 'FULL_VERT', 'CELL_FRAG'], ['screen', 'FULL_VERT', 'SCREEN_FRAG'], ['plain', 'FULL_VERT', 'PLAIN_FRAG'], ['hero', 'HERO_VERT', 'HERO_FRAG'], ['mote', 'MOTE_VERT', 'MOTE_FRAG'], ['grass', 'GRASS_VERT', 'GRASS_FRAG'], ['splash', 'SPLASH_VERT', 'MOTE_FRAG']].map(([k, v, f]) => [k, program(S[v], S[f])])); progs.effect = program(...effectShaders(SX, SY)); effects = mountEffects(gl);
+  progs = Object.fromEntries([['mesh', 'MESH_VERT', 'MESH_FRAG'], ['depth', 'DEPTH_VERT', 'DEPTH_FRAG'], ['sky', 'FULL_VERT', 'SKY_FRAG'], ['cell', 'FULL_VERT', 'CELL_FRAG'], ['screen', 'FULL_VERT', 'SCREEN_FRAG'], ['plain', 'FULL_VERT', 'PLAIN_FRAG'], ['hero', 'HERO_VERT', 'HERO_FRAG'], ['mote', 'MOTE_VERT', 'MOTE_FRAG'], ['grass', 'GRASS_VERT', 'GRASS_FRAG'], ['splash', 'SPLASH_VERT', 'MOTE_FRAG']].map(([k, v, f]) => [k, program(S[v], S[f])])); { // kaca mawar → tekstur 256 x 256
+    const r = program(S.FULL_VERT, S.ROSE_FRAG), t = texture(10, gl.RGBA8, 256, 256, gl.LINEAR), f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); gl.viewport(0, 0, 256, 256); gl.useProgram(r.p); gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D, null); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(f); gl.deleteProgram(r.p); gl.bindTexture(gl.TEXTURE_2D, t); }
+  progs.effect = program(...effectShaders(SX, SY)); effects = mountEffects(gl);
 }
 /** Unduh satu area atau penghubung lalu letakkan di dunia. */
 async function load(name) {
   if (pieces.has(name) || !has(name)) return; const area = AREAS[name], { at } = area ?? LINKS[name], m = area ? area.map : (await MAPS[`./maps/${name}.map.mjs`]()).default, raw = await loadMesh(await MESH[`./maps/${name}.mesh`]()); await pause(30);
-  const L = { name, at, map: m, area: area ? area.id : 6, vao: raw.vao, indices: raw.indices, soil: raw.soil, range: raw.range, sunny: name === 'reach', base: bases(m), fires: raw.fires.map(([x, y, z, k]) => [x + at[0], y, z + at[1], k]) };
+  const L = { name, at, map: m, area: area ? area.id : 6, vao: raw.vao, indices: raw.indices, soil: raw.soil, groups: raw.groups, range: raw.range, sunny: name === 'reach', base: bases(m), fires: raw.fires.map(([x, y, z, k]) => [x + at[0], y, z + at[1], k]) };
   body.add(raw.solid, at); await pause(30); Object.assign(L, drawShadow(L)); pieces.set(name, L); casters.clear();
 }
 // Peta bayangan tetap per benda, jadi bayangannya tidak pernah berganti saat berjalan: dua potongan bulan terdekat, dan matahari.
@@ -199,7 +210,7 @@ function resize(cw, ch) {
 }
 const bind = (unit, t) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); };
 function render() {
-  const w = canvas.width, h = canvas.height, dpr = w / stage.clientWidth, bare = survey.look !== 'letters', plan = survey.look === 'plan', cw = bare ? SX * Math.max(1, Math.round(dpr)) : Math.max(5, Math.round((coarse ? 5.5 : 6) * dpr)), ch = bare ? (cw / SX) * SY : Math.round(cw * 1.62), mid = middle(); resize(cw, ch);
+  const w = canvas.width, h = canvas.height, dpr = w / stage.clientWidth, bare = survey.look !== 'letters', plan = survey.look === 'plan', cw = bare ? SX * Math.max(1, Math.round(dpr)) : Math.max(5, Math.round((coarse ? 5.5 : 6) * dpr)) + pace.now.wide, ch = bare ? (cw / SX) * SY : Math.round(cw * 1.62), mid = middle(); resize(cw, ch);
   const { cols, rows, W, H } = target, a = view.axes, fl = (h / 2) / a.ty, ox = plan ? 0 : view.yaw * fl, oy = plan ? 0 : -view.pitch * fl, base = [Math.floor(ox / cw), Math.floor(oy / ch)], fx = Math.floor(ox - base[0] * cw), fy = Math.floor(oy - base[1] * ch), iw = cols * cw, ih = rows * ch, t = reduced ? 3 : time;
   const grid = [w / iw, h / ih, (w + 2 * fx) / iw - 1, (h + 2 * fy) / ih - 1], flick = (i) => (reduced ? 1 : 1 + Math.sin(t * 9 + i * 4) * 0.07 + Math.sin(t * 23 + i * 9) * 0.05);
   const fire = new Float32Array(16); lit.forEach(({ f, k }, i) => fire.set([f[0], f[1] + 0.6, f[2], f[3] * k * flick(i)], i * 4));
@@ -209,14 +220,14 @@ function render() {
     gl.uniform4fv(u.uMood ?? null, moods); gl.uniform3fv(u.uZenith ?? null, air.zenith); gl.uniform3fv(u.uClouds ?? null, air.clouds); gl.uniform3fv(u.uMoonCol ?? null, air.moon); gl.uniform3fv(u.uSunCol ?? null, air.sun); gl.uniform2f(u.uAir ?? null, air.stars, air.fog); gl.uniform3fv(u.uMoon ?? null, MOON); gl.uniform3fv(u.uSunny ?? null, SUN); gl.uniform3f(u.uHero ?? null, player.x, player.y, player.z); gl.uniform4fv(u.uFire ?? null, fire); gl.uniform1f(u.uTime ?? null, t); gl.uniform2f(u.uLens ?? null, a.tx, a.ty); gl.uniform4fv(u.uGrid ?? null, grid); gl.uniform4f(u.uView ?? null, fx, fy, cw, ch); gl.uniform1i(u.uLook ?? null, plan ? 2 : +bare); gl.uniform1f(u.uCut ?? null, 1e4); return u;
   };
   gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL); gl.bindFramebuffer(gl.FRAMEBUFFER, target.scene); gl.viewport(0, 0, W, H); gl.clear(gl.DEPTH_BUFFER_BIT);
-  { const u = use(progs.mesh), seen = ([x, y, z], r) => { if (plan) return true; const v = [x - view.eye[0], y - view.eye[1], z - view.eye[2]], d = dot(v, a.f), sx = Math.hypot(1, a.tx), sy = Math.hypot(1, a.ty); return d > -r && Math.abs(dot(v, a.r)) - d * a.tx < r * sx && Math.abs(dot(v, a.u)) - d * a.ty < r * sy; }; gl.enable(gl.CULL_FACE);
+  { let drawn = 0; const FARTHEST = 560, u = use(progs.mesh), seen = ([x, y, z], r) => { if (plan) return true; const v = [x - view.eye[0], y - view.eye[1], z - view.eye[2]], d = dot(v, a.f), sx = Math.hypot(1, a.tx), sy = Math.hypot(1, a.ty); return d > -r && Math.abs(dot(v, a.r)) - d * a.tx < r * sx && Math.abs(dot(v, a.u)) - d * a.ty < r * sy; }; gl.enable(gl.CULL_FACE);
     const near = [...pieces.values()].map((p) => [Math.hypot(p.at[0] - mid.x, p.at[1] - mid.z), p]).filter(([d, p]) => (plan || d < p.range + 300) && seen([p.at[0], 20, p.at[1]], p.range * 1.2 + 40)).sort((p, q) => p[0] - q[0]);
-    for (const [, p] of near) { gl.uniform3f(u.uAt, p.at[0], 0, p.at[1]); gl.uniform1i(u.uArea, p.area); gl.uniform3fv(u.uBase, p.base); shine(p.name, ...p.at, u); gl.bindVertexArray(p.vao); if (!plan) { gl.drawElements(gl.TRIANGLES, p.indices, gl.UNSIGNED_INT, 0); continue; } // blueprint: benda dipotong, tanah tidak
+    for (const [, p] of near) { gl.uniform3f(u.uAt, p.at[0], 0, p.at[1]); gl.uniform1i(u.uArea, p.area); gl.uniform3fv(u.uBase, p.base); shine(p.name, ...p.at, u); gl.bindVertexArray(p.vao); if (!plan) { const X = view.eye[0] - p.at[0], Y = view.eye[1], Z = view.eye[2] - p.at[1]; for (const g of p.groups) g.d = Math.hypot(g.mid[0] - X, g.mid[1] - Y, g.mid[2] - Z) - g.far; p.groups.sort((a, b) => a.d - b.d); for (const g of p.groups) if (g.d < FARTHEST && seen([g.mid[0] + p.at[0], g.mid[1], g.mid[2] + p.at[1]], g.far)) { gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, g.at * 4); drawn += g.n / 3; } continue; } // blueprint: benda dipotong, tanah tidak
       const [from, n] = p.soil, end = from + n; if (n) gl.drawElements(gl.TRIANGLES, n, gl.UNSIGNED_INT, from * 4); gl.uniform1f(u.uCut, survey.plan.cut); gl.drawElements(gl.TRIANGLES, from, gl.UNSIGNED_INT, 0); if (p.indices > end) gl.drawElements(gl.TRIANGLES, p.indices - end, gl.UNSIGNED_INT, end * 4); gl.uniform1f(u.uCut, 1e4); }
     gl.uniform1i(u.uArea, 5); gl.uniform3fv(u.uBase, wildBase); for (const [k, t] of tiles) if (!t.empty && Math.hypot(t.mid[0] - mid.x, t.mid[2] - mid.z) < sight() + 60 && seen(t.mid, t.far)) { gl.uniform3f(u.uAt, t.at[0], 0, t.at[1]); shine(k, t.mid[0], t.mid[2], u); gl.bindVertexArray(t.vao); gl.drawElements(gl.TRIANGLES, t.count, gl.UNSIGNED_SHORT, 0); }
     gl.disable(gl.CULL_FACE); const v = use(progs.grass); gl.uniform3fv(v.uAt, AT); gl.uniform3fv(v.uBase, wildBase); target.seen = [];
-    if (!bare) for (const [k, c] of cells) { c.mid[1] = c.y; if (!c.n || !seen(c.mid, CELL * 0.9)) continue; target.seen.push(c); shine(`g${k}`, c.mid[0], c.mid[2], v); gl.bindVertexArray(c.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, 9, c.n); }
-    gl.bindVertexArray(null); for (const i of [2, 8, 9]) bind(i, noShadow); }
+    if (!bare) for (const [k, c] of cells) { c.mid[1] = c.y; if (!c.n || (pace.now.lush < 1 && Math.hypot(c.mid[0] - player.x, c.mid[2] - player.z) > 20 + 50 * pace.now.lush) || !seen(c.mid, CELL * 0.9)) continue; target.seen.push(c); shine(`g${k}`, c.mid[0], c.mid[2], v); gl.bindVertexArray(c.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, 9, c.n); }
+    gl.bindVertexArray(null); for (const i of [2, 8, 9]) bind(i, noShadow); target.drawn = drawn; }
   gl.depthMask(false); use(progs.sky); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.DEPTH_TEST);
   if (bare) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); bind(3, target.tex[0]); bind(4, target.tex[1]); gl.uniform4f(use(progs.plain).uCell, cw, ch, fx, fy); gl.drawArrays(gl.TRIANGLES, 0, 3); if (plan) return; }
   else {
@@ -235,7 +246,7 @@ function render() {
     // Api yang dekat saja; urutannya tetap, supaya nyalanya tidak melompat. Cuaca menebal bersama bobot areanya, bisa dua sekaligus.
     const fires = [...pieces.values()].flatMap((q) => q.fires).map((f, i) => [Math.hypot(f[0] - player.x, f[2] - player.z), i, f]).filter((q) => q[0] < 260).sort((p, q) => p[0] - q[0]).slice(0, 32).sort((p, q) => p[1] - q[1]).map((q) => q[2]), all = new Float32Array(128); fires.forEach((f, i) => all.set(f, i * 4)); gl.uniform4fv(u.uAll, all); gl.uniform1f(u.uAmount, 1);
     if (fires.length) draw(0, fires.length, fires.length * (coarse ? 50 : 85)); if (Math.hypot(player.x, player.z) < 90) draw(2, 0, coarse ? 160 : 300);
-    if (!reduced && !bare) moods.forEach((w, i) => { const k = smooth(0.06, 1, w) ** 1.15; if (k > 0.004) { gl.uniform1f(u.uAmount, k); draw(3, i + 1 === 3 ? 4 : i + 1 === 4 ? 3 : i + 1, Math.ceil((coarse ? 800 : 1500) * [5, 2.4, 1.6, 1.4][i] * k)); } }); }
+    if (!reduced && !bare) moods.forEach((w, i) => { const k = smooth(0.06, 1, w) ** 1.15; if (k > 0.004) { gl.uniform1f(u.uAmount, k); draw(3, i + 1 === 3 ? 4 : i + 1 === 4 ? 3 : i + 1, Math.ceil((coarse ? 800 : 1500) * pace.now.lush * [5, 2.4, 1.6, 1.4][i] * k)); } }); }
   if (moods[0] > 0.12 && !reduced) { const u = use(progs.splash); gl.uniform1f(u.uPx, (3.6 * dpr) / h); for (const c of target.seen) { gl.bindVertexArray(c.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, c.n); } gl.bindVertexArray(null); }
   { // papan arah di dekat tokoh
     let best = null; for (const p of pieces.values()) for (const g of p.map.signs ?? []) { const d = Math.hypot(g.x - player.x, g.z - player.z); if (d < g.r && (!best || d < best[0])) best = [d, g, p.map.signs.filter((o) => o.x === g.x && o.z === g.z).map((o) => o.text)]; }
@@ -245,13 +256,14 @@ function render() {
   $('mark').style.opacity = z > 0 ? smooth(52, 34, px) : 0; $('mark').style.transform = `translate(${canvas.clientWidth / 2 + (dot(q, a.r) / z) * k}px,${canvas.clientHeight / 2 - (dot(q, a.u) / z) * k}px) translate(-50%,-100%)`;
 }
 
-// Ketajaman turun setingkat kalau gambar di bawah ±45 fps, dan kembali kalau itu tidak menolong.
-const SHARP = [2, 1.6, 1.3, 1], pace = { level: coarse ? 1 : 0, n: 0, sum: 0, was: 0, done: false };
+// Mutu turun setingkat selama gambar di bawah ±45 fps: ketajaman dulu, lalu rumput dan hujan, terakhir jumlah huruf. Kalau sampai habis tetap tidak menolong, kembali ke awal.
+const LEVELS = [...[2, 1.6, 1.3, 1].filter((v, i, l) => v < (devicePixelRatio || 1) || v === 1 || (l[i + 1] ?? 0) < (devicePixelRatio || 1)).map((sharp) => ({ sharp, lush: 1, wide: 0 })), { sharp: 1, lush: 0.5, wide: 0 }, { sharp: 1, lush: 0.3, wide: 1 }], pace = { level: 0, n: 0, sum: 0, first: 0, done: false, get now() { return LEVELS[this.level]; } };
+if (coarse) pace.level = Math.min(1, LEVELS.length - 3);
 function tune(ms) {
-  if (pace.done || ms > 250) return; pace.sum += ms; if (++pace.n < 50) return; const mean = pace.sum / pace.n; pace.n = pace.sum = 0;
-  if (pace.was) { if (mean > pace.was * 0.92) { pace.level--; pace.done = true; return; } pace.was = 0; } if (mean > 22 && pace.level < SHARP.length - 1) { pace.was = mean; pace.level++; }
+  if (pace.done || ms > 250) return; pace.sum += ms; if (++pace.n < 50) return; const mean = pace.sum / pace.n; pace.n = pace.sum = 0; pace.first ||= mean;
+  if (mean <= 22) return; if (pace.level < LEVELS.length - 1) pace.level++; else { pace.done = true; if (mean > pace.first * 0.92) pace.level = 0; }
 }
-const size = () => { const dpr = Math.min(devicePixelRatio || 1, SHARP[pace.level]), w = Math.round(stage.clientWidth * dpr), h = Math.round(stage.clientHeight * dpr); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } };
+const size = () => { const dpr = Math.min(devicePixelRatio || 1, pace.now.sharp), w = Math.round(stage.clientWidth * dpr), h = Math.round(stage.clientHeight * dpr); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } };
 let last = 0, halted = false;
 const sound = mountSound();
 function frame(now) { if (halted) return; requestAnimationFrame(frame); if (!chart.isOpen) tune(now - last); const dt = Math.min(0.05, (now - last) / 1000); last = now; time += dt; chart.update({ x: player.x, z: player.z, face: player.face, yaw: view.yaw }); if (chart.isOpen) { if (stick.on) dropStick(); destination = null; return; } size(); if (survey.isOpen) { if (stick.on) dropStick(); destination = null; const n = tiles.size; pave(4); if (tiles.size !== n) survey.touch(); if (survey.stale) { above(); render(); survey.draw(); } return; } update(dt); mood(); pave(1); plant(1); camera(dt); sound.update({ x: player.x, y: player.y, z: player.z, yaw: view.yaw, moods, gait: player.gait, phase: player.phase, fires: lit.map((q) => q.f) }); render(); }

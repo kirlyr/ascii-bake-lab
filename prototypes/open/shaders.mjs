@@ -24,7 +24,7 @@ export function shaders({ areas, fade, links }) {
 const of = (id) => areas.find((a) => a.id === id), each = (k) => areas.map((a) => v3(a.map[k] ?? MOOD[k])), W = ['x', 'y', 'z', 'w'], f1 = (v) => (+v).toFixed(2);
 const COMMON = `#version 300 es
 precision highp float;precision highp int;precision highp sampler2D;precision highp sampler2DShadow;
-uniform mat4 uVP;uniform mat4 uSuns[3];uniform vec3 uCast;/* peta bayangan yang terpasang: bulan, bulan, matahari */ uniform vec3 uEye,uRight,uUp,uFwd,uMoon,uSunny,uHero;
+uniform sampler2D uRose;uniform mat4 uVP;uniform mat4 uSuns[3];uniform vec3 uCast;/* peta bayangan yang terpasang: bulan, bulan, matahari */ uniform vec3 uEye,uRight,uUp,uFwd,uMoon,uSunny,uHero;
 uniform vec4 uMood;uniform vec3 uZenith,uClouds,uMoonCol,uSunCol;uniform vec2 uAir;/* bintang, kabut */ uniform vec4 uFire[4];uniform float uTime;
 uniform vec2 uLens;   // tangen setengah sudut pandang x, y
 uniform sampler2DShadow uShadow,uShadowB,uShadowS;uniform int uLook;/* 0 huruf, 1 polos, 2 blueprint */ uniform float uCut;
@@ -109,7 +109,7 @@ vec3 light(vec3 p,vec3 n,float skyv,vec2 sh,float vis,float soft){
 vec3 fog(vec3 c,vec3 p){vec3 v=p-uEye;float d=length(v);return mix(c,haze(v/d)*.72,(1.-exp(-max(0.,d-24.)*.0088*uAir.y))*mix(1.,.62,smoothstep(8.,60.,p.y)));}
 vec3 shaft(vec3 p){ // cahaya kaca di udara aula
   if(dot(uEye.xz,uEye.xz)>4e4)return vec3(0.);vec3 v=p-uEye;float s0=0.,s1=1.;vec3 lo=vec3(-60.,0.,-16.),hi=vec3(60.,130.,106.),k=1./(v+1e-5),a=(lo-uEye)*k,b=(hi-uEye)*k,mn=min(a,b),mx=max(a,b);s0=max(s0,max(mn.x,max(mn.y,mn.z)));s1=min(s1,min(mx.x,min(mx.y,mx.z)));if(s0>=s1)return vec3(0.);
-  vec3 c=vec3(0.);for(int i=0;i<7;i++){vec3 q=uEye+v*mix(s0,s1,(float(i)+.5)/7.);float t=(-16.7-q.z)/uMoon.z;vec2 w=(q+uMoon*t).xy;if(inRose(w)){vec4 g=glass(w,1.);c+=(g.a>0.?g.rgb:vec3(.5,.6,.85))*exp(-(q.z+16.)*.016);}}
+  vec3 c=vec3(0.);for(int i=0;i<7;i++){vec3 q=uEye+v*mix(s0,s1,(float(i)+.5)/7.);float t=(-16.7-q.z)/uMoon.z;vec2 w=(q+uMoon*t).xy;vec4 g=texture(uRose,(w-vec2(0.,CY))/K/18.+.5);c+=g.rgb*2.*g.a*exp(-(q.z+16.)*.016);}
   return c/7.*min(1.,length(v)*(s1-s0)/60.)*.62;
 }
 `;
@@ -222,6 +222,8 @@ void main(){vec2 c=vec2(float(gl_VertexID&1),float(gl_VertexID>>1));float h=h21(
 const DEPTH_VERT = `#version 300 es
 precision highp float;uniform mat4 uSun;uniform vec3 uAt;layout(location=0) in vec3 aP;layout(location=1) in vec2 aM;out vec2 vP;flat out int vM;void main(){vP=aP.xy/128.;vM=int(aM.x+.5);gl_Position=uSun*vec4(aP/128.+uAt,1.);}`;
 const DEPTH_FRAG = `${COMMON}in vec2 vP;flat in int vM;void main(){if(vM==10||vM==8||(vM==9&&inRose(vP)))discard;}`;
+/** Kaca mawar sekali gambar ke tekstur kecil: cahaya di udara membacanya, bukan menghitung ulang di tiap titik. */
+const ROSE_FRAG = `${COMMON}in vec2 vUv;out vec4 o;void main(){vec2 w=(vUv-.5)*18.*K+vec2(0.,CY);vec4 g=glass(w,1.);o=inRose(w)?vec4((g.a>0.?g.rgb:vec3(.5,.6,.85))*.5,1.):vec4(0.);}`;
 const FULL_VERT = `#version 300 es
 precision highp float;out vec2 vUv;void main(){vec2 p=vec2(float((gl_VertexID<<1)&2),float(gl_VertexID&2));vUv=p;gl_Position=vec4(p*2.-1.,1.,1.);}`;
 const SKY_FRAG = `${COMMON}uniform vec4 uGrid;in vec2 vUv;layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;
@@ -290,5 +292,5 @@ void main(){float id=float(gl_InstanceID),t=uTime;vec2 c=vec2(float(gl_VertexID&
   float d=length(p-uEye);if(uKind.x>2.5&&(d<3.5||(uKind.y<3.5&&length(p.xz-uHero.xz)<uDry)))p.y=-900.;if(uKind.x<.5)vC*=mix(1.,.45,smoothstep(120.,320.,d));z=max(z,d*uLens.y*2.*uPx);vD=d;gl_Position=uVP*vec4(p+uRight*(c.x-.5)*z+uUp*(c.y-.5)*z*1.6,1.);}`;
 const MOTE_FRAG = `${COMMON}uniform sampler2D uAtlas,uG;uniform vec4 uView;in vec2 vUv;in vec3 vC;flat in vec2 vG;in float vD;out vec4 o;
 void main(){ivec2 g=ivec2((gl_FragCoord.xy+uView.xy)/uView.zw*vec2(${SX}.,${SY}.));if(dec(texelFetch(uG,g,0).ba)<vD-.9)discard;float k=texture(uAtlas,vec2(vG.x+vUv.x,vG.y+1.-vUv.y)/vec2(32.,16.)).r;o=vec4(vC*k,k*.6);}`;
-return { MESH_VERT, MESH_FRAG, DEPTH_VERT, DEPTH_FRAG, FULL_VERT, SKY_FRAG, CELL_FRAG, SCREEN_FRAG, PLAIN_FRAG, HERO_VERT, HERO_FRAG, MOTE_VERT, MOTE_FRAG, GRASS_VERT, GRASS_FRAG, SPLASH_VERT };
+return { ROSE_FRAG, MESH_VERT, MESH_FRAG, DEPTH_VERT, DEPTH_FRAG, FULL_VERT, SKY_FRAG, CELL_FRAG, SCREEN_FRAG, PLAIN_FRAG, HERO_VERT, HERO_FRAG, MOTE_VERT, MOTE_FRAG, GRASS_VERT, GRASS_FRAG, SPLASH_VERT };
 }
