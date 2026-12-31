@@ -46,11 +46,11 @@ function run(job) {
 export async function loadWorn(gl, saved = savedLoadout()) {
   try { return await dress(gl, resolve(saved)); } catch (e) { if (saved === SETS.site) throw e; console.error(e); return dress(gl, resolve(SETS.site)); }
 }
-/** Satu tumpukan gerakan jadi satu tekstur. Dikirim ke GPU sedikit demi sedikit kalau `soft`, supaya gambar tidak tersendat. */
-async function sheetOf(gl, { header, data, spots }, soft) {
-  const { width: w, height: h, frames } = header, tex = gl.createTexture(), some = soft ? 24 : frames, hold = () => { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex); };
+/** Satu tumpukan gerakan jadi satu tekstur. Dikirim ke GPU sedikit demi sedikit, supaya gambar tidak tersendat. */
+async function sheetOf(gl, { header, data, spots }) {
+  const { width: w, height: h, frames } = header, tex = gl.createTexture(), some = 24, hold = () => { gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D_ARRAY, tex); };
   hold(); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, w, h, frames); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, gl.NEAREST);
-  for (let f = 0; f < frames; f += some) { const n = Math.min(some, frames - f); hold(); gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, f, w, h, n, gl.RGBA, gl.UNSIGNED_BYTE, data, f * w * h * 4); if (soft) await new Promise((k) => setTimeout(k, 16)); }
+  for (let f = 0; f < frames; f += some) { const n = Math.min(some, frames - f); hold(); gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, f, w, h, n, gl.RGBA, gl.UNSIGNED_BYTE, data, f * w * h * 4); await new Promise((k) => setTimeout(k, 16)); }
   return { header, tex, spots };
 }
 const INSTEAD = { run: 'walk', jump: 'idle', tired: 'idle' }; // dipakai selama gerakan aslinya masih diunduh
@@ -59,13 +59,13 @@ async function dress(gl, lo) {
   const add = (def, key, level, only, edge, rate, lift) => effects.push({ def, lv: LEVEL[level ?? 2], rate, lift, carry: 0, job: { layer: keys.indexOf(key), only: only ?? null, edge } });
   if (lo.rune && keys.includes(weapon)) add(RUNES[lo.rune], weapon, lo.levels.rune, file.layers[weapon].fx ?? ['blade'], false, 1.5, 0.06);
   for (const [slot, aura] of Object.entries(lo.auras)) { const k = lo.equip[slot]; if (keys.includes(k)) add(AURAS[aura], k, lo.levels[slot], file.layers[k].fx, true, 0.55, 0.03); }
-  const urls = keys.map((k) => FILES[`./wear/${lo.female ? 'female/' : ''}${k}.layer`]), stack = async (list, soft) => { const files = await Promise.all(list.map(async (u) => (await grab(u)).buffer)); return sheetOf(gl, await run({ files, effects: effects.map((e) => e.job) }), soft); };
+  const urls = keys.map((k) => FILES[`./wear/${lo.female ? 'female/' : ''}${k}.layer`]), stack = async (list) => { const files = await Promise.all(list.map(async (u) => (await grab(u)).buffer)); return sheetOf(gl, await run({ files, effects: effects.map((e) => e.job) })); };
   const sheets = [await stack(urls)], { parts, rest } = sheets[0].header; let gone = false;
   const look = lookFor(parts, { ...Object.fromEntries(Object.entries(lo.dye).map(([p, k]) => [p, DYEABLE[p].palette[k]])), blade: lo.blade }), tint = new Float32Array(48), row = new Float32Array(16);
   parts.forEach((p, i) => { const c = look[p].colors, a = hex(c[Math.floor((c.length - 1) / 2)]), b = hex(c.at(-1)), q = a.map((v, k) => (v * 0.72 + b[k] * 0.28) ** 1.35 * 1.9), lift = Math.max(1, 0.34 / Math.max(...q)); tint.set(q.map((v) => v * lift), i * 3); row[i] = ROW[p] ?? 5; }); // kain hitam tetap terbaca di malam hari
   const pick = (gait) => { const sheet = sheets.find((q) => q.header.clips[gait]); return sheet ? { sheet, clip: sheet.header.clips[gait], as: gait } : pick(INSTEAD[gait]); };
   /** Unduh gerakan sisanya (kalau berkasnya dibelah saat dikemas, lihat split.mjs). Gagal = dicoba lagi; tokoh tetap berjalan dengan gerakan pengganti. */
-  const finish = async () => { for (let wait = 4000; rest && sheets.length < 2 && !gone; wait = Math.min(60000, wait * 2)) { try { const more = await stack(urls.map((u) => u.replace(/\.\w+$/, '.more$&')), true); if (gone) gl.deleteTexture(more.tex); else sheets.push(more); } catch (e) { console.warn(`Running and jumping are still on their way: ${e.message}`); await new Promise((k) => setTimeout(k, wait)); } } };
+  const finish = async () => { for (let wait = 4000; rest && sheets.length < 2 && !gone; wait = Math.min(60000, wait * 2)) { try { const more = await stack(urls.map((u) => u.replace(/\.\w+$/, '.more$&'))); if (gone) gl.deleteTexture(more.tex); else sheets.push(more); } catch (e) { console.warn(`Running and jumping are still on their way: ${e.message}`); await new Promise((k) => setTimeout(k, wait)); } } };
   return { tint, row, glyphs: GLYPHS, effects, keys, pick, finish, dispose: () => { gone = true; for (const q of sheets) gl.deleteTexture(q.tex); } };
 }
 
