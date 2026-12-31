@@ -2,9 +2,10 @@
 import { readFileSync } from 'node:fs';
 import { gunzipSync } from 'node:zlib';
 import { solids } from '../solid.mjs';
+import { AREAS, worldLand } from '../world.mjs';
 import map, { LAMPS, rift } from './ember.map.mjs';
 let bad = 0; const ok = (n, p, i = '') => { if (!p) bad++; console.log(p ? 'ok  ' : 'FAIL', n, i); };
-const raw = gunzipSync(readFileSync(new URL('./ember.mesh', import.meta.url))), H = JSON.parse(raw.subarray(4, 4 + raw.readUInt32LE(0))), W = solids(H.solid, map);
+const raw = gunzipSync(readFileSync(new URL('./ember.mesh', import.meta.url))), H = JSON.parse(raw.subarray(4, 4 + raw.readUInt32LE(0))), W = solids((x, z) => worldLand(x + AREAS.ember.at[0], z + AREAS.ember.at[1]), () => map, 1e9); W.add(H.solid, [0, 0]);
 ok('triangles', H.indices / 3 < 150000, H.indices / 3); ok('solids', H.solid.length, H.solid.length);
 const S = 0.5, seen = new Map(), q = [[0, -236, map.land(0, -118)]]; seen.set('0,-236', q[0][2]);
 while (q.length) { const [i, j, y] = q.pop(); for (const [a, b] of [[1, 0], [-1, 0], [0, 1], [0, -1]]) { const I = i + a, J = j + b, k = I + ',' + J; if (seen.has(k) || Math.hypot(I, J) * S > map.edge) continue; const r = W.move({ x: i * S, z: j * S, y }, a * S, b * S); if (Math.hypot(r.x - I * S, r.z - J * S) > 0.01) continue; const f = W.ground(r.x, r.z, y); seen.set(k, f); q.push([I, J, f]); } }

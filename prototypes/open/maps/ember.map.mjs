@@ -38,7 +38,7 @@ export default {
   title: 'The Ember Flats', edge: 130, land: height, start: { x: 0, z: -118, yaw: 0, pitch: 5 }, drop: 3, weather: 'ash', zenith: [0.03, 0.02, 0.022], clouds: [0.13, 0.065, 0.045], stars: 0,
   places: [['sela roda gigi', 10, 0], ['rumah tuang', 56, 54], ['kemah penjaga api', -20, 28], ['jembatan barat', -62, -33], ['jembatan timur', 65, 13.4], ['jembatan selatan', -28.2, 66], ['dalam pipa roboh', -34, -70], ['puncak timbunan', 70, 96]],
   cover: (x, z) => [HEAPS.some(([hx, hz, r]) => Math.hypot(x - hx, z - hz) < r * 0.8) ? M.ash : M.own1, 1],
-  moon: [-0.52, 0.6, -0.6], moonlight: [1.02, 0.7, 0.52], ambient: [0.21, 0.13, 0.105],
+  moonlight: [1.02, 0.7, 0.52], ambient: [0.21, 0.13, 0.105],
   haze: `return vec3(.12,.055,.036)+vec3(.24,.085,.024)*smoothstep(-.3,1.,d.z);`,
   base: { [M.own0]: [1, 0.34, 0.1], [M.own1]: [0.36, 0.32, 0.34], [M.ash]: [0.46, 0.42, 0.43], [M.iron]: [1.05, 0.7, 0.56] }, letters: { [M.own0]: 4, [M.own1]: 1, [M.ash]: 1 },
   // 24 = lahar yang mengalir pelan, 25 = kerak tanah dengan retakan menyala

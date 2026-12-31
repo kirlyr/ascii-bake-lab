@@ -3,6 +3,7 @@ import * as THREE from 'three';
 import { M as OLD } from '../../nave/scene.mjs';
 import { kit, gear, stack } from '../../nave/regions/south.scene.mjs';
 import { M as NEW } from '../materials.mjs';
+import { AREAS, worldLand } from '../world.mjs';
 import { RIFTS, BRIDGES, LAMPS, plain, height, rift } from './ember.map.mjs';
 // Alat bangun dari nave/ memakai nomor bahan lama; diterjemahkan sekali di akhir build().
 const M = OLD, SWAP = { [M.wall]: NEW.wall, [M.trim]: NEW.trim, [M.wood]: NEW.wood, [M.iron]: NEW.iron, [M.rock]: NEW.rock, [M.glow]: NEW.own0, [M.bark]: NEW.wood };
@@ -12,28 +13,37 @@ function lava({ w, line }) {
   pts.forEach(([x, z], i) => { const a = pts[Math.max(0, i - 1)], b = pts[Math.min(pts.length - 1, i + 1)], l = Math.hypot(b[0] - a[0], b[1] - a[1]), nx = -(b[1] - a[1]) / l, nz = (b[0] - a[0]) / l; for (const q of [1, -1]) { const X = x + nx * q * (w + 1.6), Z = z + nz * q * (w + 1.6); pos.push(X, plain(x, z) - 1.5, Z); } if (i) { const k = i * 2; idx.push(k - 2, k, k - 1, k - 1, k, k + 1); } });
   const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(pos, 3)); g.setIndex(idx); g.computeVertexNormals(); return g;
 }
-/** The Cinderworks di cakrawala selatan, di luar batas jelajah. */
-function cinderworks(k) {
-  const y = -6; for (const [x, h, r] of [[-46, 52, 5.4], [-34, 74, 6], [8, 84, 7.4], [27, 94, 8], [45, 56, 6]]) stack(k, x, 226 + (x % 7), h, r);
-  for (const [x, w, h] of [[-4, 19, 32], [16, 22, 25], [34, 16, 17], [-22, 18, 14]]) k.box(M.wall, x, y + h / 2, 214, w, h + 6, 19); k.box(M.glow, 11, 5, 204.3, 9, 12, 0.6).userData.solid = false;
+/** The Cinderworks di lereng selatan. Pemain bisa sampai di depannya; bangunannya sendiri tertutup. */
+function cinderworks(k, fires) {
+  const [ax, az] = AREAS.ember.at, land = (x, z) => worldLand(x + ax, z + az), { box } = k, glow = (...a) => { box(M.glow, ...a).userData.solid = false; };
+  for (const [x, z, h, r] of [[-46, 222, 56, 5.4], [-34, 230, 78, 6], [8, 232, 88, 7.4], [27, 228, 96, 8], [47, 222, 60, 6]]) { const y = land(x, z), n = k.scene.children.length; stack(k, x, z, h, r); for (const m of k.scene.children.slice(n)) m.position.y += y - 2; }
+  const F = 203, blocks = [[-24, 20, 17, 0], [-6, 17, 36, 1.4], [12, 20, 27, 0], [29, 15, 31, 1], [43, 13, 15, 0]]; // muka depan: x, lebar, tinggi, maju
+  for (const [x, w, h, out] of blocks) { const y = land(x, F); box(M.wall, x, y + h / 2 - 5, F + 9 - out, w, h + 10, 18 + out); box(M.trim, x, y + h + 0.3, F + 9 - out, w + 1, 1.2, 19 + out); box(M.trim, x, y - 0.4, F - 0.6 - out, w + 0.8, 3.4, 2); }
+  { const y = land(12, F); glow(12, y + 6, F - 0.15, 11, 12.4, 0.3); for (const q of [-1, 1]) box(M.trim, 12 + q * 6.6, y + 6, F - 1, 2.4, 14.4, 3); box(M.trim, 12, y + 13.6, F - 1.2, 16.4, 2.6, 3.6); for (let i = 0; i < 6; i++) box(M.iron, 7.4 + i * 1.84, y + 6.3, F - 1.3, 0.45, 12.4, 0.45); for (const h of [3.4, 8.6]) box(M.iron, 12, y + h, F - 1.3, 11.2, 0.5, 0.6); box(M.trim, 12, y - 0.2, F - 2.4, 14, 1, 4.4); }
+  for (const [x, h, w, t, out] of [[-6, 11, 2, 6, 1.4], [-6, 24, 2, 6, 1.4], [29, 13, 2, 6, 1], [29, 22, 2, 5, 1], [-28, 9, 1.6, 4, 0], [-20, 9, 1.6, 4, 0], [12, 20.5, 5, 2, 0], [43, 9, 1.8, 3.4, 0]]) { const y = land(blocks.find(([a, b]) => Math.abs(a - x) < b / 2)[0], F); box(M.trim, x, y + h, F - out - 0.1, w + 1.2, t + 1.2, 0.7); glow(x, y + h, F - out - 0.5, w, t, 0.2); }
+  // Tiang-tiang pengantar di lereng menuju mulut tungku, sebagian patah
+  for (const [z, a, b] of [[140, 5, 9], [156, 10, 4], [172, 11, 11], [188, 7, 12]]) for (const [q, h] of [[-1, a], [1, b]]) { const x = 12 + q * 10, y = land(x, z); box(M.wall, x, y + h / 2 - 1.5, z, 2.4, h + 3, 2.4, { rot: [0, 0, h < 6 ? q * 0.08 : 0] }); box(M.trim, x, y + 0.2, z, 3.6, 2.2, 3.6); if (h > 8) box(M.iron, x, y + h + 0.2, z, 3, 0.6, 3); }
+  { const x = -24, y = land(x, F); box(M.trim, x, y + 2.4, F - 0.4, 4, 5.6, 1.2); box(M.wood, x, y + 1.9, F - 1.05, 2.1, 4, 0.2); box(M.iron, x, y + 2.6, F - 1.2, 2.1, 0.2, 0.12); for (const q of [-1, 1]) { const X = x + q * 4, Y = land(X, F - 3); box(M.iron, X, Y + 1.3, F - 3, 0.2, 2.8, 0.2); box(M.iron, X, Y + 2.75, F - 3, 0.8, 0.16, 0.8); fires.push([X, Y + 2.9, F - 3, 1]); } }
 }
 /** Pipa berdinding tebal, terbuka di kedua ujung dan terlihat dari dalam. */
-function tube(L, r, { wall = 0.45, seg = 18, ring = 7 } = {}) {
+export function tube(L, r, { wall = 0.45, seg = 18, ring = 7 } = {}) {
   const o = [[r - wall, -L / 2], [r, -L / 2]]; for (let y = -L / 2 + ring / 2; y < L / 2 - 1; y += ring) o.push([r, y - 0.5], [r + 0.5, y - 0.5], [r + 0.5, y + 0.5], [r, y + 0.5]); o.push([r, L / 2], [r - wall, L / 2], [r - wall, -L / 2]);
   return new THREE.LatheGeometry(o.map(([x, y]) => new THREE.Vector2(x, y)), seg);
 }
+/** Tabrakan pipa: sepuluh papan melingkar, jadi bagian dalamnya tetap bisa dilewati. */
+export const tubeSolids = (m, L, r) => Array.from({ length: 10 }, (_, i) => { const a = i * 0.6283, e = new THREE.Matrix4().compose(m.position, m.quaternion, new THREE.Vector3(1, 1, 1)).multiply(new THREE.Matrix4().makeRotationY(a)).multiply(new THREE.Matrix4().makeTranslation(r - 0.1, 0, 0)).elements; return { c: [e[12], e[13], e[14]], h: [0.35, L / 2, r * 0.33], r: [e[0], e[4], e[8], e[1], e[5], e[9], e[2], e[6], e[10]] }; });
 export function build() {
   const scene = new THREE.Scene(), k = kit(scene, 77), { add, box, rnd, flat } = k, gy = plain, solids = [], soft = (m) => { m.userData.solid = false; return m; };
   /** Kotak tabrakan dalam koordinat lokal sebuah mesh: c = pusat, h = setengah ukuran, a = putaran terhadap z lokal. */
   const hull = (m, c, h, a = 0) => { m.updateMatrixWorld(true); const e = new THREE.Matrix4().copy(m.matrixWorld).multiply(new THREE.Matrix4().makeRotationZ(a).setPosition(...c)).elements, C = [e[12], e[13], e[14]], reach = Math.hypot(...h); if (C[1] - reach > gy(C[0], C[2]) + 9 || C[1] + Math.abs(e[1]) * h[0] + Math.abs(e[5]) * h[1] + Math.abs(e[9]) * h[2] < gy(C[0], C[2])) return; solids.push({ c: C, h, r: [e[0], e[4], e[8], e[1], e[5], e[9], e[2], e[6], e[10]] }); };
   const on = (mat, x, z, w, h, d, o = {}) => box(mat, x, gy(x, z) + h / 2 - (o.sink ?? 0.6), z, w, h, d, o);
-  const pipe = (a, b, r, o) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), L = d.length(), m = soft(add(flat(tube(L, r, o)), M.iron, 0, 0, 0)); m.position.copy(A).add(B).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); for (let i = 0; i < 10; i++) { const a = i * 0.6283, q = new THREE.Object3D(); q.position.copy(m.position); q.quaternion.copy(m.quaternion); q.updateMatrix(); q.matrix.multiply(new THREE.Matrix4().makeRotationY(a)); q.matrixWorld.copy(q.matrix); q.updateMatrixWorld = () => {}; hull(q, [r - 0.1, 0, 0], [0.35, L / 2, r * 0.33]); } return m; };
+  const pipe = (a, b, r, o) => { const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), L = d.length(), m = soft(add(flat(tube(L, r, o)), M.iron, 0, 0, 0)); m.position.copy(A).add(B).multiplyScalar(0.5); m.quaternion.setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.normalize()); solids.push(...tubeSolids(m, L, r).filter(({ c: [x, y, z] }) => y > gy(x, z) - 0.6 && y < gy(x, z) + 14)); return m; };
   const wheel = (R, teeth, spokes, thick, x, y, z, rot, o = {}) => { const m = soft(add(gear(R, teeth, spokes, thick, o), M.iron, x, y, z, { rot })), T = thick / 2 + 0.6, ri = R * 0.69; for (const q of [-1, 1]) { const f = soft(add(gear(R, teeth, spokes, 0.7, { ...o, rim: 0.06, hub: 0.3 }), M.iron, 0, 0, 0)); f.position.copy(new THREE.Vector3(0, 0, q * (thick / 2 + 0.3)).applyEuler(m.rotation).add(m.position)); f.rotation.copy(m.rotation); }
     const n = teeth, s = (Math.PI * 2) / n; for (let i = 0; i < n; i++) { const a = (i + 0.5) * s, out = o.cut?.includes(i) ? R * 0.87 : R; hull(m, [Math.cos(a) * (ri + out) / 2, Math.sin(a) * (ri + out) / 2, 0], [(out - ri) / 2, R * 0.89 * Math.sin(s / 2), T], a); }
     for (let i = 0; i < spokes; i++) if (!o.skip?.includes(i)) { const a = (i * Math.PI * 2) / spokes; hull(m, [Math.cos(a) * R * 0.47, Math.sin(a) * R * 0.47, 0], [R * 0.24, R * 0.055, thick / 2], a); } for (let i = 0; i < 4; i++) hull(m, [0, 0, 0], [R * 0.3, R * 0.125, T], i * 0.7854); return m; };
   for (const r of RIFTS) { soft(add(lava(r), M.glow, 0, 0, 0));
     // Penghalang tak terlihat di atas lahar, terputus di jembatan
-    const wall = (x, z, l, w, a, deep = 0) => { const near = BRIDGES.some(([bx, bz, , bw, ba]) => { const dx = x - bx, dz = z - bz; return Math.abs(dx * Math.sin(ba) + dz * Math.cos(ba)) < bw + l && Math.hypot(dx, dz) < 9; }); if (near && deep < 3) { for (const q of [-0.5, 0.5]) wall(x + Math.cos(a) * l * q, z + Math.sin(a) * l * q, l / 2, w, a, deep + 1); return; } if (!near) solids.push({ c: [x, gy(x, z) - 0.5, z], h: [l, 2.1, w], rot: [0, -a, 0] }); };
+    const wall = (x, z, l, w, a, deep = 0) => { const near = BRIDGES.some(([bx, bz, , bw, ba]) => { const dx = x - bx, dz = z - bz; return Math.abs(dx * Math.sin(ba) + dz * Math.cos(ba)) < bw + l && Math.hypot(dx, dz) < 9; }); if (near && deep < 3) { for (const q of [-0.5, 0.5]) wall(x + Math.cos(a) * l * q, z + Math.sin(a) * l * q, l / 2, w, a, deep + 1); return; } if (!near) solids.push({ c: [x, gy(x, z) - 0.5, z], h: [l, 2.1, w], rot: [0, -a, 0], ghost: true }); };
     for (const [x, z] of r.line.slice(1, -1)) for (const a of [0, 0.7854]) wall(x, z, r.w * 0.85, r.w * 0.85, a); // tikungan
     r.line.slice(1).forEach(([bx, bz], i) => { const [ax, az] = r.line[i], L = Math.hypot(bx - ax, bz - az), n = Math.ceil(L / 6), a = Math.atan2(bz - az, bx - ax); for (let j = 0; j < n; j++) { const t = (j + 0.5) / n, end = Math.min(i ? 1 : t * 1.6, i < r.line.length - 2 ? 1 : (1 - t) * 1.6, 1); wall(ax + (bx - ax) * t, az + (bz - az) * t, L / n / 2, Math.max(0.5, r.w * (0.25 + 0.75 * end) + 0.75), a); } });
   }
@@ -62,6 +72,6 @@ export function build() {
   for (const [x, z, l, w, a] of BRIDGES) { box(M.trim, x, plain(x, z), z, l * 2, 0.7, w * 2, { rot: [0, a, 0] }); for (const q of [-1, 1]) box(M.wall, x + Math.sin(a) * q * (w + 0.2), plain(x, z) + 0.2, z + Math.cos(a) * q * (w + 0.2), l * 2, 2.6, 0.5, { rot: [0, a, 0] }); }
   const fires = LAMPS.map(([x, y, z]) => { const g = y - 3.2; box(M.iron, x, g + 1.3, z, 0.2, 2.8, 0.2); box(M.iron, x, y - 0.45, z, 0.8, 0.16, 0.8); box(M.trim, x, g + 0.1, z, 0.9, 0.6, 0.9); return [x, y - 0.3, z, 1]; });
   for (let i = 0; i < 420; i++) { const a = 0.25 + rnd() ** 2 * 1.7, x = (rnd() - 0.5) * 260, z = (rnd() - 0.5) * 260, r = [rnd() - 0.5, rnd() * 3, rnd() - 0.5]; if (rift(x, z) > a + 0.5 && !LAMPS.some((l) => Math.hypot(l[0] - x, l[2] - z) < 3)) box(i % 4 ? M.rock : M.iron, x, height(x, z) + a * 0.25, z, a * 1.4, a * 0.85, a, { rot: r }).userData.solid = a > 0.9; }
-  cinderworks(k);
+  cinderworks(k, fires);
   for (const m of scene.children) m.userData.mat = SWAP[m.userData.mat]; return { scene, fires, solids };
 }
