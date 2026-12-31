@@ -72,9 +72,9 @@ void main(){vec2 c=vec2(float(gl_VertexID&1),float(gl_VertexID>>1));vec3 d=aAt.x
   float s=aAt.w*min(1.,vD/length(uHero-uEye));/* yang tertinggal di dekat kamera tidak membesar */if(vD<1.5)s=0.;
   gl_Position=uVP*vec4(aAt.xyz+uRight*(c.x-.5)*s+uUp*(c.y-.5)*s*1.62,1.);}`,
 `#version 300 es
-precision highp float;precision highp int;uniform sampler2D uAtlas,uG;uniform vec4 uView;in vec2 vUv;flat in vec4 vInk;in float vD;out vec4 o;
+precision highp float;precision highp int;uniform sampler2D uAtlas;uniform highp usampler2D uG;vec4 open4(uint v){return vec4(uvec4(v,v>>8,v>>16,v>>24)&255u)/255.;}uniform vec4 uView;in vec2 vUv;flat in vec4 vInk;in float vD;out vec4 o;
 float dec(vec2 v){return exp2((floor(v.x*255.+.5)*256.+floor(v.y*255.+.5))/65535.*log2(421.))-1.;}/* sama dengan dec() di shaders.mjs */
-void main(){ivec2 g=ivec2((gl_FragCoord.xy+uView.xy)/uView.zw*vec2(${sx}.,${sy}.));if(dec(texelFetch(uG,g,0).ba)<vD-1.1)discard;float k=texture(uAtlas,vec2(vInk.a+vUv.x,13.-vUv.y)/vec2(32.,16.)).r;o=vec4(vInk.rgb*k,k*.6);}`];
+void main(){ivec2 g=ivec2((gl_FragCoord.xy+uView.xy)/uView.zw*vec2(${sx}.,${sy}.));if(dec(open4(texelFetch(uG,g,0).g).ba)<vD-1.1)discard;float k=texture(uAtlas,vec2(vInk.a+vUv.x,13.-vUv.y)/vec2(32.,16.)).r;o=vec4(vInk.rgb*k,k*.6);}`];
 
 const MAX = 700, CELL = 0.045;
 export function mountEffects(gl) {

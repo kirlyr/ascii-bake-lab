@@ -5,10 +5,10 @@ const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 /** Nama tempat di blueprint, koordinat lokal area. */
 const SPOTS = {
   nave: [['Hall', 0, 40], ['Altar', 0, -8], ['South gate', 0, 118], ['West door', -68, 82], ['East door', 68, 82], ['West stairs', -57, 40], ['East stairs', 57, 40], ['Long stairs', 74, -62], ['Fallen ring', 99, 14], ['Standing stones', 118, 84], ['Camp', -110, 90], ['Lake', 6, -92]],
-  rainhold: [['Gate', 0, 13.5], ['Plaza', 3.2, -3], ['East gate', 27, -4], ['North postern', -15, -28], ['South breach', 15, 13.5], ['West breach', -27, 5], ['Tavern', -10, -5.4], ['Library', 0, -13.4], ['Raven tower', 10.6, -13.8], ['Aqueduct', 10, -56], ['Reservoir', -62, 18]],
-  span: [['Bridge, east end', 40, 0], ['Gorge floor', 6, 32], ['Camp', -7, -12], ['Guard house', -66, -43], ['Top of the steps', -58, 39], ['North pass', 44, -140]],
-  reach: [['Rose window', -18, -4], ['Stone face', 28, -3], ['Dome', -44, -50], ['Great tower', -5, -54], ['Arches', -72, 26], ['Fallen tower', 66, 26], ['Wall gap', 33, -44], ['Archway', 112, 34]],
-  ember: [['Between the gears', 10, 0], ['Foundry', 56, 54], ["Keeper's camp", -20, 28], ['West bridge', -62, -33], ['East bridge', 65, 13.4], ['South bridge', -28.2, 66], ['Fallen pipe', -34, -70], ['Slag heap', 70, 96]],
+  rainhold: [['Gate', 0, 13.5], ['Plaza', 3.2, -3], ['East gate', 27, -4], ['North postern', -15, -28], ['South breach', 15, 13.5], ['West breach', -27, 5], ['Tavern', -10, -5.4], ['Library', 0, -16.6], ['Raven tower', 10.6, -13.8], ['Great wall', 6, -70], ["Maker's gate", 66, 30], ['Reservoir', -62, 18]],
+  span: [['Bridge, east end', 40, 0], ['Gorge floor', 6, 32], ['Stair to the upper road', -64, 40], ['Guard house', -78, -57], ['North pass', 44, -140]],
+  reach: [["Queen's gate", -8, 0], ['Hall of memory', 45, 0], ['The tablet', 120, 0], ['Shoulder lookout', 14, -25], ['Camp', -46, 20], ['North keepers', -9, -88], ['South keepers', -9, 88]],
+  ember: [['Gate', 0, 44], ['Hall', 0, 100], ['Hanging sword', 0, 134], ['Pouring ladle', 15, 88], ['Fallen gear', -84, -36], ['Camp in the ladle', 82, -46], ['West bridge', -69, 8], ['East bridge', 71, 8]],
 };
 const CSS = `
 #views{position:fixed;right:204px;top:20px;z-index:2;display:flex;border:1px solid var(--line);background:#141312cc}#views [aria-pressed=true]{color:var(--gold)}
