@@ -75,7 +75,7 @@ export default {
 
 ## Suara
 
-`sound.mjs` = cuaca, api, langkah kaki, dan musik. Semuanya dihitung browser (Web Audio): tanpa berkas unduhan, tanpa lisensi pihak lain. Bawaannya mati;
+`sound.mjs` = cuaca, api, langkah kaki, dan musik. Dihitung browser (Web Audio), kecuali langkah di batu: empat rekaman Kenney RPG Audio (CC0) di `sound/stone.mjs`. Bawaannya mati;
 AudioContext baru dibuat setelah tombol Sound ditekan. Bahan bunyi ada di `sound/buffers.mjs`, musik di `sound/score.mjs`.
 
 ```js
