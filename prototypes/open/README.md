@@ -11,8 +11,8 @@ dan berlari ke mana saja. Renderer, kamera, gerakan, dan tokoh ada di sini dan d
 
 ## Menambah peta: tiga file di `maps/`, file inti tidak diubah
 
-Tiap peta punya koordinat sendiri: titik tengah (0, 0), x ke timur, z ke selatan, y ke atas. Tokoh 2,75 unit. Peta terpisah dulu;
-sambungan antarpeta dipasang belakangan lewat tepi bundar (keluar ke arah barat = tiba di tepi timur peta sebelah).
+Tiap peta punya koordinat sendiri: titik tengah (0, 0), x ke timur, z ke selatan, y ke atas. Tokoh 2,75 unit. Peta bersambung lewat
+kabut di tepi bundar (`LINKS` di main.mjs): keluar ke arah barat = tiba di tepi timur peta sebelah. Sisakan tanah kosong di tepi itu.
 
 ### `<nama>.map.mjs`: data saat bermain, tanpa Three.js
 ```js
@@ -36,8 +36,8 @@ export default {
   haze: `return vec3(.09,.10,.12);`,     // opsional, isi fungsi vec3 haze(vec3 d): warna kabut menurut arah pandang d
 };
 ```
-`surface` = GLSL yang dijalankan per titik setelah pola bahan bawaan. Yang boleh dibaca: `m` (bahan), `p` (posisi), `n` (normal), `dist`, `px`
-(besar satu titik di dunia), `uTime`, `h21(vec2)`, `vn(vec2)`, `fbm(vec2)`. Yang boleh diubah: `d` (terang pola, ±.3..1.4), `hue` (vec3 pengali warna),
+`surface` = GLSL yang dijalankan per titik setelah pola bahan bawaan. Yang boleh dibaca: `p` (posisi), `n` (normal), `dist`, `px`
+(besar satu titik di dunia), `uTime`, `h21(vec2)`, `vn(vec2)`, `fbm(vec2)`. Yang boleh diubah: `m` (bahan, menentukan warna dan huruf), `d` (terang pola, ±.3..1.4), `hue` (vec3 pengali warna),
 `glow` (vec3 cahaya sendiri, tidak terkena bayangan), `n`. Bahan 24–27 bebas dipakai tiap peta.
 
 ### `<nama>.scene.mjs`: bentuk, hanya untuk bake
@@ -45,7 +45,7 @@ export default {
 - `scene`: `THREE.Scene` biasa. Tiap mesh `userData = { mat, tone, solid, double }`. `solid: false` = bisa ditembus; `double` = dua sisi.
   Nomor bahan **memakai `../materials.mjs`**, berbeda dari `M` di `gate/` dan `nave/`.
 - hasil `kit(land)` dari `../bake.mjs`: `box`, `stand`, `fire`, `rubble`, tanpa Three.js. Contoh: `nave.scene.mjs`.
-- `fires: [[x, y, z, besar]]`, `solids: [{ c, h, r | rot }]` (h = setengah ukuran) untuk tabrakan tambahan, `quads` untuk air.
+- `fires: [[x, y, z, besar]]`, `solids: [{ c, h, r | rot }]` (h = setengah ukuran) untuk tabrakan tambahan, `quads` untuk air. Penghalang tak terlihat: tambahkan `ghost: true` supaya kamera boleh lewat.
 
 ### Tabrakan dan lantai bertumpuk
 - `BoxGeometry` = kotak tabrakan tepat, boleh diputar ke segala arah. Bentuk lain memakai kotak pembungkusnya; untuk lengkungan, pohon,

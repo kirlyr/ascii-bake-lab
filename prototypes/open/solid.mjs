@@ -1,7 +1,7 @@
 // Lantai, tabrakan, dan sinar terhadap kotak yang boleh miring ke segala arah (header mesh: `solid`).
 const BIN = 8, BODY = 2.1, RAD = 0.32; export const STEP = 0.7;
 export function solids(list, map) {
-  const all = list.map((v) => { const h = v.slice(3, 6), r = v.slice(6, 15), e = [0, 1, 2].map((i) => Math.abs(r[i * 3]) * h[0] + Math.abs(r[i * 3 + 1]) * h[1] + Math.abs(r[i * 3 + 2]) * h[2]); return { c: v.slice(0, 3), h, r, e, open: !!v[15] }; }), bins = new Map();
+  const all = list.map((v) => { const h = v.slice(3, 6), r = v.slice(6, 15), e = [0, 1, 2].map((i) => Math.abs(r[i * 3]) * h[0] + Math.abs(r[i * 3 + 1]) * h[1] + Math.abs(r[i * 3 + 2]) * h[2]); return { c: v.slice(0, 3), h, r, e, open: v[15] === 1, ghost: v[15] === 2 }; }), bins = new Map();
   for (const b of all) for (let i = Math.floor((b.c[0] - b.e[0] - 1) / BIN); i <= Math.floor((b.c[0] + b.e[0] + 1) / BIN); i++) for (let j = Math.floor((b.c[2] - b.e[2] - 1) / BIN); j <= Math.floor((b.c[2] + b.e[2] + 1) / BIN); j++) { const k = i * 4096 + j; if (!bins.has(k)) bins.set(k, []); bins.get(k).push(b); }
   const near = (x, z) => bins.get(Math.floor(x / BIN) * 4096 + Math.floor(z / BIN)) ?? [];
   /** Potongan garis o + d·t dengan kotak (dilebarkan `grow`), atau null. */
@@ -20,6 +20,6 @@ export function solids(list, map) {
   /** Geser sejauh (dx, dz); kalau terhalang, menyusuri dinding. */
   const move = (p, dx, dz) => { for (const a of [0, 0.35, -0.35, 0.75, -0.75, 1.15, -1.15, 1.45, -1.45]) { const c = Math.cos(a), s = Math.sin(a), k = Math.max(c, 0.12), x = p.x + (dx * c - dz * s) * k, z = p.z + (dx * s + dz * c) * k; if (free(x, z, p.y, p)) return { x, z }; } return { x: p.x, z: p.z }; };
   /** Jarak bebas kamera dari o ke arah d. */
-  const reach = (o, d, max) => { let t = max; for (const b of all) { if (b.open && Math.hypot(o[0], o[1] - 21.4) < 19) continue; if (Math.hypot(b.c[0] - o[0], b.c[1] - o[1], b.c[2] - o[2]) > t + b.e[0] + b.e[1] + b.e[2]) continue; const k = cut(b, o, d, 0.25, 0, t); if (k && k[0] > 0) t = k[0]; } return t; };
-  return { ground, move, reach, all };
+  const reach = (o, d, max) => { let t = max; for (const b of all) { if (b.ghost || (b.open && Math.hypot(o[0], o[1] - 21.4) < 19)) continue; if (Math.hypot(b.c[0] - o[0], b.c[1] - o[1], b.c[2] - o[2]) > t + b.e[0] + b.e[1] + b.e[2]) continue; let k = cut(b, o, d, 0.25, 0, t); if (k && k[0] <= 0) k = cut(b, o, d, 0.02, 0, t); /* bidikan menempel di benda */ if (k && k[0] > 0) t = Math.max(0.2, k[0] - 0.1); } return t; };
+  return { ground, wall, move, reach, all };
 }

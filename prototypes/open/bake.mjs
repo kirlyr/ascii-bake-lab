@@ -93,7 +93,7 @@ export function bake(map, { boxes = [], quads = [], fires = [], solids = [], sce
 
   const V = new ArrayBuffer(P.length * 16), D = new DataView(V), q8 = (v) => Math.round(Math.max(0, Math.min(1, v)) * 255), f2 = (v) => +v.toFixed(3);
   P.forEach(([x, y, z, mat, tone, nx, ny, nz, sky, vis], i) => { const o = i * 16; [x, y, z].forEach((v, k) => D.setInt16(o + k * 2, Math.round(v * 128), true)); D.setUint8(o + 6, mat); D.setUint8(o + 7, q8(tone / 1.5)); [nx, ny, nz].forEach((v, k) => D.setInt8(o + 8 + k, Math.round(v * 127))); D.setUint8(o + 12, q8(sky)); D.setUint8(o + 13, q8(vis)); });
-  const solid = [...boxes.filter((b) => b.solid), ...solids.map((s) => ({ c: s.c, h: s.h, r: s.r ?? euler(s.rot ?? []) }))].map(({ c, h, r, mat }) => [...c, ...h, ...r, +(mat === M.rose)].map(f2));
+  const solid = [...boxes.filter((b) => b.solid), ...solids.map((s) => ({ ghost: s.ghost, c: s.c, h: s.h, r: s.r ?? euler(s.rot ?? []) }))].map(({ c, h, r, mat, ghost }) => [...c, ...h, ...r, ghost ? 2 : +(mat === M.rose)].map(f2));
   const head = Buffer.from(JSON.stringify({ vertices: P.length, indices: I.length, fires: fires.map((f) => f.map(f2)), solid, range })), pad = Buffer.alloc((4 - (head.length % 4)) % 4, 32), len = Buffer.alloc(4); len.writeUInt32LE(head.length + pad.length);
   return { file: gzipSync(Buffer.concat([len, head, pad, Buffer.from(V), Buffer.from(new Uint32Array(I).buffer)]), { level: 9 }), note: `${shown.length} boxes, ${tris.length} source triangles, ${P.length} vertices, ${I.length / 3} triangles, ${solid.length} solids, ${fires.length} fires` };
 }

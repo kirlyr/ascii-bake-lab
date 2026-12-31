@@ -29,7 +29,8 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 #stick{position:fixed;left:0;top:0;pointer-events:none}#stick[hidden]{display:none}
 #stick:before,#knob{content:"";position:absolute;border-radius:50%;border:1px solid var(--gold)}#stick:before{left:-60px;top:-60px;width:120px;height:120px;opacity:.55;background:#14131266}#knob{left:-24px;top:-24px;width:48px;height:48px;background:#d4a64acc}
 .slim{display:none}
-@media (max-width:720px){header{left:16px;top:16px}#tools{right:16px;top:auto;bottom:24px}#help{left:16px;bottom:36px;right:130px}@media (prefers-reduced-motion:reduce){#help,#mark,#loading,#stage{transition:none}}
+@media (max-width:720px){header{left:16px;top:16px}#tools{right:16px;top:auto;bottom:24px}#help{left:16px;bottom:36px;right:130px}#pace{right:16px;top:auto;bottom:80px}.wide{display:none}.slim{display:inline}}
+@media (prefers-reduced-motion:reduce){#help,#mark,#loading,#stage{transition:none}}
 </style>
 <main id="stage" aria-label="An open night landscape drawn entirely in letters, seen from behind a small hero. Walk with W A S D or the arrow keys, hold Shift to run, drag to look around, scroll to zoom. On a touch screen, the left side walks and the right side looks around."><canvas id="view"></canvas></main>
 <div id="tools" role="group" aria-label="Zoom"><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button></div>
