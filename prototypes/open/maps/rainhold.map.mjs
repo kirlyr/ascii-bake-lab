@@ -1,0 +1,91 @@
+// Rainhold: medan, jalan, air, dan data peta. Dipakai saat menyusun mesh dan saat bermain, tanpa Three.js.
+// Semua angka di bawah memakai koordinat peta lama: gerbang selatan di (0, -8.5), alun-alun di (0, -26). Peta 3D digeser OZ supaya kastil di tengah.
+import { M } from '../materials.mjs';
+export const OZ = 22, EDGE = 132, WATER = -0.7;
+export const RING = { x: 27, z0: -50, z1: -8.5 }; // garis tengah tembok
+export const LAKE = { x: -68, z: -58, rx: 38, rz: 44 };
+
+const clamp = (v, a, b) => Math.min(b, Math.max(a, v)), mix = (a, b, t) => a + (b - a) * t;
+export const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const hash = (x, z) => { let h = Math.imul(x, 374761393) + Math.imul(z, 668265263); h = Math.imul(h ^ (h >>> 13), 1274126177); return ((h ^ (h >>> 16)) >>> 0) / 4294967296; };
+export function noise(x, z) {
+  const i = Math.floor(x), k = Math.floor(z), u = smooth(0, 1, x - i), v = smooth(0, 1, z - k);
+  return mix(mix(hash(i, k), hash(i + 1, k), u), mix(hash(i, k + 1), hash(i + 1, k + 1), u), v);
+}
+const rect = (x, z, x0, z0, x1, z1) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
+
+// Jalan batu: [setengah lebar, titik, titik, ...]. Hanya petunjuk arah; semua tanah di luar jalan juga bisa dijelajahi.
+export const ROADS = [
+  [1.3, [0, 135], [4, 90], [0, 64], [1.5, 44], [-1, 24], [0, 8], [0, -26], [0, -36]],          // selatan → gerbang → alun-alun → perpustakaan
+  [1.1, [160, 14], [120, 12], [96, 10], [70, 7], [44, 9], [21, 5.2], [9, 2.9], [0, 2]],           // timur, dari arah The Glass Nave
+  [1.0, [44, 9], [40, -6], [36, -20], [27, -26], [12, -26], [0, -26]],      // cabang ke gerbang timur
+  [0.7, [0, 1.6], [-4, 1.1]], [0.7, [0, 1.6], [4.2, 1.3]],                  // api unggun, pedang
+  [0.9, [0, -26], [-10.5, -27]], [0.8, [0, -30], [9, -35], [11.2, -36.2]], [0.7, [0, -23], [5, -22]],
+  [0.8, [-4, -28], [-12, -36], [-15, -44], [-15, -50], [-16, -58], [-6, -70], [12, -80], [20, -108], [30, -180]], // gerbang kecil utara → bawah saluran air
+  [0.8, [-1, 24], [-20, 16], [-38, 4], [-52, -3], [-58, -6]],               // barat, ke tepi waduk
+];
+function toSegment(x, z, [ax, az], [bx, bz]) {
+  const dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1);
+  return Math.hypot(x - ax - dx * t, z - az - dz * t);
+}
+/** Jarak ke tepi jalan: negatif = di atas jalan. */
+export function pathMask(x, z) {
+  let d = Math.hypot(x / 1.2, z + 26) - 4.6; // alun-alun
+  for (const [w, ...p] of ROADS) for (let i = 1; i < p.length; i++) d = Math.min(d, toSegment(x, z, p[i - 1], p[i]) - w);
+  return d + (noise(x * 0.9, z * 0.9) - 0.5) * 0.9;
+}
+/** < 1 = di dalam waduk. */
+export const lake = (x, z) => Math.hypot((x - LAKE.x) / LAKE.rx, (z - LAKE.z) / LAKE.rz) + (noise(x * 0.09, z * 0.09) - 0.5) * 0.1;
+
+/** Tinggi tanah. Rata di kastil dan halaman depan, berbukit di luar, meninggi di tepi kecuali di jalan masuk. */
+export function height(x, z) {
+  const yard = smooth(1, 20, rect(x, z, -30, -53, 30, 8)), way = smooth(0, 9, pathMask(x, z)), r = Math.hypot(x, z + OZ);
+  const hills = (noise(x * 0.035 + 7, z * 0.035) - 0.36) * 11 + (noise(x * 0.1, z * 0.1 + 9) - 0.5) * 1.8;
+  const land = Math.max(hills, -0.35) * yard * mix(0.35, 1, way) + smooth(112, 158, r) * (3 + 17 * noise(x * 0.04, z * 0.04 + 5)) * mix(0.08, 1, smooth(2, 22, pathMask(x, z)));
+  const q = lake(x, z), shore = smooth(1.3, 1.0, q);
+  return mix(land, -0.15, shore) - smooth(1.03, 0.78, q) * 6;
+}
+
+const segments = ROADS.flatMap(([w, ...p]) => p.slice(1).map((b, i) => [p[i][0], p[i][1] + OZ, b[0], b[1] + OZ, w])), num = (v) => v.toFixed(2);
+/** k = jarak ke tepi jalan di shader, dari ROADS yang sama. */
+const ROAD_GLSL = `const vec4 R[${segments.length}]=vec4[${segments.length}](${segments.map((s) => `vec4(${s.slice(0, 4).map(num)})`)});const float RW[${segments.length}]=float[${segments.length}](${segments.map((s) => num(s[4]))});
+    float k=length(vec2(p.x/1.2,p.z+${num(26 - OZ)}))-4.6;for(int i=0;i<${segments.length};i++){vec2 q=p.xz-R[i].xy,e=R[i].zw-R[i].xy;k=min(k,length(q-e*clamp(dot(q,e)/dot(e,e),0.,1.))-RW[i]);}`;
+
+// Tempat berinteraksi (koordinat peta 3D). Renderer belum memakainya.
+export const PLACES = [
+  { name: 'Castle Gate', x: 0, z: 13.5, r: 3.4, tag: [0, 9.4, 15.1] },
+  { name: 'Quest Board', x: 6, z: 0.3, r: 1.9, tag: [7, 3.4, 1], page: 'Work', text: 'See the projects', href: '/quests' },
+  { name: 'Tavern', x: -10, z: -5.4, r: 2.1, tag: [-11, 5.4, -5], page: 'Customize', text: 'Customize the hero', href: '/tavern' },
+  { name: 'The Library', x: 0, z: -13.6, r: 2, tag: [0, 7.6, -14.9], page: 'About', text: 'Read the lore', href: '/lore' },
+  { name: 'Raven Tower', x: 10.6, z: -13.8, r: 2, tag: [11.4, 7.2, -14.5], page: 'Contact', text: 'Send a raven', href: '/raven' },
+  { name: 'Maren', npc: 'keeper', x: -2.9, z: 8.6, r: 1.8, act: 'Talk', text: 'Gatekeeper' },
+  { name: 'Campfire', x: -5.2, z: 22.6, r: 2.3, act: 'Look', text: 'Still warm' },
+  { name: 'Sword in the Stone', x: 5.3, z: 22.6, r: 2.3, act: 'Read', text: 'Something is carved here' },
+];
+
+export default {
+  title: 'Rainhold', edge: EDGE, water: WATER,
+  land: (x, z) => height(x, z - OZ),
+  cover: (x, z) => [M.grass, 0.75 + 0.5 * noise(x * 0.12, z * 0.12)],
+  grid: 2.2,
+  start: { x: 62, z: 29.5, yaw: 270 }, // di jalan timur, dari arah The Glass Nave
+  places: [['gate', 0, 13.5], ['plaza', 3.2, -3], ['east gate', 27, -4], ['north postern', -15, -28], ['south breach', 15, 13.5], ['west breach', -27, 5], ['quest board', 6, 0.3], ['tavern', -10, -5.4], ['library', 0, -13.4], ['raven tower', 10.6, -13.8], ['aqueduct', 10, -56], ['reservoir', -62, 18]],
+  moon: [-0.62, 0.62, 0.42], moonlight: [0.62, 0.7, 0.9], ambient: [0.13, 0.15, 0.19],
+  weather: 'rain',
+  base: { 24: [0.05, 0.05, 0.06], 25: [1, 0.66, 0.28] }, letters: { 24: 0, 25: 4 }, // 24 = lubang gelap, 25 = jendela menyala
+  surface: `if(m==11&&n.y>.8){
+    ${ROAD_GLSL}k+=(vn(p.xz*.9)-.5)*1.1;
+    if(k<0.){m=2;vec2 g=p.xz*vec2(1.5,1.75),c=floor(g),id=c;float a=9.,b=9.; // jalan: batu tak beraturan, basah
+      for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 o=c+vec2(x,y),q=o+.5+(vec2(h21(o),h21(o+9.))-.5)*.7;float r=length(g-q);if(r<a){b=a;a=r;id=o;}else b=min(b,r);}
+      d=(.45+.75*h21(id+3.))*mix(mix(.2,1.,smoothstep(.03,.2,b-a)),.85,smoothstep(.05,.25,px))*(.55+.45*smoothstep(0.,-.6,k));}
+    else{float f=fbm(p.xz*.55);d=.3+1.15*f*mix(vn(p.xz*vec2(5.,3.)),.55,smoothstep(.05,.3,px));hue=mix(vec3(.74,.84,.76),vec3(1.,.92,.70),smoothstep(.45,.7,vn(p.xz*.16+5.)));}
+  }else if(m==3||m==4){ // batu kastil lebih kecil daripada balok para pembuat; lumut di kaki tembok
+    if(p.z>-45.&&p.x>-34.){vec2 q=abs(n.y)>.6?p.xz:vec2(dot(p.xz,normalize(vec2(vN.z,-vN.x)+1e-5)),p.y),s=m==4?vec2(1.3,.62):vec2(1.7,.8);float row=floor(q.y/s.y);q.x+=mod(row,2.)*s.x*.5;
+      vec2 id=vec2(floor(q.x/s.x),row),r=fract(q/s);float e=min(min(r.x,1.-r.x)*s.x,min(r.y,1.-r.y)*s.y),w=max(.05,px*1.5);
+      d=(.6+.55*h21(id))*mix(mix(.3,.8,smoothstep(.1,.6,px)),1.,smoothstep(w*.4,w*1.3,e))*(.65+.6*fbm(q*.5));if(abs(n.y)<.6)d*=.75+.4*vn(vec2(q.x*2.2,p.y*.3));}
+    hue=mix(vec3(1.),vec3(.74,.92,.72),smoothstep(3.4,-.3,p.y)*smoothstep(.35,.65,vn(p.xz*.7+p.y)));
+  }else if(m==24)d=.3;else if(m==25){d=.7;glow+=vec3(1.5,.72,.17)*(.8+.3*vn(p.xz*2.+p.y*3.));}`,
+  // Timur: The Glass Nave. Utara: Stillbell Peak. Barat rendah, arah laut.
+  skyline: `float r=.02+.035*vn(vec2(a*5.,2.))*smoothstep(-1.2,-.4,cos(a+1.5708)*-1.+.2);float e=abs(a-1.5708);r=max(r,step(e,.075)*.10);r=max(r,step(abs(e-.06),.012)*.135);r=max(r,.15-abs(a-.35)*.4);return max(r,step(abs(a-.35),.008)*.2);`,
+  haze: `return vec3(.075,.095,.125)+smoothstep(.2,1.,d.x)*vec3(.05,.045,.03);`,
+};
