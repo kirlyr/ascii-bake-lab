@@ -203,7 +203,7 @@ layout(location=0) in vec4 aT;/* letak, jarak ke jalan */ layout(location=1) in 
 ${GROUND}
 void main(){
   vec3 p=aT.xyz,n=vec3(0.,1.,0.),hue=vec3(1.),glow=vec3(0.);vN=n;gW=areas(p.xz);int m=int(aW.y+.5),where=int(aW.x+.5),area=where;float dist=length(uEye-p),d=1.,h=h21(p.xz*3.1),tall=0.;
-  if(dist<62.){if(m==1)soil(m,p,n,dist,.12,d,hue,glow,where);lay(m,p,n,dist,.12,d,hue,glow,where,uAt[where],aT.w,area);if(m==11)tall=mix(.45,1.25,h*vn(p.xz*.23+4.)*1.6)*smoothstep(62.,38.,dist)*smoothstep(-.2,1.6,aT.w);}
+  if(dist<62.){if(m==1)soil(m,p,n,dist,.12,d,hue,glow,where);lay(m,p,n,dist,.12,d,hue,glow,where,uAt[where],aT.w,area);if(m==11)tall=mix(.45,1.25,h*vn(p.xz*.23+4.)*1.6)*smoothstep(62.,38.,dist)*smoothstep(-.2,1.6,aT.w)*mix(.12,1.,smoothstep(3.,9.,dist));} // dekat kamera dipendekkan, supaya tidak menutupi layar
   if(tall<.05){gl_Position=vec4(0.,0.,-9.,1.);vP=p;vC=vec3(0.);vH=0.;return;}
   float b=float(gl_VertexID/3),g=h*40.+b*2.1,c=float(gl_VertexID%3),wind=(vn(p.xz*.12+vec2(uTime*.9,uTime*.2))-.35)*(.5+.6*gW.x)+sin(uTime*2.3+h*30.+b)*.06;vec2 at=vec2(cos(g),sin(g))*.26*(.4+h);
   float w=max(.10,dist*uLens.y*.0085);p.xz+=at;if(c<1.5)p+=uRight*(c-.5)*w-vec3(0.,.12,0.);else{p.y+=tall*(.75+.3*fract(g));p.xz+=at*.8+vec2(wind,wind*.35)*tall;vec2 a=p.xz-uHero.xz;float r=length(a);if(abs(p.y-uHero.y)<1.5)p.xz+=a/(r+.01)*.5*smoothstep(1.1,.2,r);}
@@ -278,7 +278,7 @@ void main(){
   float ink=textureLod(uAtlas,at/vec2(32.,16.),log2(32./(cs.x*uEnv.w))).r;vec3 col=c/(lum+.05)*mix(.05,1.,lv)*(.55+.45*lv)*1.2;o=vec4(col*(ink+.17*inner*(1.-ink)),1.);if(ink+inner*.6<.12)discard;
 }`;
 // Api, bara rune, dan debu kaca: huruf kecil yang melayang. Jenis: 0 api, 1 rune, 2 debu.
-const MOTE_VERT = `${COMMON}uniform vec2 uKind;/* jenis, jumlah api atau cuaca */ uniform float uPx;uniform vec3 uTip;uniform vec4 uAll[32];uniform float uAmount;out vec2 vUv;out vec3 vC;flat out vec2 vG;out float vD;
+const MOTE_VERT = `${COMMON}uniform float uDry;/* di bawah atap: jarak kering di sekitar tokoh */ uniform vec2 uKind;/* jenis, jumlah api atau cuaca */ uniform float uPx;uniform vec3 uTip;uniform vec4 uAll[32];uniform float uAmount;out vec2 vUv;out vec3 vC;flat out vec2 vG;out float vD;
 float h11(float p){p=fract(p*.1031);p*=p+33.33;p*=p+p;return fract(p);}
 void main(){float id=float(gl_InstanceID),t=uTime;vec2 c=vec2(float(gl_VertexID&1),float(gl_VertexID>>1));vUv=c;vec3 p;float z;
   if(uKind.x<.5){vec4 F=uAll[int(mod(id,uKind.y))];float a=h11(id*1.7),k=fract(h11(id)+t*(.75+.6*h11(id*3.))),s=F.w,g=a*6.283;p=F.xyz+vec3(cos(g),0.,sin(g))*(.62*sqrt(h11(id*5.))*(1.-k*.85))*s+vec3(sin(t*3.+id)*.1*k,k*k*2.3+.05,0.)*s;z=.11*s*(1.2-k*.6);vC=mix(vec3(1.5,1.1,.5),mix(vec3(1.35,.5,.12),vec3(.6,.08,.03),smoothstep(.45,1.,k)),smoothstep(0.,.4,k));vG=vec2(28.-floor(k*7.)*4.+floor(h11(id*9.)*4.),1.);}
@@ -287,7 +287,7 @@ void main(){float id=float(gl_InstanceID),t=uTime;vec2 c=vec2(float(gl_VertexID&
     vec3 fall=uKind.y<1.5?vec3(2.4,-19.,0.):uKind.y<2.5?vec3(1.1,-1.5,.5):uKind.y<3.5?vec3(.7,-.6,.3):vec3(-15.,-.4,2.),B=vec3(44.,22.,44.),o=vec3(h11(id*1.3),h11(id*2.7),h11(id*4.1))*B+fall*t+vec3(sin(t*.7+id),0.,cos(t*.6+id*2.))*(uKind.y<1.5?0.:.7);
     p=uEye+uFwd*14.+mod(o-uEye-uFwd*14.,B)-B*.5;p.y+=uKind.y>3.5?sin(p.x*.35+t*2.)*.5:0.;z=uKind.y<1.5?mix(.075,.18,uAmount):uKind.y>3.5?.11:mix(.075,.10,uAmount);vC=(uKind.y<1.5?vec3(.36,.43,.54):uKind.y<2.5?vec3(.62,.68,.8):uKind.y>3.5?vec3(.62,.46,.28):mix(vec3(.25,.23,.23),vec3(1.2,.4,.08),step(.86,h11(id*6.))))*smoothstep(26.,10.,length(p-uEye));vG=uKind.y<1.5?vec2(8.,2.):uKind.y>3.5?vec2(4.+floor(h11(id*4.)*4.),0.):vec2((uKind.y<2.5?8.:4.)+floor(h11(id*4.)*4.),4.);}
   else{p=vec3((h11(id)-.5)*90.+sin(t*.13+id)*1.2,.4+fract(h11(id*3.1)-t*.006*(.5+h11(id*7.)))*44.,-14.+h11(id*1.7)*110.);float q=(-16.7-p.z)/uMoon.z;vec2 w=(p+uMoon*q).xy;vec4 g=inRose(w)?glass(w,1.):vec4(0.);vC=g.rgb*.9*(.6+.4*sin(t*.7+id*3.));z=.09;vG=vec2(4.+floor(h11(id*4.)*4.),4.);if(g.a<.5)p=vec3(0.,-90.,0.);}
-  float d=length(p-uEye);if(uKind.x>2.5&&d<3.5)p.y=-900.;if(uKind.x<.5)vC*=mix(1.,.45,smoothstep(120.,320.,d));z=max(z,d*uLens.y*2.*uPx);vD=d;gl_Position=uVP*vec4(p+uRight*(c.x-.5)*z+uUp*(c.y-.5)*z*1.6,1.);}`;
+  float d=length(p-uEye);if(uKind.x>2.5&&(d<3.5||(uKind.y<3.5&&length(p.xz-uHero.xz)<uDry)))p.y=-900.;if(uKind.x<.5)vC*=mix(1.,.45,smoothstep(120.,320.,d));z=max(z,d*uLens.y*2.*uPx);vD=d;gl_Position=uVP*vec4(p+uRight*(c.x-.5)*z+uUp*(c.y-.5)*z*1.6,1.);}`;
 const MOTE_FRAG = `${COMMON}uniform sampler2D uAtlas,uG;uniform vec4 uView;in vec2 vUv;in vec3 vC;flat in vec2 vG;in float vD;out vec4 o;
 void main(){ivec2 g=ivec2((gl_FragCoord.xy+uView.xy)/uView.zw*vec2(${SX}.,${SY}.));if(dec(texelFetch(uG,g,0).ba)<vD-.9)discard;float k=texture(uAtlas,vec2(vG.x+vUv.x,vG.y+1.-vUv.y)/vec2(32.,16.)).r;o=vec4(vC*k,k*.6);}`;
 return { MESH_VERT, MESH_FRAG, DEPTH_VERT, DEPTH_FRAG, FULL_VERT, SKY_FRAG, CELL_FRAG, SCREEN_FRAG, PLAIN_FRAG, HERO_VERT, HERO_FRAG, MOTE_VERT, MOTE_FRAG, GRASS_VERT, GRASS_FRAG, SPLASH_VERT };

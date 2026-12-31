@@ -231,7 +231,7 @@ function render() {
   { const u = use(progs.hero); gl.uniform4fv(u.uBox, H0.box); gl.uniform4f(u.uEnv, hero.sky, hero.moon, hero.sun, ppu); gl.uniform1f(u.uFrame, frame); gl.uniform1f(u.uRange, H0.range); gl.uniform1f(u.uLetter, letter); gl.uniform3fv(u.uTint, hero.tint); gl.uniform1fv(u.uRow, hero.row); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
   if (!reduced) effects(use(progs.effect), { hero, frame, at: [player.x, player.y, player.z], axes: a, time, letter });
   // Api, debu kaca, cuaca
-  { const u = use(progs.mote), draw = (kind, arg, n) => { gl.uniform2f(u.uKind, kind, arg); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n); }; gl.uniform1f(u.uPx, (4.5 * dpr) / h); 
+  { const u = use(progs.mote); gl.uniform1f(u.uDry, clamp((1 - hero.sky) / 0.6, 0, 1) * 15); const draw = (kind, arg, n) => { gl.uniform2f(u.uKind, kind, arg); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n); }; gl.uniform1f(u.uPx, (4.5 * dpr) / h); 
     // Api yang dekat saja; urutannya tetap, supaya nyalanya tidak melompat. Cuaca menebal bersama bobot areanya, bisa dua sekaligus.
     const fires = [...pieces.values()].flatMap((q) => q.fires).map((f, i) => [Math.hypot(f[0] - player.x, f[2] - player.z), i, f]).filter((q) => q[0] < 260).sort((p, q) => p[0] - q[0]).slice(0, 32).sort((p, q) => p[1] - q[1]).map((q) => q[2]), all = new Float32Array(128); fires.forEach((f, i) => all.set(f, i * 4)); gl.uniform4fv(u.uAll, all); gl.uniform1f(u.uAmount, 1);
     if (fires.length) draw(0, fires.length, fires.length * (coarse ? 50 : 85)); if (Math.hypot(player.x, player.z) < 90) draw(2, 0, coarse ? 160 : 300);
