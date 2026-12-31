@@ -23,7 +23,8 @@ button+button{border-left:1px solid var(--line)}
 button:hover:enabled{color:var(--gold)}button:disabled{color:#6b655c;cursor:default}
 button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 #help{position:fixed;left:24px;bottom:20px;text-shadow:0 1px 6px #000;pointer-events:none;transition:opacity .6s}
-#mark{position:fixed;left:0;top:0;color:var(--gold);font-weight:700;font-size:16px;line-height:1;pointer-events:none;opacity:0;transition:opacity .4s;text-shadow:0 0 6px #000,0 0 2px #000}
+#mark{position:fixed;left:0;top:0;color:var(--gold);font-weight:700;font-size:16px;line-height:1;pointer-events:none;opacity:0;transition:opacity .4s;text-shadow:0 0 6px #000,0 0 2px #000,0 0 3px #000}
+#mark::after{content:'';position:absolute;left:50%;top:100%;width:5em;height:5em;transform:translate(-50%,-32%);background:radial-gradient(closest-side,#ffd98a66,#ffd98a22 45%,transparent);mix-blend-mode:screen}
 #loading{position:fixed;inset:0;display:grid;place-items:center;background:#050506;color:var(--text);font:600 20px Cinzel,Georgia,serif;padding:24px;text-align:center;transition:opacity .8s}
 #loading.done{opacity:0;pointer-events:none}
 #stick{position:fixed;left:0;top:0;pointer-events:none}#stick[hidden]{display:none}

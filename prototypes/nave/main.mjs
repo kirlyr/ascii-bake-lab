@@ -62,6 +62,8 @@ let zoom = START, target = START, shown = START, vista = 0, vistaOff = false, de
 let map, hero, progs, empty, moteVao, moteBuf, ppu = 60, cam = [0, 0], swap = 1, fading = false;
 let area = AREAS.front, now = { area, lod: 0 }, old = now, shift = [0, 0]; // shift = sisa selisih kamera setelah pindah area
 const widest = () => area.max();
+/** Batas zoom manual: tokoh tidak pernah lebih kecil dari 18 px. Pemandangan penuh tetap muncul di titik pandang. */
+const farthest = () => Math.min(widest(), (stage.clientHeight * 1.75) / 18);
 const toMap = (x, y, z) => [x, y * map.cos - z * map.sin];
 const fail = (e) => { console.error(e); $('loading').classList.remove('done'); $('loading').textContent = 'The hall could not be drawn here. Try a newer browser.'; };
 
@@ -217,17 +219,19 @@ function enter(next) {
   if (fading && swap < 1 && old.area === next) { [now, old] = [old, now]; swap = 1 - swap; } else { old = now; now = { area, lod: lodFor(area, 0) }; swap = 0; }
   fading = true; if (reduced) { swap = 1; shift = [0, 0]; }
 }
-const zoomBy = (k) => { if (vista > 0.05 && !vistaOff) { vistaOff = true; zoom = target = shown; vista = 0; } target = clamp(target * k, MIN, widest()); $('in').disabled = target <= MIN; $('out').disabled = target >= widest(); };
+const zoomBy = (k) => { if (k > 1 && vista > 0.05 && !vistaOff) return; if (vista > 0.05 && !vistaOff) { vistaOff = true; zoom = target = shown; vista = 0; } target = clamp(target * k, MIN, farthest()); $('in').disabled = target <= MIN; $('out').disabled = target >= farthest(); };
 
 const lodFor = ({ edges }, was) => { let i = 0; while (i < edges.length && shown > edges[i] * (was > i ? 0.94 : 1.06)) i++; return i; };
 /** Pusat kamera di peta dunia untuk tinggi layar h: karakter di sepertiga bawah, lalu bergeser ke bidikan jauh area. */
 function aim(h) {
   const [u, v] = toMap(follow.x, player.y, follow.z), { far } = area, wide = smooth(START, far.h, h), close = clamp((4.5 - h) / 2.5, 0, 1);
   const hub = far.roam ? clamp(u, area.off[0] + far.roam[0], area.off[0] + far.roam[1]) : 0;
-  return [mix(u, hub, wide) + look.x * 1.2 * close, mix(v + Math.max(1.3, h * 0.32), area.dv + far.v + Math.max(0, h - far.h) * far.up, wide) + look.y * close];
+  // Bidikan jauh boleh bergeser dari tokoh, tetapi tokoh selalu tinggal di bagian tengah layar dan tidak pernah menempel di tepi.
+  const side = (h * stage.clientWidth) / stage.clientHeight * 0.2, x = mix(u, hub, wide), y = mix(v + Math.max(1.3, h * 0.32), area.dv + far.v + Math.max(0, h - far.h) * far.up, wide);
+  return [clamp(x, u - side, u + side) + look.x * 1.2 * close, clamp(y, v - h * 0.2, v + h * 0.38) + look.y * close];
 }
 function camera(w, h, dt) {
-  const max = widest(); target = Math.min(target, max);
+  const max = widest(); target = Math.min(target, farthest());
   // Campuran logaritmik: mundurnya terasa rata dari dekat sampai jauh.
   shown = Math.exp(mix(Math.log(zoom), Math.log(Math.max(max, zoom)), vista * vista * (3 - 2 * vista))); ppu = h / shown;
   shift = shift.map((v) => v * Math.exp(-dt * 2.2)); cam = aim(shown).map((v, i) => v + shift[i]);
@@ -280,7 +284,7 @@ function render() {
   if (G.weather && !reduced) { const u = use(G.weather), n = on.region.weather.set(gl, u, { shown, id: on.id, time }); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n); }
   // Penanda kecil di atas kepala saat karakter tinggal beberapa huruf.
   const [mu, mv] = toMap(player.x, player.y + 2.9, player.z), k = canvas.clientHeight / shown;
-  $('mark').style.opacity = smooth(24, 30, shown); $('mark').style.transform = `translate(${canvas.clientWidth / 2 + (mu - cam[0]) * k}px,${canvas.clientHeight / 2 - (mv - cam[1]) * k}px) translate(-50%,-100%)`;
+  $('mark').style.opacity = smooth(20, 28, shown); $('mark').style.fontSize = `${mix(16, 26, smooth(50, 18, 1.75 * k))}px`; $('mark').style.transform = `translate(${canvas.clientWidth / 2 + (mu - cam[0]) * k}px,${canvas.clientHeight / 2 - (mv - cam[1]) * k}px) translate(-50%,-100%)`;
 }
 const frameNo = () => hero.frame(player.yaw, moving, reduced ? 0 : time);
 

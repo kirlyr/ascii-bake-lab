@@ -29,6 +29,11 @@ await Promise.all(Object.entries({
     await touch('touchStart', [[100, 300], [300, 500]]); for (let i = 1; i < 9; i++) await touch('touchMove', [[100 + i * 9, 300 + i * 9], [300 - i * 9, 500 - i * 9]]); await touch('touchEnd', []); s = await walk(page, '', 80); ok('pinch zooms out', s.shown > 25, `h ${s.shown.toFixed(1)}`);
     s = await walk(page, '', 160, { x: 0, z: 0 }); ok('phone vista shows the whole circle', (s.shown * 390) / 844 > 47, `h ${s.shown.toFixed(1)}`);
   },
+  find: async () => { // zoom keluar mentok di HP: tokoh tetap di tengah layar dan cukup besar, di semua peta
+    const page = await open({ viewport: { width: 390, height: 844 }, hasTouch: true, isMobile: true });
+    const bad = await page.evaluate(async () => { const N = window.__nave, bad = [], C = Math.cos(0.245), S = Math.sin(0.245); for (const [k, a] of Object.entries(N.AREAS)) { await N.load(k); for (const e of a.exits.filter((e) => e.side === 'w' || e.side === 'e').concat({ side: 'w', at: (a.vista?.x ?? 0) - 12 })) { N.set({ map: k, x: e.side === 'w' ? e.at + 12 : e.at - 12, z: e.lo ? (e.lo + e.hi) / 2 : a.vista?.z ?? 0 }); N.zoom(999); const s = N.step(60), x = (s.x - s.cam[0]) / ((s.shown * 390) / 844), y = (s.y * C - s.z * S - s.cam[1]) / s.shown; if (Math.abs(x) > 0.25 || y < -0.4 || y > 0.3 || (1.75 * 844) / s.shown < 17.5) bad.push(`${k} ${x.toFixed(2)} ${y.toFixed(2)} h${s.shown.toFixed(0)}`); } } return bad; });
+    ok('hero stays findable at the farthest zoom', !bad.length, bad.join(', '));
+  },
   path: async () => { // perjalanan penuh dari jalan luar ke aula dan kembali
     const page = await open({ viewport: { width: 900, height: 560 } }); let s = await walk(page, '', 1), seen = '', far = 0, jump = 0;
     ok('starts outside', s.area === 1 && s.y === -2);
