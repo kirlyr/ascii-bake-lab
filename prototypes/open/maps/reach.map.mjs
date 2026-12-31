@@ -28,7 +28,7 @@ export default {
   // Matahari rendah dari timur menembus debu; badai berdiri di ujung timur.
   moon: [0.8, 0.4, 0.34], moonlight: [1.45, 1.22, 0.88], ambient: [0.235, 0.2, 0.175], fog: 0.9, weather: 'sand', stars: 0, zenith: [0.3, 0.225, 0.145], clouds: [0.42, 0.32, 0.2],
   places: [['mawar', -18, -4], ['belakang mawar', -18, -28], ['wajah', 28, -3], ['belakang kepala', 30, -32], ['kubah', -44, -50], ['menara utama utara', -5, -54], ['lengkungan', -72, 26], ['menara rebah', 66, 26], ['celah tembok', 33, -44], ['selatan', -14, 112], ['gapura', 112, 34], ['utara', 4, -104]],
-  base: { [M.wall]: [0.7, 0.61, 0.5], [M.trim]: [1.12, 1, 0.82], [M.carved]: [0.42, 0.32, 0.24], [M.rock]: [0.62, 0.54, 0.45], [M.sand]: [0.8, 0.65, 0.47], [M.cloth]: [0.52, 0.2, 0.14], [DARK]: [0.05, 0.045, 0.05] },
+  base: { [M.wall]: [0.7, 0.61, 0.5], [M.trim]: [1.12, 1, 0.82], [M.carved]: [0.42, 0.32, 0.24], [M.rock]: [0.62, 0.54, 0.45], [M.sand]: [0.8, 0.65, 0.47], [M.wood]: [0.44, 0.34, 0.25], [M.cloth]: [0.52, 0.2, 0.14], [DARK]: [0.05, 0.045, 0.05] },
   surface: `if(m==17){float w=vn(p.xz*vec2(.08,.13)),r=sin(p.x*.8+p.z*2.3+6.*vn(p.xz*vec2(.14,.24)))*.5+.5;d=.34+.5*fbm(p.xz*vec2(.05,.1))+.34*r*smoothstep(.3,.75,w)*smoothstep(.35,.05,px);hue=mix(vec3(1.),vec3(.86,.8,.78),smoothstep(.45,.7,w));}`, // riak pasir, sebagian tertiup rata
   // Barat: fasad The Glass Nave. Timur: tidak ada apa-apa selain badai.
   haze: `float e=smoothstep(.1,1.,d.x),w=smoothstep(.2,1.,-d.x);vec3 c=vec3(.62,.49,.32);c=mix(c,vec3(.85,.66,.40),e);c=mix(c,vec3(.33,.28,.23),w);float a=atan(d.z,d.x),s=smoothstep(.75,.3,abs(a))*smoothstep(.62,.1,d.y-.12*vn(vec2(a*7.,3.)));return mix(c,vec3(.27,.15,.075)*(.6+.8*vn(vec2(a*9.,d.y*12.))),s*.85);`,
