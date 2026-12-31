@@ -49,6 +49,7 @@ export function worldLand(x, z) {
 /** Area atau penghubung tempat titik ini berada, untuk judul dan peta. */
 export function placeAt(x, z) {
   for (const [key, a] of Object.entries(AREAS)) if (Math.hypot(x - a.at[0], z - a.at[1]) < a.map.edge) return { key, name: a.map.title };
+  if (z > 556 && Math.abs(x) < 170) return { key: 'ember', name: 'The Cinderworks' };
   const w = weights(x, z), i = w.indexOf(Math.max(...w)); if (w[i] > 0.01) { const to = Object.keys(AREAS)[i + 1], [key, l] = Object.entries(LINKS).find(([, l]) => l.to === to); return { key, name: l.name }; }
   return { key: 'wild', name: 'The Open Night' };
 }
