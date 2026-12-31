@@ -36,6 +36,7 @@ export const onBridge = (x, z) => BRIDGES.find(([bx, bz, l, w, a]) => { const dx
 export const LAMPS = [[-5, -60], [5, -30], [-5, 0], [5, 16], [-62, -4], [62, -4], [-70, -44], [70, -58], [4, -88]].map(([x, z]) => [x, plain(x, z) + 3.2, z]);
 export default {
   title: 'The Ember Flats', edge: 130, land: height, grid: 2.8, start: { x: 0, z: -118, yaw: 0, pitch: 5 }, drop: 3, weather: 'ash', zenith: [0.03, 0.02, 0.022], clouds: [0.13, 0.065, 0.045], stars: 0,
+  creatures: [{ kind: 'crow', n: 3, ground: [8, -60, 4], perches: [[-31, -54, 29.05], [31, -54, 29.99], [31, -92, 13.16], [-31, -92, 20.55], [-31, -16, 7.66]] }], // sengaja hanya beberapa: sepi menguatkan suasana
   places: [['aula', 0, 100], ['jembatan barat', -69, 8], ['jembatan timur', 71, 8]],
   cover: (x, z) => [HEAPS.some(([hx, hz, r]) => Math.hypot(x - hx, z - hz) < r * 0.8) ? M.ash : M.own1, 1],
   moonlight: [0.90, 0.94, 1.04], ambient: [0.135, 0.148, 0.17],

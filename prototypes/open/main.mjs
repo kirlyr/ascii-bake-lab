@@ -5,6 +5,7 @@ import { mountChart } from './chart.mjs';
 import { grab, step, watch } from './fetching.mjs';
 import { EDGE_ROW, MOOD, SX, SY, bases, noise, shaders } from './shaders.mjs';
 import { solids } from './solid.mjs';
+import { creatureShaders, mountCreatures } from './creatures.mjs';
 import { mountSurvey } from './survey.mjs';
 import { mountSound } from './sound.mjs';
 import { mountPicker } from './hero-picker.mjs';
@@ -24,7 +25,7 @@ const player = { x: 0, y: 0, z: 0, face: 0, gait: 'idle', speed: 0, phase: 0, fa
 const view = { yaw: 0, pitch: 11 * RAD, dist: 12, want: 12, now: 12, focus: [0, 0, 0], idle: 9, eye: [0, 0, 0] }; // yaw 0 = melihat ke utara, + ke timur
 const areaAt = (x, z) => Object.values(AREAS).find((a) => Math.hypot(x - a.at[0], z - a.at[1]) < a.map.edge), body = solids(worldLand, (x, z) => areaAt(x, z)?.map ?? {}, LIMIT);
 /** Potongan dunia yang sudah dimuat: lima area dan penghubungnya. */
-const pieces = new Map(), moods = [0, 0, 0, 0]; let progs, hero, effects, chart, survey, here = '', target = null, time = 0, destination = null, rush = 1, lit = [], prevBase = null;
+const pieces = new Map(), moods = [0, 0, 0, 0]; let progs, hero, effects, creatures, chart, survey, here = '', target = null, time = 0, destination = null, rush = 1, lit = [], prevBase = null;
 
 /** Semua program dikirim ke driver sekaligus, lalu ditunggu bersama: di Windows (D3D11) satu program besar bisa makan waktu belasan detik. */
 const quick = gl?.getExtension('KHR_parallel_shader_compile');
@@ -99,7 +100,7 @@ async function buildPrograms(first) {
   const links = await Promise.all(Object.entries(LINKS).map(async ([name, l]) => ({ ...l, to: AREAS[l.to].id, map: MAPS[`./maps/${name}.map.mjs`] ? (await MAPS[`./maps/${name}.map.mjs`]()).default : null }))); S = shaders({ areas: Object.values(AREAS), fade: FADE, links });
   { const t = texture(11, gl.R8, 256, 256, gl.LINEAR); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 256, gl.RED, gl.UNSIGNED_BYTE, noise()); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.REPEAT); bind(11, t); hazeMap = texture(12, gl.RGBA8, HAZE_W, HAZE_H, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); }
   const basic = brew(0), local = brew(first);
-  progs = Object.fromEntries(await Promise.all(Object.entries({ glass: [S.MESH_VERT, S.GLASS_FRAG], depth: [S.DEPTH_VERT, S.DEPTH_FRAG], sky: [S.FULL_VERT, S.SKY_FRAG], haze: [S.FULL_VERT, S.HAZE_FRAG], cell: [S.FULL_VERT, S.CELL_FRAG], screen: [S.FULL_VERT, S.SCREEN_FRAG], plain: [S.FULL_VERT, S.PLAIN_FRAG], hero: [S.HERO_VERT, S.HERO_FRAG], mote: [S.MOTE_VERT, S.MOTE_FRAG], splash: [S.SPLASH_VERT, S.MOTE_FRAG], rose: [S.FULL_VERT, S.ROSE_FRAG], effect: effectShaders(SX, SY) }).map(async ([k, l]) => [k, await step(program(...l))])));
+  progs = Object.fromEntries(await Promise.all(Object.entries({ glass: [S.MESH_VERT, S.GLASS_FRAG], depth: [S.DEPTH_VERT, S.DEPTH_FRAG], sky: [S.FULL_VERT, S.SKY_FRAG], haze: [S.FULL_VERT, S.HAZE_FRAG], cell: [S.FULL_VERT, S.CELL_FRAG], screen: [S.FULL_VERT, S.SCREEN_FRAG], plain: [S.FULL_VERT, S.PLAIN_FRAG], hero: [S.HERO_VERT, S.HERO_FRAG], mote: [S.MOTE_VERT, S.MOTE_FRAG], splash: [S.SPLASH_VERT, S.MOTE_FRAG], rose: [S.FULL_VERT, S.ROSE_FRAG], effect: effectShaders(SX, SY), creature: creatureShaders(S) }).map(async ([k, l]) => [k, await step(program(...l))])));
   const rose = texture(10, gl.RGBA8, 256, 256, gl.LINEAR); bind(10, null); paint(progs.rose, rose, 256, 256); bind(10, rose);
   effects = mountEffects(gl); await basic; await Promise.race([local, pause(4000)]);
 }
@@ -206,6 +207,7 @@ function update(dt) {
   drop(player, body.ground(player.x, player.z, player.y), dt, (y) => body.wall(player.x, player.z, y));
   const k = leap(player, on), gait = k >= 0 ? 'jump' : (!on || went / dt < 0.4) && player.tired ? 'tired' : !on || went / dt < 0.4 ? 'idle' : player.speed > 5 ? 'run' : 'walk'; if (gait !== player.gait) { player.gait = gait; player.phase = 0; }
   if (k >= 0) player.phase = k; else { const { clip, as } = hero.pick(gait); player.phase += dt * clip.fps * (as === 'walk' ? clamp(player.speed / WALK, 0.5, gait === 'run' ? 2 : 1.1) : 1); }
+  creatures?.update(dt, player);
 }
 function camera(dt) {
   const at = (k) => (reduced ? 1 : 1 - Math.exp(-dt * k)), w = canvas.width, h = canvas.height; view.dist += (view.want - view.dist) * at(7);
@@ -260,7 +262,7 @@ function render() {
     for (const [k, t] of tiles) if (!t.empty && Math.hypot(t.mid[0] - mid.x, t.mid[2] - mid.z) < sight() + 60 && seen(t.mid, t.far)) { t.own ??= [[0, 0], [1, 0], [0, 1], [1, 1], [0.5, 0.5]].map(([i, j]) => owner(t.at[0] + i * TILE, t.at[1] + j * TILE)).find(Boolean) ?? 0; dress(lands[t.own] ?? lands[0], t, 5, wildBase, k, t.mid[0], t.mid[2]); gl.bindVertexArray(t.vao); gl.drawElements(gl.TRIANGLES, t.count, gl.UNSIGNED_SHORT, 0); }
     gl.disable(gl.CULL_FACE); const v = use(lawns[owner(player.x, player.z)] ?? lawns[0]); gl.uniform3fv(v.uAt, AT); gl.uniform3fv(v.uBase, wildBase); target.seen = [];
     if (!bare) for (const [k, c] of cells) { c.mid[1] = c.y; if (!c.n || (pace.now.lush < 1 && Math.hypot(c.mid[0] - player.x, c.mid[2] - player.z) > 20 + 50 * pace.now.lush) || !seen(c.mid, CELL * 0.9)) continue; target.seen.push(c); shine(`g${k}`, c.mid[0], c.mid[2], v); gl.bindVertexArray(c.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, 9, c.n); }
-    gl.bindVertexArray(null); for (const i of [2, 8, 9]) bind(i, noShadow); target.drawn = drawn; }
+    gl.bindVertexArray(null); for (const i of [2, 8, 9]) bind(i, noShadow); target.drawn = drawn; if (!plan) creatures.draw(use(progs.creature), player); }
   gl.depthMask(false); use(progs.sky); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.DEPTH_TEST);
   if (bare) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); bind(4, target.tex[0]); gl.uniform4f(use(progs.plain).uCell, cw, ch, fx, fy); gl.drawArrays(gl.TRIANGLES, 0, 3); if (plan) return; }
   else {
@@ -341,9 +343,10 @@ async function start() {
   const file = meshOf(name); file.catch(() => {}); // peta, tokoh, dan program disiapkan bersamaan
   [, hero] = await Promise.all([buildPrograms(first.id), loadWorn(gl), document.fonts.load('700 40px "JetBrains Mono"')]); await load(name, file); watch(null);
   buildAtlas(); const s = first.map.start; place({ ...s, x: s.x + first.at[0], z: s.z + first.at[1] }); view.pitch = (s.pitch ?? 6) * RAD; chart = mountChart(); survey = mountSurvey({ body, land: worldLand, player, go: (x, z, y) => place({ x, z, y }) }); mountPicker(wear); size(); mood(); pave(999); plant(999); camera(1);
+  creatures = mountCreatures(gl, { maps: Object.entries(AREAS).map(([n, a]) => ({ name: n, ...a })), has: (n) => pieces.has(n), body, land: worldLand, still: reduced });
   requestAnimationFrame((t) => { last = t; frame(t); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); /* tunggu gambar pertama benar-benar jadi */ $('loading').classList.add('done'); hero.finish(); });
 }
 // Untuk pemeriksaan otomatis (check.mjs) dan gambar contoh.
 const wear = async (l) => { const was = hero; hero = await loadWorn(gl, l); was.dispose(); hero.finish(); };
-window.__open = { get survey() { return survey; }, get hero() { return hero; }, wear, player, view, keys, pace, pieces, tiles, body, moods, air, AREAS, place, get whole() { return (whole ??= everything()); }, land: worldLand, get here() { return here; }, get chart() { return chart; }, halt: () => (halted = true), get ready() { return $('loading').classList.contains('done'); }, set rush(v) { rush = v; }, go: (p) => (destination = p), step(n = 1, dt = 0.05) { size(); for (let i = 0; i < n; i++) { time += dt; update(dt); camera(dt); } mood(); pave(999); plant(999); render(); chart.update({ x: player.x, z: player.z, face: player.face, yaw: view.yaw }); return { x: player.x, y: player.y, z: player.z, gait: player.gait, error: gl.getError() }; }, letters: () => { const { cols, rows, cells, flip } = target, a = new Uint8Array(cols * rows * 4), k = new Uint8Array(cols * rows * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, cells[flip]); gl.readBuffer(gl.COLOR_ATTACHMENT1); gl.readPixels(0, 0, cols, rows, gl.RGBA, gl.UNSIGNED_BYTE, a); gl.readBuffer(gl.COLOR_ATTACHMENT0); gl.readPixels(0, 0, cols, rows, gl.RGBA, gl.UNSIGNED_BYTE, k); gl.bindFramebuffer(gl.FRAMEBUFFER, null); return { cols, rows, glyph: a, ink: k, base: prevBase }; }, set calm(v) { setCalm(v); }, draw: () => { size(); mood(); pave(999); plant(999); camera(0.001); render(); gl.finish(); }, get size() { return [canvas.width, canvas.height, target?.cols, target?.rows]; } };
+window.__open = { get creatures() { return creatures; }, get survey() { return survey; }, get hero() { return hero; }, wear, player, view, keys, pace, pieces, tiles, body, moods, air, AREAS, place, get whole() { return (whole ??= everything()); }, land: worldLand, get here() { return here; }, get chart() { return chart; }, halt: () => (halted = true), get ready() { return $('loading').classList.contains('done'); }, set rush(v) { rush = v; }, go: (p) => (destination = p), step(n = 1, dt = 0.05) { size(); for (let i = 0; i < n; i++) { time += dt; update(dt); camera(dt); } mood(); pave(999); plant(999); render(); chart.update({ x: player.x, z: player.z, face: player.face, yaw: view.yaw }); return { x: player.x, y: player.y, z: player.z, gait: player.gait, error: gl.getError() }; }, letters: () => { const { cols, rows, cells, flip } = target, a = new Uint8Array(cols * rows * 4), k = new Uint8Array(cols * rows * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, cells[flip]); gl.readBuffer(gl.COLOR_ATTACHMENT1); gl.readPixels(0, 0, cols, rows, gl.RGBA, gl.UNSIGNED_BYTE, a); gl.readBuffer(gl.COLOR_ATTACHMENT0); gl.readPixels(0, 0, cols, rows, gl.RGBA, gl.UNSIGNED_BYTE, k); gl.bindFramebuffer(gl.FRAMEBUFFER, null); return { cols, rows, glyph: a, ink: k, base: prevBase }; }, set calm(v) { setCalm(v); }, draw: () => { size(); mood(); pave(999); plant(999); camera(0.001); render(); gl.finish(); }, get size() { return [canvas.width, canvas.height, target?.cols, target?.rows]; } };
 start().catch(fail);

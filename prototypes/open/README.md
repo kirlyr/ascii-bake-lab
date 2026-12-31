@@ -47,6 +47,7 @@ export default {
   grid: 2.2,                             // opsional: jarak titik tanah
   start: { x: 0, z: 120, yaw: 180, pitch: 6 },  // pitch = kamera menunduk (derajat); yaw 0 = menghadap selatan, 90 = timur, 180 = utara
   places: [['gerbang', 0, 10]],          // opsional: tempat yang harus bisa dicapai, diperiksa check.mjs
+  creatures: [{ kind: 'crow', n: 6, ground: [4, 25, 4], perches: [[7, 1, 3.08]] }], // opsional: burung (flock.mjs), koordinat lokal; tempat hinggap = [x, z, tinggi permukaan yang terlihat]. { kind: 'eagle', n: 1, circle: [x, z, jari-jari, tinggi], looks: jarak } = melayang
   moon: [0.13, 0.66, -0.74],             // arah KE bulan
   moonlight: [0.8, 0.86, 1.02], ambient: [0.15, 0.165, 0.205],
   fog: 1,                                // 2 = dua kali lebih tebal
