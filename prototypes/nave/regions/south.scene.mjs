@@ -2,7 +2,7 @@
 import * as THREE from 'three';
 import { M } from '../scene.mjs';
 import { LINES, near } from './south-lines.mjs';
-const kit = (scene, s0 = 11) => {
+export const kit = (scene, s0 = 11) => {
   const cube = new THREE.BoxGeometry(1, 1, 1);
   const add = (g, mat, x, y, z, o = {}) => { const m = new THREE.Mesh(g); m.position.set(x, y, z); if (o.rot) m.rotation.set(...o.rot); if (o.scale) m.scale.set(...o.scale); m.userData = { mat, shadow: o.shadow ?? true, tone: o.tone ?? 1, ghost: o.ghost }; scene.add(m); return m; };
   let seed = s0; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
@@ -11,7 +11,7 @@ const kit = (scene, s0 = 11) => {
   return { add, rnd, box, flat };
 };
 /** Roda gigi: gigi persegi, jari-jari, lubang poros. skip = jari-jari yang patah, cut = gigi yang hilang. */
-function gear(R, teeth, spokes, thick, { skip = [], cut = [], rim = 0.2, hub = 0.24 } = {}) {
+export function gear(R, teeth, spokes, thick, { skip = [], cut = [], rim = 0.2, hub = 0.24 } = {}) {
   const s = new THREE.Shape(), step = (Math.PI * 2) / teeth, r0 = R * 0.89;
   for (let i = 0; i < teeth; i++) { const a = i * step, r = cut.includes(i) ? r0 * 0.97 : R; [[r0, 0], [r0, 0.24], [r, 0.31], [r, 0.69], [r0, 0.76]].forEach(([q, t], j) => s[i || j ? 'lineTo' : 'moveTo'](Math.cos(a + t * step) * q, Math.sin(a + t * step) * q)); }
   s.closePath();
@@ -22,7 +22,7 @@ function gear(R, teeth, spokes, thick, { skip = [], cut = [], rim = 0.2, hub = 0
 }
 const SKY = (add) => { add(new THREE.PlaneGeometry(600, 240).rotateX(-Math.PI / 2), M.rock, 0, 0, 30, { tone: 0.8 }); add(new THREE.PlaneGeometry(600, 400), M.glow, 0, 60, -79, { shadow: false }); };
 /** Pipa di antara dua titik, dengan gelang sambungan. */
-function pipes({ add, flat }) {
+export function pipes({ add, flat }) {
   return (a, b, r, { mat = M.iron, seg = 14, ring = 9, open = true, tone = 1, r2 = r } = {}) => {
     const A = new THREE.Vector3(...a), B = new THREE.Vector3(...b), d = B.clone().sub(A), L = d.length(), q = new THREE.Quaternion().setFromUnitVectors(new THREE.Vector3(0, 1, 0), d.clone().normalize());
     const put = (g, p, t = tone, m = mat) => { const o = add(g, m, p.x, p.y, p.z, { tone: t }); o.quaternion.copy(q); return o; };
@@ -31,17 +31,17 @@ function pipes({ add, flat }) {
   };
 }
 /** Cerobong bersegi delapan yang mengecil ke atas. broken = tinggi yang hilang di satu sisi. */
-const stack = ({ add, box, flat, rnd }, x, z, h, r, { broken = false, tone = 1, n = 8 } = {}) => {
+export const stack = ({ add, box, flat, rnd }, x, z, h, r, { broken = false, tone = 1, n = 8 } = {}) => {
   const bands = Math.max(3, Math.round(h / 20)), at = (y) => r * (1 - 0.42 * (y / h));
-  add(flat(new THREE.CylinderGeometry(at(h), r, h, n, 1, true)), M.wall, x, h / 2, z, { tone }); box(M.trim, x, 1.6, z, r * 2.5, 3.2, r * 2.5, { tone });
+  add(flat(new THREE.CylinderGeometry(at(h), r, h, n)), M.wall, x, h / 2, z, { tone }); box(M.trim, x, 1.6, z, r * 2.5, 3.2, r * 2.5, { tone });
   for (let i = 1; i <= bands; i++) { const y = (h * i) / bands - 1.2, q = at(y); add(flat(new THREE.CylinderGeometry(q + 0.55, q + 0.55, i === bands ? 2.6 : 1.3, n)), M.iron, x, y, z, { tone }); }
   if (broken) for (let i = 0; i < 5; i++) { const a = i * 0.8 + 2.3, q = at(h) * 0.86; box(M.wall, x + Math.cos(a) * q, h + 1 + rnd() * 2.4, z + Math.sin(a) * q, 1.7, 4 + rnd() * 6, 1.4, { rot: [0, -a, 0], tone }); }
   else add(new THREE.CylinderGeometry(at(h) * 0.8, at(h) * 0.8, 0.7, n), M.glow, x, h + 0.45, z, { shadow: false });
 };
-const heap = ({ add, flat, rnd }, x, z, r, h) => { const g = new THREE.ConeGeometry(r, h, 9, 3), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y > h / 2 - 0.1) continue; p.setX(i, p.getX(i) * (0.82 + rnd() * 0.36)); p.setZ(i, p.getZ(i) * (0.82 + rnd() * 0.36)); } add(flat(g), M.rock, x, h / 2 - 0.3, z, { tone: 0.95 }); };
-const rubble = ({ box, rnd }, hit, n, [x0, x1], [z0, z1], big, keep = () => true) => { for (let i = 0; i < n; i++) { const a = 0.22 + rnd() ** 2 * big, x = x0 + rnd() * (x1 - x0), z = z0 + rnd() * (z1 - z0), r = [rnd() - 0.5, rnd() * 3, rnd() - 0.5]; if (keep(x, z, a)) { if (a > 0.6) hit.push([x, z, a * 0.7]); box(i % 4 ? M.wall : M.iron, x, a * 0.3, z, a * 1.3, a * 0.8, a, { rot: r }); } } };
+export const heap = ({ add, flat, rnd }, x, z, r, h) => { const g = new THREE.ConeGeometry(r, h, 9, 3), p = g.attributes.position; for (let i = 0; i < p.count; i++) { const y = p.getY(i); if (y > h / 2 - 0.1) continue; p.setX(i, p.getX(i) * (0.82 + rnd() * 0.36)); p.setZ(i, p.getZ(i) * (0.82 + rnd() * 0.36)); } add(flat(g), M.rock, x, h / 2 - 0.3, z, { tone: 0.95 }); };
+export const rubble = ({ box, rnd }, hit, n, [x0, x1], [z0, z1], big, keep = () => true) => { for (let i = 0; i < n; i++) { const a = 0.22 + rnd() ** 2 * big, x = x0 + rnd() * (x1 - x0), z = z0 + rnd() * (z1 - z0), r = [rnd() - 0.5, rnd() * 3, rnd() - 0.5]; if (keep(x, z, a)) { if (a > 0.6) hit.push([x, z, a * 0.7]); box(i % 4 ? M.wall : M.iron, x, a * 0.3, z, a * 1.3, a * 0.8, a, { rot: r }); } } };
 /** Lentera penjaga api: tiang besi dengan anglo. */
-const lamp = ({ box }, [x, y, z]) => { box(M.iron, x, (y - 0.5) / 2, z, 0.18, y - 0.5, 0.18); box(M.iron, x, y - 0.45, z, 0.75, 0.16, 0.75); box(M.trim, x, 0.2, z, 0.9, 0.4, 0.9); };
+export const lamp = ({ box }, [x, y, z]) => { box(M.iron, x, (y - 0.5) / 2, z, 0.18, y - 0.5, 0.18); box(M.iron, x, y - 0.45, z, 0.75, 0.16, 0.75); box(M.trim, x, 0.2, z, 0.9, 0.4, 0.9); };
 
 const BASE = { near: -95, far: 95, sun: 130 };
 const SLAG = { ...BASE, lights: [[0, -120, 0], [-24, 3.2, 18], [-17.5, 3.2, -8]], build: slag, area: 9, slab: [4.6, 2.3] };
