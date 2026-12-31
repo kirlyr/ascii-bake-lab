@@ -1,8 +1,11 @@
 // Lantai, tabrakan, dan sinar terhadap kotak yang boleh miring ke segala arah (header mesh: `solid`).
 const BIN = 8, BODY = 2.1, RAD = 0.32; export const STEP = 0.7;
-export function solids(list, map) {
-  const all = list.map((v) => { const h = v.slice(3, 6), r = v.slice(6, 15), e = [0, 1, 2].map((i) => Math.abs(r[i * 3]) * h[0] + Math.abs(r[i * 3 + 1]) * h[1] + Math.abs(r[i * 3 + 2]) * h[2]); return { c: v.slice(0, 3), h, r, e, open: v[15] === 1, ghost: v[15] === 2 }; }), bins = new Map();
-  for (const b of all) for (let i = Math.floor((b.c[0] - b.e[0] - 1) / BIN); i <= Math.floor((b.c[0] + b.e[0] + 1) / BIN); i++) for (let j = Math.floor((b.c[2] - b.e[2] - 1) / BIN); j <= Math.floor((b.c[2] + b.e[2] + 1) / BIN); j++) { const k = i * 4096 + j; if (!bins.has(k)) bins.set(k, []); bins.get(k).push(b); }
+/** Tabrakan seluruh dunia. at(x, z) = data area di titik itu ({ drop, water }). add() menambah benda satu area, titik asalnya di (ox, oz). */
+export function solids(land, at, limit) {
+  const all = [], bins = new Map();
+  const add = (list, [ox, oz]) => { const fresh = list.map((v) => { v = [...v]; v[0] += ox; v[2] += oz; const h = v.slice(3, 6), r = v.slice(6, 15), e = [0, 1, 2].map((i) => Math.abs(r[i * 3]) * h[0] + Math.abs(r[i * 3 + 1]) * h[1] + Math.abs(r[i * 3 + 2]) * h[2]); return { c: v.slice(0, 3), h, r, e, open: v[15] === 1, ghost: v[15] === 2, far: e[0] + e[1] + e[2] }; });
+  for (const b of fresh) all.push(b);
+  for (const b of fresh) for (let i = Math.floor((b.c[0] - b.e[0] - 1) / BIN); i <= Math.floor((b.c[0] + b.e[0] + 1) / BIN); i++) for (let j = Math.floor((b.c[2] - b.e[2] - 1) / BIN); j <= Math.floor((b.c[2] + b.e[2] + 1) / BIN); j++) { const k = i * 4096 + j; if (!bins.has(k)) bins.set(k, []); bins.get(k).push(b); } };
   const near = (x, z) => bins.get(Math.floor(x / BIN) * 4096 + Math.floor(z / BIN)) ?? [];
   /** Potongan garis o + d·t dengan kotak (dilebarkan `grow`), atau null. */
   const cut = ({ c, h, r }, o, d, grow, t0 = -1e9, t1 = 1e9) => {
@@ -11,15 +14,15 @@ export function solids(list, map) {
   };
   const UP = [0, 1, 0];
   /** Lantai tertinggi yang bisa diinjak dari ketinggian kaki y. */
-  const ground = (x, z, y) => { let g = map.land(x, z); for (const b of near(x, z)) { if (b.open) continue; const k = cut(b, [x, 0, z], UP, 0.02); if (k && k[1] - 0.02 > g && k[1] - 0.02 <= y + STEP) g = k[1] - 0.02; } return g; };
+  const ground = (x, z, y) => { let g = land(x, z); for (const b of near(x, z)) { if (b.open) continue; const k = cut(b, [x, 0, z], UP, 0.02); if (k && k[1] - 0.02 > g && k[1] - 0.02 <= y + STEP) g = k[1] - 0.02; } return g; };
   const wall = (x, z, y) => near(x, z).some((b) => { if (b.open) return Math.abs(z - b.c[2]) < b.h[2] + RAD && Math.abs(x) < b.h[0] && y < 60; const k = cut(b, [x, 0, z], UP, RAD); return k && k[0] < y + BODY && k[1] - RAD > y + STEP && k[1] - k[0] > 0.05; });
   const free = (x, z, y, from) => {
-    if (Math.hypot(x, z) > map.edge && Math.hypot(x, z) > Math.hypot(from.x, from.z)) return false; const g = ground(x, z, y); if ((wall(x, z, y) || wall(x, z, g)) && !wall(from.x, from.z, y)) return false; // diperiksa juga di tinggi pijakan baru
-    const d = Math.hypot(x - from.x, z - from.z), was = ground(from.x, from.z, y); return y - g < (map.drop ?? 3) && (Math.abs(g - map.land(x, z)) + Math.abs(was - map.land(from.x, from.z)) < 0.01 ? Math.abs(g - was) <= d * 1.15 + 1e-4 : g - was < STEP + 0.05) && !(g < (map.water ?? -1e9) - 0.75 && g < was);
+    const map = at(x, z); if (Math.hypot(x, z) > limit && Math.hypot(x, z) > Math.hypot(from.x, from.z)) return false; const g = ground(x, z, y); if ((wall(x, z, y) || wall(x, z, g)) && !wall(from.x, from.z, y)) return false; // diperiksa juga di tinggi pijakan baru
+    const d = Math.hypot(x - from.x, z - from.z), was = ground(from.x, from.z, y); return y - g < (map.drop ?? 3) && (Math.abs(g - land(x, z)) + Math.abs(was - land(from.x, from.z)) < 0.01 ? Math.abs(g - was) <= d * 1.15 + 1e-4 : g - was < STEP + 0.05) && !(g < (map.water ?? -1e9) - 0.75 && g < was);
   };
   /** Geser sejauh (dx, dz); kalau terhalang, menyusuri dinding. */
   const move = (p, dx, dz) => { for (const a of [0, 0.35, -0.35, 0.75, -0.75, 1.15, -1.15, 1.45, -1.45]) { const c = Math.cos(a), s = Math.sin(a), k = Math.max(c, 0.12), x = p.x + (dx * c - dz * s) * k, z = p.z + (dx * s + dz * c) * k; if (free(x, z, p.y, p)) return { x, z }; } return { x: p.x, z: p.z }; };
   /** Jarak bebas kamera dari o ke arah d. */
-  const reach = (o, d, max) => { let t = max; for (const b of all) { if (b.ghost || (b.open && Math.hypot(o[0], o[1] - 21.4) < 19)) continue; if (Math.hypot(b.c[0] - o[0], b.c[1] - o[1], b.c[2] - o[2]) > t + b.e[0] + b.e[1] + b.e[2]) continue; let k = cut(b, o, d, 0.25, 0, t); if (k && k[0] <= 0) k = cut(b, o, d, 0.02, 0, t); /* bidikan menempel di benda */ if (k && k[0] > 0) t = Math.max(0.2, k[0] - 0.1); } return t; };
-  return { ground, wall, move, reach, all };
+  const reach = (o, d, max) => { let t = max; for (const b of all) { if (b.ghost || (b.open && Math.hypot(o[0], o[1] - 21.4) < 19)) continue; if (Math.hypot(b.c[0] - o[0], b.c[1] - o[1], b.c[2] - o[2]) > t + b.far) continue; let k = cut(b, o, d, 0.25, 0, t); if (k && k[0] <= 0) k = cut(b, o, d, 0.02, 0, t); /* bidikan menempel di benda */ if (k && k[0] > 0) t = Math.max(0.2, k[0] - 0.1); } return t; };
+  return { add, ground, wall, move, reach, all };
 }

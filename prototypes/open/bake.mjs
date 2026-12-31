@@ -1,6 +1,7 @@
 // Peta → mesh. Benda = kotak (kit) dan/atau THREE.Scene. Dihitung di sini: keterbukaan ke langit dan ke api tiap titik. Hanya untuk dev.
 import { gzipSync } from 'node:zlib';
 import { M } from './materials.mjs';
+import { road, worldLand } from './world.mjs';
 export { M };
 const mul = (a, b) => { const r = []; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) r.push(a[i * 3] * b[j] + a[i * 3 + 1] * b[3 + j] + a[i * 3 + 2] * b[6 + j]); return r; };
 const euler = ([x = 0, y = 0, z = 0]) => { const [a, b, c, d, e, f] = [Math.cos(x), Math.sin(x), Math.cos(y), Math.sin(y), Math.cos(z), Math.sin(z)]; return mul(mul([1, 0, 0, 0, a, -b, 0, b, a], [c, 0, d, 0, 1, 0, -d, 0, c]), [e, -f, 0, f, e, 0, 0, 0, 1]); };
@@ -58,23 +59,24 @@ function blocked(o, d, max, n) {
 }
 const RAYS = Array.from({ length: 44 }, (_, i) => { const y = 0.06 + 0.94 * ((i + 0.5) / 44), a = i * 2.39996, r = Math.sqrt(1 - y * y); return [Math.cos(a) * r, y, Math.sin(a) * r]; });
 
-/** map = maps/<nama>.map.mjs, made = hasil build() dari maps/<nama>.scene.mjs. */
-export function bake(map, { boxes = [], quads = [], fires = [], solids = [], scene = null }) {
+/** at = titik asal di dunia, ground = false untuk penghubung (tanahnya digambar mesin). map = maps/<nama>.map.mjs, made = hasil build() dari maps/<nama>.scene.mjs. */
+export function bake(map, { boxes = [], quads = [], fires = [], solids = [], scene = null }, { at: [ox, oz] = [0, 0], ground = true } = {}) {
+  const landAt = (x, z) => worldLand(x + ox, z + oz);
   const tris = []; boxes = [...boxes]; if (scene) fromScene(scene, boxes, tris);
   const shown = boxes.filter((b) => !b.hidden);
   for (const b of shown) { const e = [0, 1, 2].map((i) => Math.abs(b.r[i * 3]) * b.h[0] + Math.abs(b.r[i * 3 + 1]) * b.h[1] + Math.abs(b.r[i * 3 + 2]) * b.h[2]); b.b = [...b.c.map((v, i) => v - e[i]), ...b.c.map((v, i) => v + e[i])]; }
   for (const t of tris) t.b = [...[0, 1, 2].map((i) => Math.min(t.p[0][i], t.p[1][i], t.p[2][i])), ...[0, 1, 2].map((i) => Math.max(t.p[0][i], t.p[1][i], t.p[2][i]))];
-  const root = tree([...shown, ...tris]), P = [], I = [], range = map.edge + 40;
-  function vertex(p, n, mat, tone, lit = true) {
+  const root = tree([...shown, ...tris]), P = [], I = [], range = ground ? map.edge + 40 : Math.min(205, 12 + Math.max(...[...shown, ...tris].map((q) => Math.max(...q.b.filter((_, i) => i % 3 !== 1).map(Math.abs)))));
+  function vertex(p, n, mat, tone, lit = true, k = 40) {
     if (p.some((v) => Math.abs(v) > 255)) throw new Error(`Titik di luar ±255: ${p}`);
     const o = [p[0] + n[0] * 0.12, p[1] + n[1] * 0.12, p[2] + n[2] * 0.12]; let sky = 0, all = 0, vis = 0;
     if (lit) { for (const d of RAYS) { const w = Math.max(0, d[0] * n[0] + d[1] * n[1] + d[2] * n[2]) + 0.12; all += w; if (!blocked(o, d, 90, root)) sky += w; } sky /= all; let near = 30, f = null; for (const q of fires) { const l = Math.hypot(q[0] - o[0], q[1] - o[1], q[2] - o[2]); if (l < near) { near = l; f = q; } } if (f) vis = near > 1.3 && blocked(o, [0, 1, 2].map((i) => (f[i] + (i === 1 ? 0.5 : 0) - o[i]) / near), near - 1.3, root) ? 0 : 1; } else { sky = 1; vis = 1; }
-    P.push([...p, mat, tone, ...n, sky, vis]); return P.length - 1;
+    P.push([...p, mat, tone, ...n, sky, vis, k]); return P.length - 1;
   }
   const quad = (a, b, c, d) => I.push(a, b, c, a, c, d);
   for (const { mat, c, h, r, tone } of shown) for (let ax = 0; ax < 3; ax++) for (const s of [-1, 1]) {
     const u = (ax + 1) % 3, v = (ax + 2) % 3, step = Math.max(...h) > 3 ? 3.2 : 99, nu = Math.ceil((h[u] * 2) / step), nv = Math.ceil((h[v] * 2) / step), n = [r[ax] * s, r[3 + ax] * s, r[6 + ax] * s], id = [];
-    if (n[1] < -0.9 && c[1] - h[1] < map.land(c[0], c[2])) continue; // sisi bawah yang tertanam
+    if (n[1] < -0.9 && c[1] - h[1] < landAt(c[0], c[2])) continue; // sisi bawah yang tertanam
     for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const q = [0, 0, 0]; q[ax] = h[ax] * s; q[u] = -h[u] + (2 * h[u] * i) / nu; q[v] = -h[v] + (2 * h[v] * j) / nv; id.push(vertex([0, 1, 2].map((k) => c[k] + r[k * 3] * q[0] + r[k * 3 + 1] * q[1] + r[k * 3 + 2] * q[2]), n, mat, tone)); }
     for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * (nu + 1) + i, k = [id[a], id[a + 1], id[a + nu + 2], id[a + nu + 1]]; if (s > 0) quad(...k); else quad(k[0], k[3], k[2], k[1]); }
   }
@@ -86,13 +88,13 @@ export function bake(map, { boxes = [], quads = [], fires = [], solids = [], sce
       const a = k, b = (k + 1) % 3, c = (k + 2) % 3, q = mid(p[a], p[b]), s = mid(n[a], n[b]), l = Math.hypot(...s) || 1, w = s.map((v) => v / l); cut([p[a], q, p[c]], [n[a], w, n[c]], m, t, deep + 1); cut([q, p[b], p[c]], [w, n[b], n[c]], m, t, deep + 1);
     };
     for (const t of tris) cut(t.p, t.n, t.mat, t.tone, 0); }
-  { const G = map.grid ?? 2.2, N = Math.round((map.edge + 27) / G), id = new Map(), { land } = map; // tanah
-    for (let j = -N; j <= N; j++) for (let i = -N; i <= N; i++) { const x = i * G, z = j * G; if (Math.hypot(x, z) > N * G) continue; const e = 0.7, nx = land(x - e, z) - land(x + e, z), nz = land(x, z - e) - land(x, z + e), l = Math.hypot(nx, 2 * e, nz), [mat, tone] = map.cover?.(x, z) ?? [M.ground, 1]; id.set(`${i},${j}`, vertex([x, land(x, z), z], [nx / l, (2 * e) / l, nz / l], mat, tone)); }
+  if (ground) { const G = map.grid ?? 2.2, N = Math.ceil((map.edge + 6) / G), id = new Map(), land = landAt; // tanah area, sampai sedikit di luar tepinya
+    for (let j = -N; j <= N; j++) for (let i = -N; i <= N; i++) { const x = i * G, z = j * G; if (Math.hypot(x, z) > map.edge + 6) continue; const e = 0.7, nx = land(x - e, z) - land(x + e, z), nz = land(x, z - e) - land(x, z + e), l = Math.hypot(nx, 2 * e, nz), [mat, tone] = map.cover?.(x, z) ?? [M.ground, 1]; id.set(`${i},${j}`, vertex([x, land(x, z), z], [nx / l, (2 * e) / l, nz / l], mat, tone, true, road(x + ox, z + oz))); }
     for (let j = -N; j < N; j++) for (let i = -N; i < N; i++) { const k = [[0, 0], [0, 1], [1, 1], [1, 0]].map(([a, b]) => id.get(`${i + a},${j + b}`)); if (k.every((v) => v !== undefined)) quad(...k); } }
   for (const { mat, n, p, tone = 1 } of quads) { const k = p.map((q) => vertex(q, n, mat, tone, false)); quad(...k); quad(...[...k].reverse()); } // bidang datar besar: air, kaca
 
   const V = new ArrayBuffer(P.length * 16), D = new DataView(V), q8 = (v) => Math.round(Math.max(0, Math.min(1, v)) * 255), f2 = (v) => +v.toFixed(3);
-  P.forEach(([x, y, z, mat, tone, nx, ny, nz, sky, vis], i) => { const o = i * 16; [x, y, z].forEach((v, k) => D.setInt16(o + k * 2, Math.round(v * 128), true)); D.setUint8(o + 6, mat); D.setUint8(o + 7, q8(tone / 1.5)); [nx, ny, nz].forEach((v, k) => D.setInt8(o + 8 + k, Math.round(v * 127))); D.setUint8(o + 12, q8(sky)); D.setUint8(o + 13, q8(vis)); });
+  P.forEach(([x, y, z, mat, tone, nx, ny, nz, sky, vis, k], i) => { const o = i * 16; [x, y, z].forEach((v, k) => D.setInt16(o + k * 2, Math.round(v * 128), true)); D.setUint8(o + 6, mat); D.setUint8(o + 7, q8(tone / 1.5)); [nx, ny, nz].forEach((v, k) => D.setInt8(o + 8 + k, Math.round(v * 127))); D.setUint8(o + 12, q8(sky)); D.setUint8(o + 13, q8(vis)); D.setUint8(o + 14, q8((k + 2) / 42)); });
   const solid = [...boxes.filter((b) => b.solid), ...solids.map((s) => ({ ghost: s.ghost, c: s.c, h: s.h, r: s.r ?? euler(s.rot ?? []) }))].map(({ c, h, r, mat, ghost }) => [...c, ...h, ...r, ghost ? 2 : +(mat === M.rose)].map(f2));
   const head = Buffer.from(JSON.stringify({ vertices: P.length, indices: I.length, fires: fires.map((f) => f.map(f2)), solid, range })), pad = Buffer.alloc((4 - (head.length % 4)) % 4, 32), len = Buffer.alloc(4); len.writeUInt32LE(head.length + pad.length);
   return { file: gzipSync(Buffer.concat([len, head, pad, Buffer.from(V), Buffer.from(new Uint32Array(I).buffer)]), { level: 9 }), note: `${shown.length} boxes, ${tris.length} source triangles, ${P.length} vertices, ${I.length / 3} triangles, ${solid.length} solids, ${fires.length} fires` };
