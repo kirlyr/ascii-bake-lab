@@ -1,0 +1,206 @@
+// Dunia 3D yang digambar langsung sebagai huruf. WebGL 2 polos, tanpa Three.js. Peta: ?map=<nama> (maps/<nama>.map.mjs + .mesh).
+import '@fontsource/jetbrains-mono/700.css';
+import '@fontsource/cinzel/latin-600.css';
+import { DYEABLE, lookFor } from '/src/shared/materials.ts';
+import { RUNES } from '/src/shared/runes.ts';
+import { SETS } from '../gate/sets.mjs';
+import { unpackFrames } from '../gate/format.mjs';
+import { EDGE_ROW, SX, SY, shaders } from './shaders.mjs';
+import { solids } from './solid.mjs';
+
+const $ = (id) => document.getElementById(id), stage = $('stage'), canvas = $('view'), reduced = matchMedia('(prefers-reduced-motion: reduce)').matches, coarse = matchMedia('(pointer: coarse)').matches;
+const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t, smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
+const TAU = Math.PI * 2, wrap = (a) => a - TAU * Math.round(a / TAU), RAD = Math.PI / 180;
+const MAPS = import.meta.glob('./maps/*.map.mjs'), MESH = import.meta.glob('./maps/*.mesh', { query: '?url', import: 'default' });
+const WALK = 3.4, RUN = 7.6, NEAR = 3, FAR = 46, LENS = 25 * RAD, EYE = 1.75; // laju, batas jarak kamera, setengah sudut pandang, tinggi bidikan
+const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
+const fail = (e) => { console.error(e); $('loading').classList.remove('done'); $('loading').textContent = 'The world could not be drawn here. Try a newer browser.'; };
+
+const player = { x: 0, y: 0, z: 0, face: 0, gait: 'idle', speed: 0, phase: 0, fall: 0 }, keys = new Set(), stick = { on: false, id: -1, x0: 0, y0: 0, x: 0, y: 0, at: 0 };
+const view = { yaw: 0, pitch: 11 * RAD, dist: 11, want: 11, now: 11, focus: [0, 0, 0], idle: 9, eye: [0, 0, 0] }; // yaw 0 = melihat ke utara, + ke timur
+let map, world, progs, hero, tex, target = null, time = 0, destination = null, rush = 1, lit = [], prevBase = null, sun;
+
+function program(vs, fs) {
+  const p = gl.createProgram();
+  for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) + src.split('\n').slice(0, 4).join('\n').slice(0, 300)); gl.attachShader(p, s); }
+  gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+  const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const { name } = gl.getActiveUniform(p, i); u[name.replace('[0]', '')] = gl.getUniformLocation(p, name); }
+  return { p, u };
+}
+const gunzip = async (url) => { const res = await fetch(url); if (!res.ok) throw new Error(`${url} is missing.`); return new Uint8Array(await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); };
+const texture = (unit, format, w, h, filter = gl.NEAREST) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, format, w, h); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, filter); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); return t; };
+const UNIT = { uAtlas: 0, uFig: 1, uShadow: 2, uC: 3, uG: 4, uPrev: 5, uInk: 6, uGlyph: 7 };
+
+// --- Muat peta, tokoh, dan huruf ---
+async function loadMesh(url) {
+  const buf = await gunzip(url), len = new DataView(buf.buffer).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(buf.subarray(4, 4 + len))), o = 4 + len, vao = gl.createVertexArray();
+  gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ARRAY_BUFFER, buf.subarray(o, o + head.vertices * 16), gl.STATIC_DRAW);
+  gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, buf.subarray(o + head.vertices * 16, o + head.vertices * 16 + head.indices * 4), gl.STATIC_DRAW);
+  [[0, 3, gl.SHORT, false, 0], [1, 2, gl.UNSIGNED_BYTE, false, 6], [2, 3, gl.BYTE, true, 8], [3, 2, gl.UNSIGNED_BYTE, true, 12]].forEach(([i, n, type, norm, at]) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, type, norm, 16, at); });
+  gl.bindVertexArray(null); return { ...head, vao, body: solids(head.solid, map), fires: head.fires.slice(0, 32) };
+}
+const ROW = { skin: 9, hair: 10, leather: 9, hilt: 9, wood: 2, cloth: 3, cloak: 3, armor: 5, trim: 5, blade: 5 }, hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
+async function loadHero() {
+  const { header, data } = unpackFrames(await gunzip(new URL('./roam.hero', import.meta.url))), { width: w, height: h, parts } = header, SET = SETS.site, t = gl.createTexture();
+  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA8, w, h, header.frames, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
+  for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, gl.NEAREST);
+  const look = lookFor(parts, { ...Object.fromEntries(Object.entries(SET.dye).map(([p, k]) => [p, DYEABLE[p].palette[k]])), blade: SET.blade }), tint = new Float32Array(48), row = new Float32Array(16);
+  parts.forEach((p, i) => { const c = look[p].colors, a = hex(c[Math.floor((c.length - 1) / 2)]), b = hex(c.at(-1)), q = a.map((v, k) => (v * 0.72 + b[k] * 0.28) ** 1.35 * 1.9), lift = Math.max(1, 0.34 / Math.max(...q)); tint.set(q.map((v) => v * lift), i * 3); row[i] = ROW[p] ?? 5; });
+  return { header, tint, row, glyphs: [...RUNES[SET.rune].glyphs] };
+}
+// Atlas 32×16: per baris satu bahan, 8 tingkat terang × 4 variasi huruf (sama dengan The Glass Nave).
+const RAMPS = [
+  [' .. ', '-:-.', '=-/=', '=%=/', '%=%8', '8%88', '8888', '88B8'], ['  . ', '.,:.', 'crvx', 'apqd', 'wsoz', 'QO0D', '8&%#', '@M#B'],
+  [' .| ', '|:!|', '|!l|', '|lI|', 'l|1I', 'HI1l', 'HNHI', 'HMHN'], [' .: ', ':;:;', ';i;|', 'i|j;', 'S5sj', 'S$5S', '$S&$', '$&S$'],
+  [' .. ', '.:.-', ':-=:', '=+x=', 'xoa+', 'o8xa', '8&80', '@8&#'], ['.:.-', ':=-:', '=+*=', '*x#+', '#%#*', '%@#%', '@%@#', '@@%@'],
+  ['....', '::.:', '|:|:', '+|+|', '#+|#', '#H#+', 'H#H#', '#H##'], [], ["..'.", ".',`", "',;`", '/;\\/', 'v/\\Y', 'vVYv', 'VWYV', 'WMVW'],
+  [' .. ', '.,.-', '-~:c', 'c~ov', 'ocao', 'aeoa', '0a8o', '80@8'], [" .' ", ".|'/", '/|\\|', '|/\\(', '(|)/', '{|}(', 'S{}|', 'S&{}'],
+];
+function buildAtlas() {
+  const tw = 32, th = 52, c = document.createElement('canvas'); c.width = tw * 32; c.height = th * 16;
+  const x = c.getContext('2d'); x.fillStyle = '#000'; x.fillRect(0, 0, c.width, c.height); x.fillStyle = '#fff'; x.font = '700 47px "JetBrains Mono", monospace'; x.textAlign = 'center'; x.textBaseline = 'middle';
+  const put = (g, i, row) => { x.save(); x.beginPath(); x.rect(i * tw, row * th, tw, th); x.clip(); x.fillText(g, i * tw + tw / 2, row * th + th / 2 + 2); x.restore(); };
+  RAMPS.forEach((ramp, row) => ramp.forEach((set, level) => [...set].forEach((g, v) => put(g, level * 4 + v, row)))); hero.glyphs.forEach((g, i) => put(g, i, 12)); EDGE_ROW.forEach((g, i) => put(g, i, 15));
+  gl.activeTexture(gl.TEXTURE0); gl.bindTexture(gl.TEXTURE_2D, gl.createTexture()); gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, c); gl.generateMipmap(gl.TEXTURE_2D);
+  gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 3);
+}
+const norm = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
+/** Bayangan bulan: digambar sekali, dunianya diam. */
+function drawShadow() {
+  const size = 2048, m = norm(map.moon), r = norm(cross([0, 1, 0], m)), u = cross(m, r), R = Math.min(world.range, 205), D = 330;
+  sun = new Float32Array([r[0] / R, u[0] / R, -m[0] / D, 0, r[1] / R, u[1] / R, -m[1] / D, 0, r[2] / R, u[2] / R, -m[2] / D, 0, 0, 0, 0, 1]);
+  texture(2, gl.DEPTH_COMPONENT24, size, size, gl.LINEAR); const t = gl.getParameter(gl.TEXTURE_BINDING_2D), fb = gl.createFramebuffer(); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
+  gl.bindFramebuffer(gl.FRAMEBUFFER, fb); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.TEXTURE_2D, t, 0); gl.drawBuffers([gl.NONE]); gl.viewport(0, 0, size, size); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.clear(gl.DEPTH_BUFFER_BIT);
+  gl.useProgram(progs.depth.p); gl.uniformMatrix4fv(progs.depth.u.uSun, false, sun); gl.bindVertexArray(world.vao); gl.drawElements(gl.TRIANGLES, world.indices, gl.UNSIGNED_INT, 0); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(fb);
+}
+
+// --- Gerak ---
+const lifted = (e) => { // titik di tanah yang ditunjuk
+  const r = canvas.getBoundingClientRect(), a = view.axes, x = (((e.clientX - r.left) / r.width) * 2 - 1) * a.tx, y = (1 - ((e.clientY - r.top) / r.height) * 2) * a.ty, d = norm(a.f.map((v, i) => v + a.r[i] * x + a.u[i] * y));
+  for (let t = 1; t < 90; t += 0.4) { const p = view.eye.map((v, i) => v + d[i] * t); if (p[1] < world.body.ground(p[0], p[2], player.y)) return { x: p[0], z: p[2] }; } return null;
+};
+function update(dt) {
+  let sx = +keys.has('d') - +keys.has('a'), sz = +keys.has('w') - +keys.has('s'), run = keys.has('shift'), push = 1;
+  const turn = +keys.has('e') - +keys.has('q'); if (turn) { view.yaw += turn * dt * 1.9; view.idle = 0; }
+  if (stick.on && Math.hypot(stick.x, stick.y) > 0.16) { sx = stick.x; sz = -stick.y; push = Math.hypot(sx, sz); run = push > 0.9; push = run ? 1 : clamp(push / 0.75, 0.4, 1); }
+  let dx = 0, dz = 0; const l = Math.hypot(sx, sz), s = Math.sin(view.yaw), c = Math.cos(view.yaw);
+  if (l) { destination = null; dx = (sx * c + sz * s) / l; dz = (sx * s - sz * c) / l; }
+  else if (destination) { dx = destination.x - player.x; dz = destination.z - player.z; const d = Math.hypot(dx, dz); if (d < 0.25) { destination = null; dx = dz = 0; } else { dx /= d; dz /= d; run = d > 9 || (player.gait === 'run' && d > 3); } }
+  const on = !!(dx || dz), want = on ? (run ? RUN : WALK * push) : 0; player.speed += (want - player.speed) * (1 - Math.exp(-dt * 10)); if (!on && player.speed < 0.3) player.speed = 0;
+  let went = 0;
+  if (on) {
+    const goal = Math.atan2(dx, dz); player.face += wrap(goal - player.face) * (1 - Math.exp(-dt * 13));
+    const total = player.speed * rush * dt, n = Math.max(1, Math.ceil(total / 0.28));
+    for (let i = 0; i < n; i++) { const p = world.body.move(player, (dx * total) / n, (dz * total) / n); went += Math.hypot(p.x - player.x, p.z - player.z); player.x = p.x; player.z = p.z; const g = world.body.ground(p.x, p.z, player.y); if (g > player.y) player.y = Math.min(g, player.y + Math.max(0.12, total)); else if (rush > 1 || player.y - g < 0.7) player.y = Math.max(g, player.y - Math.max(0.1, total * 1.4)); }
+    if (went < total * 0.1) { player.stuck = (player.stuck ?? 0) + dt; if (player.stuck > 0.5) destination = null; } else player.stuck = 0;
+    if (went > 0.01) $('help').style.opacity = 0;
+    // Kamera perlahan ikut ke belakang tokoh, kecuali pemain baru saja memutarnya atau tokoh berjalan ke arah kamera.
+    view.idle += dt; const off = wrap(Math.atan2(dx, -dz) - view.yaw); if (view.idle > 1.4 && Math.abs(off) < 2) view.yaw += off * dt * (run ? 0.85 : 0.5) * smooth(1.4, 3, view.idle);
+  }
+  const g = world.body.ground(player.x, player.z, player.y); if (player.y > g + 0.02) { player.fall += dt * 22; player.y = Math.max(g, player.y - player.fall * dt); } else { player.fall = 0; player.y = g; }
+  const gait = !on || went / dt < 0.4 ? 'idle' : player.speed > 5 ? 'run' : 'walk'; if (gait !== player.gait) { player.gait = gait; player.phase = 0; }
+  player.phase += dt * hero.header.clips[gait].fps * (gait === 'walk' ? clamp(player.speed / WALK, 0.5, 1.1) : 1);
+}
+function camera(dt) {
+  const at = (k) => (reduced ? 1 : 1 - Math.exp(-dt * k)), w = canvas.width, h = canvas.height; view.dist += (view.want - view.dist) * at(7);
+  const far = smooth(12, FAR, view.dist), goal = [player.x, player.y + EYE + far * 3, player.z], k = at(rush > 1 ? 30 : 12); view.focus = view.focus.map((v, i) => v + (goal[i] - v) * (i === 1 ? at(8) : k));
+  const cy = Math.cos(view.yaw), sy = Math.sin(view.yaw), cp = Math.cos(view.pitch), sp = Math.sin(view.pitch), f = [sy * cp, -sp, -cy * cp], r = [cy, 0, sy], u = cross(r, f), back = f.map((v) => -v);
+  let free = world.body.reach(view.focus, back, view.dist); for (let t = 1; t < free; t += 0.7) { const p = view.focus.map((v, i) => v + back[i] * t); if (p[1] < map.land(p[0], p[2]) + 0.35) { free = Math.max(1, t - 0.7); break; } }
+  view.now = free < view.now ? mix(view.now, free, at(22)) : mix(view.now, free, at(4)); view.now = Math.min(view.now, free + 0.6); view.eye = view.focus.map((v, i) => v + back[i] * view.now); view.eye[1] = Math.max(view.eye[1], map.land(view.eye[0], view.eye[2]) + 0.3);
+  const ty = Math.tan(LENS) * (h > w ? 1.18 : 1), tx = (ty * w) / h, n = 0.15, F = 700, e = view.eye, A = [r.map((v) => v / tx), u.map((v) => v / ty), f.map((v) => (v * (F + n)) / (F - n)), f];
+  const d = [-dot(r, e) / tx, -dot(u, e) / ty, (-dot(f, e) * (F + n)) / (F - n) - (2 * F * n) / (F - n), -dot(f, e)]; const vp = new Float32Array(16); for (let i = 0; i < 4; i++) { for (let j = 0; j < 3; j++) vp[j * 4 + i] = A[i][j]; vp[12 + i] = d[i]; }
+  view.axes = { f, r, u, tx, ty, vp };
+  // Empat api terdekat menerangi sekitarnya; pergantiannya memudar.
+  const p = [player.x, player.y, player.z], best = world.fires.map((q) => [Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]), q]).sort((a, b) => a[0] - b[0]).slice(0, 4).map((q) => q[1]);
+  for (const q of lit) q.k = clamp(q.k + (best.includes(q.f) ? dt : -dt) * 2, 0, 1); lit = lit.filter((q) => q.k > 0 || best.includes(q.f)); for (const q of best) if (lit.length < 4 && !lit.some((o) => o.f === q)) lit.push({ f: q, k: time < 0.2 ? 1 : 0 });
+}
+
+// --- Gambar ---
+function resize(cw, ch) {
+  const w = canvas.width, h = canvas.height, cols = Math.ceil(w / cw) + 2, rows = Math.ceil(h / ch) + 2; if (target && target.cols === cols && target.rows === rows && target.cw === cw) return;
+  if (target) { target.tex.forEach((t) => gl.deleteTexture(t)); target.fbs.forEach((f) => gl.deleteFramebuffer(f)); gl.deleteRenderbuffer(target.rb); }
+  const W = cols * SX, H = rows * SY, c = texture(3, gl.RGBA8, W, H), g = texture(4, gl.RGBA8, W, H), rb = gl.createRenderbuffer(), make = (...t) => { const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); t.forEach((x, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, x, 0)); gl.drawBuffers([gl.COLOR_ATTACHMENT0, gl.COLOR_ATTACHMENT1]); return f; };
+  const scene = make(c, g); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, W, H); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
+  const ink = [0, 1].map(() => texture(6, gl.RGBA8, cols, rows)), glyph = [0, 1].map(() => texture(7, gl.RGBA8, cols, rows)), cells = [0, 1].map((i) => make(ink[i], glyph[i]));
+  target = { cols, rows, cw, ch, W, H, rb, scene, cells, ink, glyph, tex: [c, g, ...ink, ...glyph], fbs: [scene, ...cells], flip: 0 }; prevBase = null;
+}
+const bind = (unit, t) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); };
+function render() {
+  const w = canvas.width, h = canvas.height, dpr = w / stage.clientWidth, cw = Math.max(5, Math.round((coarse ? 5.5 : 6) * dpr)), ch = Math.round(cw * 1.62); resize(cw, ch);
+  const { cols, rows, W, H } = target, a = view.axes, fl = (h / 2) / a.ty, ox = view.yaw * fl, oy = -view.pitch * fl, base = [Math.floor(ox / cw), Math.floor(oy / ch)], fx = Math.floor(ox - base[0] * cw), fy = Math.floor(oy - base[1] * ch), iw = cols * cw, ih = rows * ch, t = reduced ? 3 : time;
+  const grid = [w / iw, h / ih, (w + 2 * fx) / iw - 1, (h + 2 * fy) / ih - 1], flick = (i) => (reduced ? 1 : 1 + Math.sin(t * 9 + i * 4) * 0.07 + Math.sin(t * 23 + i * 9) * 0.05);
+  const fire = new Float32Array(16); lit.forEach(({ f, k }, i) => fire.set([f[0], f[1] + 0.6, f[2], f[3] * k * flick(i)], i * 4));
+  const use = ({ p, u }) => {
+    gl.useProgram(p); for (const [k, v] of Object.entries(UNIT)) if (u[k]) gl.uniform1i(u[k], v);
+    if (u.uVP) gl.uniformMatrix4fv(u.uVP, false, a.vp); if (u.uSun) gl.uniformMatrix4fv(u.uSun, false, sun); gl.uniform3fv(u.uEye ?? null, view.eye); gl.uniform3fv(u.uRight ?? null, a.r); gl.uniform3fv(u.uUp ?? null, a.u); gl.uniform3fv(u.uFwd ?? null, a.f);
+    gl.uniform3fv(u.uMoon ?? null, norm(map.moon)); gl.uniform3f(u.uHero ?? null, player.x, player.y, player.z); gl.uniform4fv(u.uFire ?? null, fire); gl.uniform1f(u.uTime ?? null, t); gl.uniform2f(u.uLens ?? null, a.tx, a.ty); gl.uniform4fv(u.uGrid ?? null, grid); gl.uniform4f(u.uView ?? null, fx, fy, cw, ch); return u;
+  };
+  gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL); gl.bindFramebuffer(gl.FRAMEBUFFER, target.scene); gl.viewport(0, 0, W, H); gl.clear(gl.DEPTH_BUFFER_BIT);
+  use(progs.mesh); gl.enable(gl.CULL_FACE); gl.bindVertexArray(world.vao); gl.drawElements(gl.TRIANGLES, world.indices, gl.UNSIGNED_INT, 0); gl.disable(gl.CULL_FACE); gl.bindVertexArray(null);
+  gl.depthMask(false); use(progs.sky); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.DEPTH_TEST);
+  const on = (target.flip ^= 1), was = on ^ 1; gl.bindFramebuffer(gl.FRAMEBUFFER, target.cells[on]); gl.viewport(0, 0, cols, rows); bind(6, null); bind(7, null); bind(5, target.glyph[was]); bind(3, target.tex[0]); bind(4, target.tex[1]);
+  { const u = use(progs.cell); gl.uniform4i(u.uCells, cols, rows, prevBase ? base[0] - prevBase[0] : 0, prevBase ? base[1] - prevBase[1] : 0); gl.uniform2i(u.uBase, ...base); gl.uniform1f(u.uKeep, prevBase ? 1 : 0); gl.drawArrays(gl.TRIANGLES, 0, 3); prevBase = base; }
+  bind(5, null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); bind(6, target.ink[on]); bind(7, target.glyph[on]); { const u = use(progs.screen); gl.uniform4f(u.uCell, cw, ch, fx, fy); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+  // Tokoh
+  const { header: H0 } = hero, clip = H0.clips[player.gait], look = Math.atan2(view.eye[0] - player.x, view.eye[2] - player.z), v = ((Math.round((player.face - look) / (TAU / 16)) % 16) + 16) % 16, frame = clip.start + v * clip.count + (Math.floor(reduced ? 0 : player.phase) % clip.count);
+  gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); const ppu = fl / Math.max(1, view.now); let letter = 0.024; while (letter * ppu < 4.6 * Math.min(dpr, 1.5)) letter *= 1.25;
+  const m = norm(map.moon), open = world.body.reach([player.x, player.y + 1.8, player.z], m, 120) > 119 ? 1 : 0, roof = world.body.reach([player.x, player.y + 1.8, player.z], [0, 1, 0], 90) > 89 ? 1 : 0.4; hero.moon = mix(hero.moon ?? open, open, 0.08); hero.sky = mix(hero.sky ?? roof, roof, 0.08);
+  { const u = use(progs.hero); gl.uniform4fv(u.uBox, H0.box); gl.uniform4f(u.uEnv, hero.sky, hero.moon, 1, ppu); gl.uniform1f(u.uFrame, frame); gl.uniform1f(u.uRange, H0.range); gl.uniform1f(u.uLetter, letter); gl.uniform3fv(u.uTint, hero.tint); gl.uniform1fv(u.uRow, hero.row); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+  // Api, rune, debu kaca, cuaca
+  const c = Math.cos(look), s = Math.sin(look), [hx, hy, hz] = H0.heads.slice(frame * 3, frame * 3 + 3), tip = [player.x + hx * c + hz * s, player.y + hy, player.z - hx * s + hz * c], sort = { rain: 1, snow: 2, ash: 3, sand: 4 }[map.weather];
+  { const u = use(progs.mote), draw = (kind, arg, n) => { gl.uniform2f(u.uKind, kind, arg); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n); }; gl.uniform1f(u.uPx, (4.5 * dpr) / h); gl.uniform3fv(u.uTip, tip); const all = new Float32Array(128); world.fires.forEach((f, i) => all.set(f, i * 4)); gl.uniform4fv(u.uAll, all);
+    if (world.fires.length) draw(0, world.fires.length, world.fires.length * (coarse ? 40 : 60)); draw(1, 0, 70); if (map.dust) draw(2, 0, coarse ? 160 : 300); if (sort && !reduced) draw(3, sort, coarse ? 700 : 1500); }
+  const k = (canvas.clientHeight / h) * fl, px = 2.75 * k / view.now, q = [player.x, player.y + 3, player.z].map((o, i) => o - view.eye[i]), z = dot(q, a.f); // penanda saat tokoh kecil
+  $('mark').style.opacity = z > 0 ? smooth(52, 34, px) : 0; $('mark').style.transform = `translate(${canvas.clientWidth / 2 + (dot(q, a.r) / z) * k}px,${canvas.clientHeight / 2 - (dot(q, a.u) / z) * k}px) translate(-50%,-100%)`;
+}
+
+// Ketajaman turun setingkat kalau gambar di bawah ±45 fps, dan kembali kalau itu tidak menolong.
+const SHARP = [2, 1.6, 1.3, 1], pace = { level: coarse ? 1 : 0, n: 0, sum: 0, was: 0, done: false };
+function tune(ms) {
+  if (pace.done || ms > 250) return; pace.sum += ms; if (++pace.n < 50) return; const mean = pace.sum / pace.n; pace.n = pace.sum = 0;
+  if (pace.was) { if (mean > pace.was * 0.92) { pace.level--; pace.done = true; return; } pace.was = 0; } if (mean > 22 && pace.level < SHARP.length - 1) { pace.was = mean; pace.level++; }
+}
+const size = () => { const dpr = Math.min(devicePixelRatio || 1, SHARP[pace.level]), w = Math.round(stage.clientWidth * dpr), h = Math.round(stage.clientHeight * dpr); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } };
+let last = 0, halted = false;
+function frame(now) { if (halted) return; requestAnimationFrame(frame); tune(now - last); const dt = Math.min(0.05, (now - last) / 1000); last = now; time += dt; size(); update(dt); camera(dt); render(); }
+
+// --- Masukan ---
+const KEYS = { arrowup: 'w', arrowdown: 's', arrowleft: 'a', arrowright: 'd', w: 'w', a: 'a', s: 's', d: 'd', q: 'q', e: 'e', shift: 'shift' }, zoomBy = (k) => { view.want = clamp(view.want * k, NEAR, FAR); $('in').disabled = view.want <= NEAR; $('out').disabled = view.want >= FAR; };
+addEventListener('keydown', (e) => { if (e.ctrlKey || e.metaKey) return; const k = KEYS[e.key.toLowerCase()]; if (k) { if (k !== 'shift') e.preventDefault(); keys.add(k); } if (e.key === '+' || e.key === '=') zoomBy(0.8); if (e.key === '-') zoomBy(1.25); });
+addEventListener('keyup', (e) => keys.delete(KEYS[e.key.toLowerCase()])); addEventListener('blur', () => keys.clear()); stage.addEventListener('contextmenu', (e) => e.preventDefault());
+stage.addEventListener('wheel', (e) => { e.preventDefault(); zoomBy(1.15 ** clamp(e.deltaY / 100, -2, 2)); }, { passive: false }); $('in').onclick = () => zoomBy(0.7); $('out').onclick = () => zoomBy(1.43);
+$('pace').onclick = () => { rush = rush > 1 ? 1 : 6; $('pace').setAttribute('aria-pressed', rush > 1); };
+const REACH = 58, touches = new Map(); let pinch = 0;
+const drawStick = () => { $('stick').hidden = !stick.on; if (stick.on) { $('stick').style.transform = `translate(${stick.x0}px,${stick.y0}px)`; $('knob').style.transform = `translate(${stick.x * REACH}px,${stick.y * REACH}px)`; } }, dropStick = () => { Object.assign(stick, { on: false, id: -1, x: 0, y: 0 }); drawStick(); };
+const spread = () => { const [a, b] = [...touches.values()]; return Math.hypot(a.x - b.x, a.y - b.y); };
+stage.addEventListener('pointerdown', (e) => {
+  try { stage.setPointerCapture(e.pointerId); } catch { /* pointer sudah lepas */ } const mouse = e.pointerType === 'mouse', t = { x: e.clientX, y: e.clientY, x0: e.clientX, y0: e.clientY, at: performance.now(), far: false }; touches.set(e.pointerId, t); if (mouse) { stage.style.cursor = 'grabbing'; return; }
+  const left = e.clientX < innerWidth * 0.5; if (left && !stick.on) { t.stick = true; Object.assign(stick, { on: true, id: e.pointerId, x0: e.clientX, y0: e.clientY, x: 0, y: 0 }); drawStick(); }
+  if (touches.size === 2 && [...touches.values()].every((o) => !o.far) && !(Math.hypot(stick.x, stick.y) > 0.16)) { dropStick(); touches.forEach((o) => (o.stick = false)); pinch = spread(); }
+});
+stage.addEventListener('pointermove', (e) => {
+  const t = touches.get(e.pointerId); if (!t) return; const dx = e.clientX - t.x, dy = e.clientY - t.y; t.x = e.clientX; t.y = e.clientY; if (Math.hypot(t.x - t.x0, t.y - t.y0) > 6) t.far = true;
+  if (pinch && touches.size === 2) { const s = Math.max(20, spread()); zoomBy(clamp(pinch / s, 0.7, 1.4)); pinch = s; return; }
+  if (t.stick) { const x = t.x - stick.x0, y = t.y - stick.y0, k = 1 / Math.max(Math.hypot(x, y), REACH); stick.x = x * k; stick.y = y * k; drawStick(); return; }
+  if (!t.far) return; const k = e.pointerType === 'mouse' ? 0.0045 : 0.0075; view.yaw += dx * k; view.pitch = clamp(view.pitch + dy * k * 0.8, -20 * RAD, 62 * RAD); view.idle = 0; $('help').style.opacity = 0;
+});
+const letGo = (e) => {
+  const t = touches.get(e.pointerId); if (!t) return; touches.delete(e.pointerId); if (touches.size < 2) pinch = 0; stage.style.cursor = ''; if (t.stick) dropStick();
+  if (e.type === 'pointerup' && !t.far && performance.now() - t.at < 350 && (e.pointerType !== 'mouse' || e.button === 0)) { destination = lifted(e); player.stuck = 0; }
+};
+stage.addEventListener('pointerup', letGo); stage.addEventListener('pointercancel', letGo);
+canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); fail('context lost'); });
+
+const place = ({ x, z, y, yaw }) => { Object.assign(player, { x, z }); player.y = world.body.ground(x, z, y ?? map.land(x, z) + 0.6); if (yaw !== undefined) { player.face = yaw * RAD; view.yaw = Math.PI - yaw * RAD; } view.focus = [x, player.y + EYE, z]; view.now = view.dist; };
+async function start() {
+  if (!gl) throw new Error('WebGL 2 is not available.');
+  const name = window.__map ?? new URLSearchParams(location.search).get('map') ?? 'nave', file = `./maps/${name}.map.mjs`; if (!MAPS[file]) throw new Error(`Unknown map: ${name}`);
+  map = (await MAPS[file]()).default; $('place').textContent = map.title; document.title = map.title;
+  [world, hero] = await Promise.all([MESH[`./maps/${name}.mesh`]().then(loadMesh), loadHero(), document.fonts.load('700 40px "JetBrains Mono"')]);
+  const S = shaders(map); progs = { mesh: program(S.MESH_VERT, S.MESH_FRAG), depth: program(S.DEPTH_VERT, S.DEPTH_FRAG), sky: program(S.FULL_VERT, S.SKY_FRAG), cell: program(S.FULL_VERT, S.CELL_FRAG), screen: program(S.FULL_VERT, S.SCREEN_FRAG), hero: program(S.HERO_VERT, S.HERO_FRAG), mote: program(S.MOTE_VERT, S.MOTE_FRAG) };
+  buildAtlas(); drawShadow(); place(map.start); size(); camera(1);
+  requestAnimationFrame((t) => { last = t; frame(t); $('loading').classList.add('done'); });
+}
+// Untuk pemeriksaan otomatis (check.mjs) dan gambar contoh.
+window.__open = { player, view, keys, pace, place, halt: () => (halted = true), get world() { return world; }, get map() { return map; }, get ready() { return $('loading').classList.contains('done'); }, set rush(v) { rush = v; }, go: (p) => (destination = p), step(n = 1, dt = 0.05) { size(); for (let i = 0; i < n; i++) { time += dt; update(dt); camera(dt); } render(); return { x: player.x, y: player.y, z: player.z, gait: player.gait, error: gl.getError() }; }, draw: () => { size(); camera(0.001); render(); gl.finish(); }, get size() { return [canvas.width, canvas.height, target?.cols, target?.rows]; } };
+start().catch(fail);

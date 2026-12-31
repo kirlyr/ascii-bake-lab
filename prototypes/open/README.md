@@ -23,10 +23,11 @@ export default {
   moon: [0.13, 0.66, -0.74],             // arah KE bulan
   moonlight: [0.8, 0.86, 1.02], ambient: [0.15, 0.165, 0.205],
   fog: 1,                                // 2 = dua kali lebih tebal
-  weather: 'none',                       // none | rain | snow | ash
+  weather: 'none',                       // none | rain | snow | ash | sand
+  zenith: [0.026, 0.032, 0.048],         // warna langit atas; clouds: warna awan; stars: 0 = tanpa bintang
   drop: 3,                               // tokoh tidak mau turun lebih dari ini sekali langkah (tepi jurang)
   base: { 24: [1, 0.5, 0.2] },           // opsional: warna dasar bahan (menimpa atau baru)
-  letters: { 24: 4 },                    // opsional: baris huruf bahan (0 dinding, 1 tanah, 2 kayu, 3 kain, 4 logam/batu halus, 5 besi, 6 serat, 8 air, 9 daun, 10 rumput)
+  letters: { 24: 4 },                    // opsional: baris huruf bahan (0 dinding, 1 tanah, 2 kayu, 3 kain, 4 batu halus, 5 logam mengilap, 6 besi, 8 daun, 9 air, 10 rumput)
   surface: `if(m==24){float c=smoothstep(.06,.0,abs(vn(p.xz*.4)-.5));d=.4;glow+=vec3(1.6,.5,.1)*c;}`,
   skyline: `float r=.02;return r;`,      // opsional, isi fungsi float skyline(float a): tinggi siluet cakrawala, a = 0 utara, + ke timur
   haze: `return vec3(.09,.10,.12);`,     // opsional, isi fungsi vec3 haze(vec3 d): warna kabut menurut arah pandang d
