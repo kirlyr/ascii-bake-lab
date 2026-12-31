@@ -73,7 +73,7 @@ export function works({ box, add, flat, rnd }, fires, solids, quads) {
   }
   for (const q of [-1, 1]) {
     box(M.wall, q * 62, 52, 163, 26, 106, 5); box(M.wall, q * 61, 52, 66, 30, 106, 5);
-    for (const [n, y0, y1] of [[48, F, 36], [48, 36, 66]]) { for (let i = 0; i < n; i++) box(M.trim, q * 68, y0 + ((i + 1) * (y1 - y0)) / n - 0.8, 136 - i * 0.98, 7, 1.6, 1.05, { tone: 0.92 + (i % 2) * 0.12 }); box(M.trim, q * 66.8, y1 - 1, 82, 10.2, 2, 14); soft(M.iron, q * 64.4, (y0 + y1) / 2 + 2.4, 112.6, 0.4, 0.4, Math.hypot(47, y1 - y0), { rot: [Math.atan2(y1 - y0, 47), 0, 0] }); for (let i = 0; i < n; i += 4) soft(M.iron, q * 64.4, y0 + ((i + 1) * (y1 - y0)) / n + 1.1, 136 - i * 0.98, 0.3, 2.4, 0.3); }
+    for (const [n, y0, y1] of [[48, F, 36], [48, 36, 66]]) { for (let i = 0; i < n; i++) box(M.trim, q * 68, y0 + ((i + 1) * (y1 - y0)) / n - 0.8, 136 - i * 0.98, 7, 1.6, 1.05, { tone: 0.92 + (i % 2) * 0.12 }); box(M.trim, q * 66.8, y1 - 1, 82.5, 10.2, 2, 15); soft(M.iron, q * 64.4, (y0 + y1) / 2 + 2.4, 112.6, 0.4, 0.4, Math.hypot(47, y1 - y0), { rot: [Math.atan2(y1 - y0, 47), 0, 0] }); for (let i = 0; i < n; i += 4) soft(M.iron, q * 64.4, y0 + ((i + 1) * (y1 - y0)) / n + 1.1, 136 - i * 0.98, 0.3, 2.4, 0.3); }
     box(M.trim, q * 66.8, 35, 143.5, 10.2, 2, 14); soft(M.iron, q * 38, 108, 114, 3, 4, 90); for (const z of PIERS) soft(M.trim, q * 40.5, 105, z, 6, 3, 5); }
 
   // --- Ujung aula: mulut tungku sebesar jendela The Glass Nave, bertirai besi ---
