@@ -19,6 +19,10 @@ Tanah di antara area dibuat saat bermain (`makeTile` di main.mjs). Peta dunia (t
 item yang dipakai (±3,5–4 MB), menumpuknya di Web Worker, dan menggambar rune + aura. Kalau item Tavern bertambah atau berubah, bake ulang.
 `hero-picker.mjs` hanya alat uji di demo.
 
+Unduhan: sebelum dunia tampil hanya peta awal dan gerakan diam + jalan yang diunduh (`fetching.mjs` menghitung kemajuannya; gambar diam = `arrival.webp`).
+Lari, lompat, dan lelah menyusul (`.layer` dibelah `split.mjs` saat dikemas; sampai tiba, `INSTEAD` di wardrobe.mjs memakai jalan/diam). Wilayah lain
+diunduh oleh `approach()` di main.mjs saat hampir terlihat. Dalam pemeriksaan, `await __open.whole` memuat seluruh dunia.
+
 ## Gerakan
 `moves.mjs` = tenaga (`LAST` detik lari, `REST` detik pulih), lompat (Space), dan pilihan clip; periksa dengan `node prototypes/open/moves.check.mjs`. Clip `run`, `jump`, dan `tired` dibuat di
 `run-clip.mjs` lalu ikut di-bake ke tiap item. Lompat belum bisa menaikkan tokoh ke lantai yang lebih tinggi dari satu langkah (0,7), karena aturan `free` di `solid.mjs`. "Walk ×6" tidak memakai tenaga.
