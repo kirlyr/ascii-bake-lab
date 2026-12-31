@@ -104,8 +104,9 @@ out vec3 vP;out vec3 vN;out vec2 vL;flat out int vM;out float vT;out float vK;
 void main(){vP=aP/128.+uAt;vK=aK*42.-2.;vN=aN;vL=aL;vM=int(aM.x+.5);vT=aM.y/255.*1.5;gl_Position=place(vP);}`;
 // Titik contoh: warna tersinari + bahan + jarak. Warna disimpan sebagai akar supaya gelapnya halus.
 const GROUND = `float fbm(vec2 p){return vn(p)*.55+vn(p*2.3+7.)*.3+vn(p*5.1+3.)*.15;}
+int gArea;float gK;/* tempat dan jarak ke jalan titik yang sedang dihitung; di file peta ditulis uArea dan vK */
 #define SURF inout int m,vec3 p,inout vec3 n,float dist,float px,inout float d,inout vec3 hue,inout vec3 glow
-${areas.map((a) => `void surf${a.id}(SURF){float wet=1.;${a.map.surface ?? ''}}`).join('\n')}
+${areas.map((a) => `void surf${a.id}(SURF){float wet=1.;${(a.map.surface ?? '').replace(/\buArea\b/g, 'gArea').replace(/\bvK\b/g, 'gK')}}`).join('\n')}
 ${links.map((l) => `void link${l.to}(SURF,float k,float wet){${l.map?.ground ?? ''}}`).join('\n')}
 /** Tanah: batu halus, rumput kering, dan sisa lantai batu di sekitar bangunan */
 void soil(SURF,int where){
@@ -133,6 +134,7 @@ void roads(SURF,float k){
 }
 /** Bentuk akhir tanah dan benda: tanah liar, permukaan khas area, jalan, dan tanah penghubung. */
 void lay(SURF,int where,vec3 at,float k,inout int area){
+  gArea=where;gK=k;
   if(where==5)wilds(m,p,n,dist,px,d,hue,glow,area);
   ${areas.filter((a) => a.map.surface).map((a) => `else if(where==${a.id})surf${a.id}(m,p-at,n,dist,px,d,hue,glow);`).join('')}
   if(k<39.)roads(m,p,n,dist,px,d,hue,glow,k);
