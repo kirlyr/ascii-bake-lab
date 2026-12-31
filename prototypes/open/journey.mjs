@@ -1,16 +1,20 @@
-// node prototypes/open/journey.mjs [gambar]: menyeberang dari The Glass Nave ke empat arah dan kembali, lewat kabut.
+// node prototypes/open/journey.mjs [area]: berlari menyusuri setiap jalan ke area tujuan dan kembali. Suasana harus berubah pelan, tanpa tersangkut.
 import { createRequire } from 'node:module';
-const { chromium } = createRequire(import.meta.url)('playwright'), shot = process.argv[2], browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] }); let bad = 0;
-await Promise.all([['n', 'span', 0, -1], ['e', 'reach', 1, 0], ['s', 'ember', 0, 1], ['w', 'rainhold', -1, 0]].map(async ([k, name, x, z]) => {
-  const p = await browser.newPage({ viewport: { width: 640, height: 400 } }), errors = []; p.on('pageerror', (e) => errors.push(e.message)); p.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 300)));
-  await p.goto(`${process.env.URL ?? 'http://127.0.0.1:5201'}/prototypes/open/`); await p.waitForFunction(() => window.__open?.ready, null, { timeout: 60000 }); await p.evaluate(() => window.__open.halt());
-  const leg = async (dx, dz, to) => { // lari lurus sampai peta berganti, lalu 2,5 detik lagi
-    await p.evaluate(([dx, dz]) => { const o = window.__open, R = o.map.edge - 50; if (o.here === 'nave' && !o.near.length && Math.hypot(o.player.x, o.player.z) < 170) o.place({ x: dx * R + dz * 5, z: dz * R + dx * 14 }); o.view.yaw = Math.atan2(dx, -dz); o.view.idle = -99; o.keys.add('w'); o.keys.add('shift'); o.step(2); }, [dx, dz]);
-    await p.waitForFunction((to) => window.__open.near.includes(to), to, { timeout: 60000 });
-    return p.evaluate(([to, dx, dz]) => { const o = window.__open; let n = 0; while (o.here !== to && n++ < 500) o.step(1); const at = [o.player.x, o.player.z], m = o.mist; const r = o.step(50); return { n, here: o.here, mist: m, at, moved: (o.player.x - at[0]) * dx + (o.player.z - at[1]) * dz, end: o.mist, error: r.error }; }, [to, dx, dz]);
-  };
-  const go = await leg(x, z, name); if (shot) await p.screenshot({ path: `${shot}${k}.png` }); const fine = (r, to) => r.here === to && r.moved > 8 && r.mist > 0.9 && !r.error; if (!fine(go, name)) bad++;
-  const back = await leg(-x, -z, 'nave'); if (!fine(back, 'nave')) bad++; if (errors.length) bad++;
-  console.log(fine(go, name) && fine(back, 'nave') && !errors.length ? 'ok  ' : 'FAIL', name, JSON.stringify(go), JSON.stringify(back), errors[0] ?? ''); await p.close();
+import { ROADS } from './world.mjs';
+const { chromium } = createRequire(import.meta.url)('playwright'), browser = await chromium.launch({ args: ['--use-gl=angle', '--use-angle=swiftshader', '--ignore-gpu-blocklist'] }); let bad = 0;
+await Promise.all(ROADS.filter((r) => !process.argv[2] || r.to === process.argv[2]).map(async ({ to, line }) => {
+  const p = await browser.newPage({ viewport: { width: 320, height: 200 } }), errors = []; p.on('pageerror', (e) => errors.push(e.message)); p.on('console', (m) => m.type() === 'error' && errors.push(m.text().slice(0, 300)));
+  await p.goto(`${process.env.URL ?? 'http://127.0.0.1:5201'}/prototypes/open/`); await p.waitForFunction(() => window.__open?.ready, null, { timeout: 60000 }); await p.evaluate(async () => { await window.__open.whole; window.__open.halt(); });
+  for (const way of [line, [...line].reverse()]) {
+    const r = await p.evaluate(([way, i]) => {
+      const o = window.__open, dt = 0.05; o.place({ x: way[0][0], z: way[0][1] }); o.view.idle = 0; let t = 0, stuck = 0, jump = 0, begun = null, full = null, was = o.moods[i] ?? 0, error = 0, names = [];
+      for (const [x, z] of way.slice(1)) for (let n = 0; Math.hypot(o.player.x - x, o.player.z - z) > 2.5; n++) {
+        const a = { ...o.player }; o.go({ x, z }); const r = o.step(5, dt); t += 5 * dt; error ||= r.error; if (Math.hypot(o.player.x - a.x, o.player.z - a.z) < 0.4) stuck++; if (n > 200) return { lost: [o.player.x, o.player.z, x, z], t };
+        const w = o.moods[i]; jump = Math.max(jump, Math.abs(w - was)); was = w; if (w > 0.06 && w < 0.94) { begun ??= t; full = t; } if (names.at(-1) !== o.here) names.push(o.here);
+      } return { t, stuck, jump: jump * 4, change: full - begun, names, error };
+    }, [way, ['rainhold', 'span', 'reach', 'ember'].indexOf(to)]);
+    const fine = !r.lost && r.stuck < 4 && r.jump < 0.12 && r.change > 8 && !r.error && !errors.length; if (!fine) bad++;
+    console.log(fine ? 'ok  ' : 'FAIL', to, way === line ? 'pergi ' : 'pulang', r.lost ? `tersangkut di ${r.lost.map(Math.round)}` : `${r.t.toFixed(0)} detik lari, suasana berubah selama ${r.change.toFixed(0)} detik (paling cepat ${(r.jump * 100).toFixed(0)}% per detik), ${r.names.join(' > ')}`, errors[0] ?? '');
+  } await p.close();
 }));
 await browser.close(); process.exit(bad ? 1 : 0);

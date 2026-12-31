@@ -160,6 +160,7 @@ function camera(dt) {
   let free = body.reach(view.focus, back, view.dist), lift = 0; const land = (p) => worldLand(p[0], p[2]);
   for (let t = free; t > 1; t -= 0.6) { const p = view.focus.map((v, i) => v + back[i] * t); lift = Math.max(0, land(p) + 0.6 - p[1]); if (lift < t * 0.3 && [0.3, 0.55, 0.8].every((q) => { const o = view.focus.map((v, i) => v + (p[i] + (i === 1 ? lift : 0) - v) * q); return o[1] > land(o) + 0.15; })) { free = t; break; } free = Math.max(1, t - 0.6); }
   view.now = free < view.now ? mix(view.now, free, at(22)) : mix(view.now, free, at(4)); view.now = Math.min(view.now, free + 0.15); view.eye = view.focus.map((v, i) => v + back[i] * view.now); view.lift = mix(view.lift ?? 0, lift, at(8)); view.eye[1] = Math.max(view.eye[1] + view.lift, land(view.eye) + 0.3);
+  { const v = view.eye.map((q, i) => q - view.focus[i]), l = Math.hypot(...v), d = v.map((q) => q / l), t = body.reach(view.focus, d, l); if (t < l) view.eye = view.focus.map((q, i) => q + d[i] * t); } // setelah dinaikkan, jangan masuk ke benda
   const ty = Math.tan(LENS) * (h > w ? 1.25 : 1), tx = (ty * w) / h, n = 0.15, F = 700, e = view.eye, A = [r.map((v) => v / tx), u.map((v) => v / ty), f.map((v) => (v * (F + n)) / (F - n)), f];
   const d = [-dot(r, e) / tx, -dot(u, e) / ty, (-dot(f, e) * (F + n)) / (F - n) - (2 * F * n) / (F - n), -dot(f, e)]; const vp = new Float32Array(16); for (let i = 0; i < 4; i++) { for (let j = 0; j < 3; j++) vp[j * 4 + i] = A[i][j]; vp[12 + i] = d[i]; }
   view.axes = { f, r, u, tx, ty, vp };
@@ -209,7 +210,11 @@ function render() {
     // Api yang dekat saja; urutannya tetap, supaya nyalanya tidak melompat. Cuaca menebal bersama bobot areanya, bisa dua sekaligus.
     const fires = [...pieces.values()].flatMap((q) => q.fires).map((f, i) => [Math.hypot(f[0] - player.x, f[2] - player.z), i, f]).filter((q) => q[0] < 260).sort((p, q) => p[0] - q[0]).slice(0, 32).sort((p, q) => p[1] - q[1]).map((q) => q[2]), all = new Float32Array(128); fires.forEach((f, i) => all.set(f, i * 4)); gl.uniform4fv(u.uAll, all); gl.uniform1f(u.uAmount, 1);
     if (fires.length) draw(0, fires.length, fires.length * (coarse ? 50 : 85)); draw(1, 0, 70); if (Math.hypot(player.x, player.z) < 90) draw(2, 0, coarse ? 160 : 300);
-    if (!reduced) moods.forEach((w, i) => { const k = smooth(0.06, 1, w) ** 1.15; if (k > 0.004) { gl.uniform1f(u.uAmount, k); draw(3, i + 1 === 3 ? 4 : i + 1 === 4 ? 3 : i + 1, Math.ceil((coarse ? 700 : 1500) * k)); } }); }
+    if (!reduced) moods.forEach((w, i) => { const k = smooth(0.06, 1, w) ** 1.15; if (k > 0.004) { gl.uniform1f(u.uAmount, k); draw(3, i + 1 === 3 ? 4 : i + 1 === 4 ? 3 : i + 1, Math.ceil((coarse ? 800 : 1500) * [5, 2.4, 1.6, 1.4][i] * k)); } }); }
+  { // papan arah di dekat tokoh
+    let best = null; for (const p of pieces.values()) for (const g of p.map.signs ?? []) { const d = Math.hypot(g.x - player.x, g.z - player.z); if (d < g.r && (!best || d < best[0])) best = [d, g, p.map.signs.filter((o) => o.x === g.x && o.z === g.z).map((o) => o.text)]; }
+    const el = $('sign'); el.style.opacity = +!!best; if (best) { const text = best[2].join('\n'); if (el.textContent !== text) el.textContent = text; }
+  }
   const k = (canvas.clientHeight / h) * fl, px = 2.75 * k / view.now, q = [player.x, player.y + 3, player.z].map((o, i) => o - view.eye[i]), z = dot(q, a.f); // penanda saat tokoh kecil
   $('mark').style.opacity = z > 0 ? smooth(52, 34, px) : 0; $('mark').style.transform = `translate(${canvas.clientWidth / 2 + (dot(q, a.r) / z) * k}px,${canvas.clientHeight / 2 - (dot(q, a.u) / z) * k}px) translate(-50%,-100%)`;
 }
@@ -264,5 +269,5 @@ async function start() {
   requestAnimationFrame((t) => { last = t; frame(t); $('loading').classList.add('done'); });
 }
 // Untuk pemeriksaan otomatis (check.mjs) dan gambar contoh.
-window.__open = { player, view, keys, pace, pieces, tiles, body, moods, air, AREAS, place, get whole() { return whole; }, get here() { return here; }, get chart() { return chart; }, halt: () => (halted = true), get ready() { return $('loading').classList.contains('done'); }, set rush(v) { rush = v; }, go: (p) => (destination = p), step(n = 1, dt = 0.05) { size(); for (let i = 0; i < n; i++) { time += dt; update(dt); camera(dt); } mood(); pave(999); render(); return { x: player.x, y: player.y, z: player.z, gait: player.gait, error: gl.getError() }; }, draw: () => { size(); mood(); pave(999); camera(0.001); render(); gl.finish(); }, get size() { return [canvas.width, canvas.height, target?.cols, target?.rows]; } };
+window.__open = { player, view, keys, pace, pieces, tiles, body, moods, air, AREAS, place, get whole() { return whole; }, land: worldLand, get here() { return here; }, get chart() { return chart; }, halt: () => (halted = true), get ready() { return $('loading').classList.contains('done'); }, set rush(v) { rush = v; }, go: (p) => (destination = p), step(n = 1, dt = 0.05) { size(); for (let i = 0; i < n; i++) { time += dt; update(dt); camera(dt); } mood(); pave(999); render(); chart.update({ x: player.x, z: player.z, face: player.face, yaw: view.yaw }); return { x: player.x, y: player.y, z: player.z, gait: player.gait, error: gl.getError() }; }, draw: () => { size(); mood(); pave(999); camera(0.001); render(); gl.finish(); }, get size() { return [canvas.width, canvas.height, target?.cols, target?.rows]; } };
 start().catch(fail);

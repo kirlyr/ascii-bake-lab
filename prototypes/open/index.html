@@ -24,6 +24,7 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 #help{position:fixed;left:24px;bottom:20px;text-shadow:0 1px 6px #000;pointer-events:none;transition:opacity .6s}
 #mark{position:fixed;left:0;top:0;color:var(--gold);font-weight:700;font-size:16px;line-height:1;pointer-events:none;opacity:0;transition:opacity .4s;text-shadow:0 0 6px #000,0 0 2px #000,0 0 3px #000}
 #mark::after{content:'';position:absolute;left:50%;top:100%;width:5em;height:5em;transform:translate(-50%,-32%);background:radial-gradient(closest-side,#ffd98a66,#ffd98a22 45%,transparent);mix-blend-mode:screen}
+#sign{position:fixed;left:50%;bottom:84px;transform:translateX(-50%);margin:0;padding:8px 16px;white-space:pre;text-align:center;font:600 16px/1.5 Cinzel,Georgia,serif;color:var(--text);background:#141312cc;border:1px solid var(--line);opacity:0;transition:opacity .4s;pointer-events:none}
 #loading{position:fixed;inset:0;display:grid;place-items:center;background:#050506;color:var(--text);font:600 20px Cinzel,Georgia,serif;padding:24px;text-align:center;transition:opacity .8s}
 #loading.done{opacity:0;pointer-events:none}
 #stick{position:fixed;left:0;top:0;pointer-events:none}#stick[hidden]{display:none}
@@ -36,6 +37,7 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 <div id="tools" role="group" aria-label="Zoom"><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button></div>
 <p id="help"><span class="wide">WASD to walk · Shift to run · drag to look around · scroll to zoom · M for map</span><span class="slim">Left side: walk, push far to run · Right side: look around · Pinch: zoom</span></p>
 <div id="mark" aria-hidden="true">▼</div>
+<p id="sign" role="status"></p>
 <div id="stick" aria-hidden="true" hidden><i id="knob"></i></div>
 <button id="pace" aria-pressed="false" title="Test speed">Walk ×6</button>
 <header><h1 id="place" aria-live="polite">The Glass Nave</h1></header>
