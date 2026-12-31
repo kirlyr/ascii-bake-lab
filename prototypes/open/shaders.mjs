@@ -123,7 +123,7 @@ void main(){
   float moon=dot(n,uMoon)>0.?moonlit(p,normalize(vN)):0.;vec2 s=uHero.xz-p.xz;float al=dot(s,normalize(uMoon.xz)),shade=1.-.8*step(0.,al)*smoothstep(.42,.18,length(s-normalize(uMoon.xz)*al))*smoothstep(3.6,2.,al)*step(abs(p.y-uHero.y),.7);
   vec3 c=BASE[m]*hue*vT*light(p,n,vL.x,moon*shade,vL.y,m==11?.4:0.)*(m==2?.1+1.3*d*d+.25*d:.22+1.05*d);if(m==11)c*=vec3(.82,1.02,.80);
   if(abs(p.y-uHero.y)<.7)c*=1.-.6*exp(-dot(s,s)*4.);
-  c=fog(c+glow,p)+shaft(p);o0=vec4(sqrt(clamp(c,0.,1.8)/1.8),float(m)/255.);o1=vec4(n.x*.5+.5,n.y*.5+.5,enc(packD(dist)));
+  c=fog(c+glow,p)+shaft(p);c/=max(1.,max(c.r,max(c.g,c.b))/1.8);o0=vec4(sqrt(clamp(c,0.,1.8)/1.8),float(m)/255.);o1=vec4(n.x*.5+.5,n.y*.5+.5,enc(packD(dist)));
 }`;
 const DEPTH_VERT = `#version 300 es
 precision highp float;uniform mat4 uSun;layout(location=0) in vec3 aP;layout(location=1) in vec2 aM;out vec2 vP;flat out int vM;void main(){vP=aP.xy/128.;vM=int(aM.x+.5);gl_Position=uSun*vec4(aP/128.,1.);}`;
