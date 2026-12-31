@@ -41,11 +41,15 @@ export default {
   moonlight: [0.90, 0.94, 1.04], ambient: [0.135, 0.148, 0.17],
   haze: `return vec3(.060,.067,.080)+vec3(.085,.045,.028)*smoothstep(.2,1.,d.z);`,
   base: { [M.own0]: [1, 0.34, 0.1], [M.own1]: [0.33, 0.35, 0.38], [M.ash]: [0.44, 0.45, 0.47], [M.iron]: [0.70, 0.73, 0.79], [M.trim]: [1.2, 1.2, 1.22], [M.own2]: [0.4, 0.3, 0.3], [M.own3]: [1, 0.4, 0.12] }, letters: { [M.own0]: 4, [M.own1]: 1, [M.ash]: 1, [M.own2]: 1, [M.own3]: 4 },
+  // Rel cawan tuang: dua rel baja di atas hamparan terak dingin; tepinya masih menyala redup di beberapa tempat.
+  way: { w: 1.9, to: [[0, -90], [0, 20]], draw: `float bed=smoothstep(.25,-.25,k+(vn(w*1.1)-.5)*.9)*on,ember=smoothstep(.45,.75,vn(w*.09+3.));if(bed<.02)return;
+    float tie=smoothstep(.30+px,.22,abs(fract(s/1.5)-.5)*1.5)*step(u,1.62)*step(.08,h21(vec2(floor(s/1.5),5.)));glow*=1.-bed;d=mix(d,.40+.25*fbm(w*1.3),bed);hue=mix(hue,vec3(.80,.80,.82),bed);if(tie>.5&&bed>.5){d=.85;hue=vec3(1.45,1.25,1.05);}
+    glow+=vec3(.70,.20,.04)*on*smoothstep(.30+px,.0,abs(k+(vn(w*1.1)-.5)*.9))*ember*(.45+.15*sin(uTime*.6+s*.3));
+    float rail=smoothstep(.14+px*.6,.07,abs(u-1.12))*on;if(rail>.4){m=7;d=.72;hue=vec3(1.)*(where==5?.64:1.);glow+=vec3(.05,.055,.062);}` },
   // 24 = lahar yang mengalir pelan, 25 = kerak tanah dengan retakan menyala
   surface: `if(m==24){float a=vn(p.xz*.55+vec2(uTime*.05,0.)),b=vn(p.xz*1.7-uTime*.09);d=.3;glow+=mix(vec3(.55,.09,.015),vec3(1.7,.62,.12),smoothstep(.3,.75,a*.65+b*.35));}
 if(m==25){vec2 q=p.xz*.16+(vec2(vn(p.xz*.5),vn(p.xz*.5+9.))-.5)*.35,c=floor(q);float a=9.,b=9.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 o=c+vec2(x,y);float r=length(o+.5+(vec2(h21(o),h21(o+9.))-.5)*.8-q);if(r<a){b=a;a=r;}else b=min(b,r);}
-float e=b-a,w=.05+px*.10,hot=smoothstep(.62,.80,vn(p.xz*.035+4.)),k=smoothstep(w,w*.3,e);d=mix(.70+.22*fbm(p.xz*.35),.34,k);glow+=vec3(1.25,.36,.06)*k*hot*(.75+.25*sin(uTime*.7+p.x*.2+p.z*.13));
-if(p.z<20.&&p.z>-134.){float u=abs(p.x+(vn(p.xz*.13)-.5)*3.)-3.4;if(u<0.){vec2 g=p.xz/vec2(2.3,1.9);g.x+=mod(floor(g.y),2.)*.5;vec2 f=fract(g);float j=min(min(f.x,1.-f.x)*2.3,min(f.y,1.-f.y)*1.9);m=2;hue=vec3(.92,.96,1.02);glow=vec3(0.);d=(.62+.22*h21(floor(g)))*mix(.45,1.,smoothstep(.03,.03+px*2.,j));}}}
+float e=b-a,w=.05+px*.10,hot=smoothstep(.62,.80,vn(p.xz*.035+4.)),k=smoothstep(w,w*.3,e);d=mix(.70+.22*fbm(p.xz*.35),.34,k);glow+=vec3(1.25,.36,.06)*k*hot*(.75+.25*sin(uTime*.7+p.x*.2+p.z*.13));}
 if(m==26){vec3 v=normalize(p+vec3(0.,0.,430.)-uEye);bool up=p.y<232.5&&p.y>231.5;vec2 q=up?p.xz:vec2(p.x,p.y*1.6+90.);float a=fbm(q*.011+vec2(uTime*.012,0.))*.62+vn(q*.045+vec2(uTime*.05,-uTime*.02))*.38,e=smoothstep(248.,170.,abs(p.x))*(up?smoothstep(40.,110.,p.z):smoothstep(130.,190.,p.y));d=0.;hue=vec3(0.);vec3 w=p+vec3(0.,0.,430.),f=fog(vec3(0.),w);glow+=(mix(sky(v,false),mix(vec3(.040,.043,.050),vec3(.135,.120,.115),smoothstep(.42,.75,a)),e*smoothstep(.30,.50,a))-f)/max(.02,1.-mist(w));}
 if(m==27){float a=vn(vec2((p.x+p.z)*.8,p.y*.22+uTime*.9)),b=vn(vec2((p.x-p.z)*2.1,p.y*.7+uTime*1.6));bool big=p.z>150.;if(big){a=vn(vec2(p.x*.16,p.y*.07-uTime*.35));b=vn(vec2(p.x*.5,p.y*.2-uTime*.8));}float k=a*.62+b*.38;d=.3;if(big){float t=k+.24-p.y*.0042;glow+=mix(mix(vec3(.16,.022,.012),vec3(1.0,.24,.04),smoothstep(.12,.52,t)),vec3(1.8,1.12,.46),smoothstep(.52,.95,t));}else glow+=mix(vec3(.75,.15,.025),vec3(1.75,.86,.26),smoothstep(.25,.72,k+.05));}
 if(m!=24&&m<26){bool inside=abs(p.x)<80.&&p.z>44.&&p.z<165.&&p.y<170.;vec3 a=vec3(1.2,.55,.22);

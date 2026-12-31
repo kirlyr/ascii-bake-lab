@@ -1,6 +1,7 @@
 // Rainhold: medan, jalan, air, dan data peta. Dipakai saat menyusun mesh dan saat bermain, tanpa Three.js.
 // Semua angka di bawah memakai koordinat peta lama: gerbang selatan di (0, -8.5), alun-alun di (0, -26). Peta 3D digeser OZ supaya kastil di tengah.
 import { M } from '../materials.mjs';
+import { along } from './ways.mjs';
 export const OZ = 22, EDGE = 132, WATER = -0.7;
 export const RING = { x: 27, z0: -50, z1: -8.5 }; // garis tengah tembok
 export const LAKE = { x: -68, z: -58, rx: 38, rz: 44 };
@@ -14,7 +15,7 @@ export function noise(x, z) {
 }
 const rect = (x, z, x0, z0, x1, z1) => Math.hypot(Math.max(x0 - x, 0, x - x1), Math.max(z0 - z, 0, z - z1));
 
-// Jalan batu: [setengah lebar, titik, titik, ...]. Hanya petunjuk arah; semua tanah di luar jalan juga bisa dijelajahi.
+// Jalan (papan kayu di luar tembok, batu di dalam): [setengah lebar, titik, titik, ...]. Hanya petunjuk arah; semua tanah di luar jalan juga bisa dijelajahi.
 export const ROADS = [
   [1.3, [0, 135], [4, 90], [0, 64], [1.5, 44], [-1, 24], [0, 8], [0, -26], [0, -36]],          // selatan → gerbang → alun-alun → perpustakaan
   [1.7, [160, 14], [120, 12], [96, 10], [70, 7], [44, 9], [21, 5.2], [9, 2.9], [0, 2]],           // timur, dari arah The Glass Nave
@@ -46,22 +47,22 @@ export function height(x, z) {
   return mix(land, -0.15, shore) - smooth(1.03, 0.78, q) * 6;
 }
 
-const segments = ROADS.flatMap(([w, ...p]) => p.slice(1).map((b, i) => [p[i][0], p[i][1] + OZ, b[0], b[1] + OZ, w])), num = (v) => v.toFixed(2);
-/** k = jarak ke tepi jalan di shader, dari ROADS yang sama. */
-const ROAD_GLSL = `const vec4 R[${segments.length}]=vec4[${segments.length}](${segments.map((s) => `vec4(${s.slice(0, 4).map(num)})`)});const float RW[${segments.length}]=float[${segments.length}](${segments.map((s) => num(s[4]))});
-    float k=length(vec2(p.x/1.2,p.z+${num(26 - OZ)}))-4.6;for(int i=0;i<${segments.length};i++){vec2 q=p.xz-R[i].xy,e=R[i].zw-R[i].xy;k=min(k,length(q-e*clamp(dot(q,e)/dot(e,e),0.,1.))-RW[i]);}`;
+/** k = jarak ke tepi jalan, s = panjang sepanjang jalan, dari ROADS yang sama. */
+const ROAD_GLSL = `float k=length(vec2(p.x/1.2,p.z+${(26 - OZ).toFixed(2)}))-4.6,s=0.;{vec2 w=p.xz;${along(ROADS.map(([w, ...l]) => [w, ...l.map(([x, z]) => [x, z + OZ])]))}}bool town=abs(p.x)<27.&&p.z>${(RING.z0 + OZ).toFixed(1)}&&p.z<${(RING.z1 + OZ).toFixed(1)};`;
 
 /**
  * Tanah basah, dipakai juga oleh jalan ke Rainhold (westway.map.mjs) supaya polanya menyambung. Membaca w = letak di dunia, k = jarak ke tepi
- * jalan, wet = 0 kering .. 1 hujan deras. Urutannya: rumput mengambil alih kerikil, batu jalan menggelap, lalu genangan membesar dan beriak.
+ * jalan, s = panjang sepanjang jalan, town = di dalam tembok (lantai batu), wet = 0 kering .. 1 hujan deras. Di luar tembok jalannya papan kayu basah. Urutannya: rumput mengambil alih kerikil, lalu genangan membesar dan beriak.
  */
 export const RAIN_GROUND = `
     float e=k+(vn(w*.9)-.5)*1.1,grow=smoothstep(.06,.5,wet+(vn(w*.13+40.)-.5)*.6*min(1.,wet*5.)*(1.-wet));
-    if(e<0.){if(grow>.5){m=2;vec2 g=w*vec2(1.5,1.75),c=floor(g),id=c;float a=9.,b=9.;
+    if(town){if(e<0.){if(grow>.5){m=2;vec2 g=w*vec2(1.5,1.75),c=floor(g),id=c;float a=9.,b=9.;
       for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 o=c+vec2(x,y),q=o+.5+(vec2(h21(o),h21(o+9.))-.5)*.7;float r=length(g-q);if(r<a){b=a;a=r;id=o;}else b=min(b,r);}
       d=(.45+.75*h21(id+3.))*mix(mix(.2,1.,smoothstep(.03,.2,b-a)),.85,smoothstep(.05,.25,px))*(.55+.45*smoothstep(0.,-.6,e));
-      glow+=vec3(.035,.045,.06)*wet*step(.6,h21(id+7.));}}
-    else{float f=fbm(w*.55),gd=.3+1.15*f*mix(vn(w*vec2(5.,3.)),.55,smoothstep(.05,.3,px));vec3 gh=mix(vec3(.74,.84,.76),vec3(1.,.92,.70),smoothstep(.45,.7,vn(w*.16+5.)));
+      glow+=vec3(.035,.045,.06)*wet*step(.6,h21(id+7.));}}}
+    if(!town&&k<.35){float b=floor(s/.62),f=fract(s/.62)*.62,h=h21(vec2(b,3.)),z=k+(h-.5)*.5;e=z;if(z<0.&&grow>.35&&h21(vec2(b,11.))>.07){m=5;float g=min(f,.62-f);d=(.50+.42*h21(vec2(b,7.)))*mix(mix(.25,1.,smoothstep(.02,.07,g)),.86,smoothstep(.05,.22,px))*(.82+.3*vn(vec2(s*9.,k*1.5+b*3.)));
+      hue=mix(vec3(1.05,1.10,1.15),vec3(.80,1.05,.82),smoothstep(.55,.8,vn(w*.5+8.)));glow+=vec3(.035,.045,.06)*wet*step(.45,h);}else if(z<0.){d*=.45;}}
+    if(e>=0.){float f=fbm(w*.55),gd=.3+1.15*f*mix(vn(w*vec2(5.,3.)),.55,smoothstep(.05,.3,px));vec3 gh=mix(vec3(.74,.84,.76),vec3(1.,.92,.70),smoothstep(.45,.7,vn(w*.16+5.)));
       d=mix(d,gd,grow);hue=mix(hue,gh,grow);if(grow>.5&&n.y>.8)m=11;}
     float pool=vn(w*.17+3.)*.62+vn(w*.6)*.38,edge=mix(1.02,.715,smoothstep(.15,.95,wet))+(e<0.?.05:0.);
     if(pool>edge&&n.y>.97){vec2 g=w*1.3,id=floor(g);float t=fract(uTime*.8+h21(id)),r=length(fract(g)-.5-(vec2(h21(id+3.),h21(id+5.))-.5)*.4),near=smoothstep(.2,.05,px);
