@@ -22,8 +22,13 @@ const cover = (x, z) => { const e = 0.8, up = 1 / Math.hypot(1, (land(x + e, z) 
 export default {
   title: 'The Broken Span', edge: 150, grid: 2, land, cover,
   start: { x: -50, z: 130, yaw: 180 },
-  moon: [0.3, 0.62, -0.72], moonlight: [0.74, 0.84, 1.06], ambient: [0.15, 0.18, 0.24], weather: 'snow', drop: 1.6,
-  // Salju tipis di sisi atas batu dan kayu.
-  surface: `if((m>=2&&m<=5)&&n.y>.6){float s=smoothstep(.34,.62,fbm(p.xz*.5+p.y*.3)+(m==2?-.08:.06));d=mix(d,1.05,s);hue=mix(hue,vec3(1.12,1.25,1.45),s);}`,
-  haze: `float n=smoothstep(.2,1.,-d.z);return vec3(.105,.13,.175)+n*vec3(.09,.125,.18)+smoothstep(.3,1.,d.z)*vec3(.05,.035,.02);`,
+  moon: [0.3, 0.62, -0.72], moonlight: [0.82, 0.9, 1.02], ambient: [0.2, 0.235, 0.3], weather: 'snow', drop: 1.6,
+  places: [['ujung timur jembatan', 40, 0], ['dasar jurang', 6, 32], ['perkemahan', -7, -12], ['rumah jaga', -66, -43], ['puncak undakan', -58, 39], ['celah utara', 44, -140]],
+  // Salju: gundukan tertiup angin, berombak. Tebing: lapisan batu mendatar. Salju tipis di sisi atas batu.
+  surface: `if(m==16){float w=fbm(p.xz*vec2(.07,.11)+4.),r=vn(vec2(p.x*.55+p.z*.25+w*5.,p.z*1.5-p.x*.3)),f=smoothstep(.5,.06,px);d=min(.32+.56*w+.34*(r-.5)*f,.86);hue=mix(vec3(.84,.93,1.06),vec3(1.06,1.08,1.16),smoothstep(.45,.8,d));}
+    else if(m==14){float b=vn(vec2(p.y*.85+fbm(p.xz*.12)*4.,(p.x+p.z)*.09)),c=vn(vec2((p.x-p.z)*.7,p.y*.16));d=.42+.55*b+.4*c;hue=vec3(1.02,1.05,1.12);if(n.y>.45&&b>.62){d=1.05;hue=vec3(1.15,1.22,1.32);}}
+    else if(m>=2&&m<=4&&n.y>.6){float s=smoothstep(.34,.62,fbm(p.xz*.5+p.y*.3)+(m==2?-.12:.06));d=mix(d,1.,s);hue=mix(hue,vec3(1.14,1.22,1.34),s);}`,
+  // Menara Stillbell yang terbelah, kecil di atas punggung gunung utara; arah lain hanya bukit rendah.
+  skyline: `float r=.02+.03*vn(vec2(a*5.,1.))+.012*vn(vec2(a*23.,4.)),q=abs(a-.12);r=max(r,.085-q*.2+.02*vn(vec2(a*34.,8.)));return max(r,max(step(abs(a-.108),.008)*.21,step(abs(a-.134),.006)*.185));`,
+  haze: `float n=smoothstep(.2,1.,-d.z);return vec3(.15,.185,.25)+n*vec3(.09,.125,.18)+smoothstep(.3,1.,d.z)*vec3(.05,.04,.03);`,
 };
