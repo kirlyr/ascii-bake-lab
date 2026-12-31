@@ -168,7 +168,7 @@ function update(dt) {
 function camera(dt) {
   const at = (k) => (reduced ? 1 : 1 - Math.exp(-dt * k)), w = canvas.width, h = canvas.height; view.dist += (view.want - view.dist) * at(7);
   const far = smooth(12, FAR, view.dist), goal = [player.x, player.y + EYE + far * 3, player.z], k = at(rush > 1 ? 30 : 12); view.focus = view.focus.map((v, i) => v + (goal[i] - v) * (i === 1 ? at(8) : k));
-  const cy = Math.cos(view.yaw), sy = Math.sin(view.yaw), cp = Math.cos(view.pitch), sp = Math.sin(view.pitch), f = [sy * cp, -sp, -cy * cp], r = [cy, 0, sy], u = cross(r, f), back = f.map((v) => -v);
+  const cy = Math.cos(view.yaw), sy = Math.sin(view.yaw), cp = Math.cos(view.pitch), sp = Math.sin(view.pitch), f = [sy * cp, -sp, -cy * cp], r = [cy, 0, sy], u = cross(r, f), low = Math.max(view.pitch, -16 * RAD), back = [-sy * Math.cos(low), Math.sin(low), cy * Math.cos(low)]; // mendongak: kamera berhenti turun dan hanya menengadah, tokoh tetap di bawah gambar
   // Terhalang bangunan: mendekat. Terhalang tanah: naik dulu sedikit, baru mendekat.
   let free = body.reach(view.focus, back, view.dist), lift = 0; const land = (p) => worldLand(p[0], p[2]);
   for (let t = free; t > 1; t -= 0.6) { const p = view.focus.map((v, i) => v + back[i] * t); lift = Math.max(0, land(p) + 0.6 - p[1]); if (lift < t * 0.3 && [0.3, 0.55, 0.8].every((q) => { const o = view.focus.map((v, i) => v + (p[i] + (i === 1 ? lift : 0) - v) * q); return o[1] > land(o) + 0.15; })) { free = t; break; } free = Math.max(1, t - 0.6); }
@@ -274,7 +274,7 @@ stage.addEventListener('pointermove', (e) => {
   const t = touches.get(e.pointerId); if (!t) return; const dx = e.clientX - t.x, dy = e.clientY - t.y; t.x = e.clientX; t.y = e.clientY; if (Math.hypot(t.x - t.x0, t.y - t.y0) > 6) t.far = true;
   if (pinch && touches.size === 2) { const s = Math.max(20, spread()); zoomBy(clamp(pinch / s, 0.7, 1.4)); pinch = s; return; }
   if (t.stick) { const x = t.x - stick.x0, y = t.y - stick.y0, k = 1 / Math.max(Math.hypot(x, y), REACH); stick.x = x * k; stick.y = y * k; drawStick(); return; }
-  if (!t.far) return; const k = e.pointerType === 'mouse' ? 0.0045 : 0.0075; view.yaw += dx * k; view.pitch = clamp(view.pitch + dy * k * 0.8, -20 * RAD, 62 * RAD); view.idle = 0; $('help').style.opacity = 0;
+  if (!t.far) return; const k = e.pointerType === 'mouse' ? 0.0045 : 0.0075; view.yaw += dx * k; view.pitch = clamp(view.pitch + dy * k * 0.8, -58 * RAD, 62 * RAD); view.idle = 0; $('help').style.opacity = 0;
 });
 const letGo = (e) => {
   const t = touches.get(e.pointerId); if (!t) return; touches.delete(e.pointerId); if (touches.size < 2) pinch = 0; stage.style.cursor = ''; if (t.stick) dropStick();

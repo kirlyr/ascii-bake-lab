@@ -57,6 +57,16 @@ vec4 glass(vec2 w,float far){ // a = 0: bidang yang pecah, langit terlihat
   float sg=mix(h21(sid+5.),.5,far),odd=h21(sid+23.);vec3 chip=mix(c,odd<.35?amber:odd<.62?blue:odd<.8?red:pale,step(.84,h21(sid+41.))*(1.-far));
   return vec4(chip*(.5+.85*sg)*mix(mix(.07,1.,smoothstep(.05,.15,s2-s1)),1.,far)*(.75+.4*g)*(.5+.75*vn(w*.5+sg*20.))*smoothstep(.0,mix(.03,.05,far),edge),1.);
 }
+/** Jendela tinggi di dinding samping: barat ambar dan merah, timur biru dan pucat. w = (z, y). */
+bool inTall(vec2 w){float i=w.x<71.?floor((w.x+9.)/20.):4.,c=i<4.?-9.+20.*i+10.:82.5,h=i<4.?6.8:8.3,x=abs(w.x-c)/h;return x<1.&&w.y>42.4&&w.y<96.+13.*sqrt(max(0.,1.-x*x));}
+vec4 tall(vec2 w,float side,float far){
+  float i=w.x<71.?floor((w.x+9.)/20.):4.,c=i<4.?-9.+20.*i+10.:82.5,h=i<4.?6.8:8.3,x=w.x-c,y=w.y-42.;vec3 amber=vec3(1.3,.74,.28),red=vec3(1.05,.16,.10),blue=vec3(.16,.36,1.05),pale=vec3(1.1,1.,.8);
+  float lx=abs(abs(x)-h*.5),row=floor(y/6.6),fy=fract(y/6.6),k=h21(vec2(row+i*9.,step(0.,x)+side*3.)),vy=(fy-.5)*6.6,big=mod(row,2.),r=min(length(vec2(lx-.85,vy)),length(vec2(lx,abs(vy)-.85)))*mix(1.9,1.25,big);
+  vec3 a=side<0.?amber:blue,b=side<0.?red:pale*.8,col=r<1.5?(k<.5?b:pale):r<2.3?mix(a,b,.5):mix(a,side<0.?blue:amber,step(.72,k)*.8);
+  col*=mix(1.15,.55,smoothstep(0.,66.,abs(y-26.)));float lead=smoothstep(.0,mix(.14,.3,far),min(abs(r-1.5),min(abs(r-2.3),min(fy,1.-fy)*6.6)));
+  vec2 v=w/vec2(1.5,2.1);float sg=h21(floor(v+vec2(floor(v.y)*.5,0.)));if(h21(vec2(row+3.,i+side*5.+step(0.,x)*7.))<.05)return vec4(0.);
+  return vec4(col*mix(.55+.8*sg,.95,far)*mix(.12,1.,lead)*(.6+.6*vn(w*.35)),1.);
+}
 // --- Langit: bulan di utara, awan bertingkat, dan siluet empat wilayah di cakrawala menurut arah mata angin. ---
 /** Bobot area luar di titik ini: Rainhold, Broken Span, Buried Reach, Ember Flats. Sama dengan weights() di world.mjs. */
 vec4 areas(vec2 p){return vec4(${[1, 2, 3, 4].map((i) => `smoothstep(${f1(-fade[i][0])},${f1(-fade[i][1])},-length(p-vec2(${of(i).at.map(f1)})))`)});}
@@ -89,6 +99,9 @@ vec3 light(vec3 p,vec3 n,float skyv,vec2 sh,float vis,float soft){
   vec3 c=amb*(.14+1.05*skyv)*(.72+.28*n.y)+mix(vec3(dot(hz,vec3(.33))),hz,.55)*(.25+.75*skyv)*(1.-abs(n.y))*.8;vec2 on=lamps(gW.z)*sh;
   if(on.x>0.)c+=moonl/max(.3,1.-gW.z)*tint(p)*on.x*max(0.,mix(dot(n,uMoon),.6,soft))*.70;if(on.y>0.)c+=${v3(of(3).map.moonlight)}*on.y*max(0.,mix(dot(n,uSunny),.6,soft))*.70;
   c+=moonl*o*skyv*.26*smoothstep(6.,90.,p.y)*(.55-.45*n.x+.25*n.y); // bangunan yang menjulang menangkap cahaya langit, supaya bentuknya terbaca dari jauh
+  if(abs(p.x)<67.&&p.z>-15.5&&p.z<107.&&p.y>-.5&&p.y<178.&&(n.y<.3||p.y<120.)){ // di dalam The Glass Nave: cahaya mawar di utara, jendela barat (ambar) dan timur (biru)
+    vec3 q=vec3(0.,66.,-17.)-p;float l=length(q);c+=vec3(.95,.68,.40)*max(0.,.18+.82*dot(n,q/l))*exp(-l*.013)*mix(1.,.45,smoothstep(38.,46.,abs(p.x)));
+    c+=(vec3(.62,.36,.17)*max(0.,.25-.75*n.x)*mix(1.,.45,smoothstep(-60.,60.,p.x))+vec3(.17,.27,.62)*max(0.,.25+.75*n.x)*mix(.45,1.,smoothstep(-60.,60.,p.x)))*smoothstep(-10.,70.,p.y)*(.30+.9*skyv);}
   for(int i=0;i<4;i++){vec3 q=uFire[i].xyz-p;float r2=dot(q,q),k=uFire[i].w;if(k>0.&&r2<900.)c+=vec3(1.9,.84,.25)*k*vis*max(0.,mix(dot(n,q)/sqrt(r2),.55,soft))*2.1/(1.+r2*.11)*smoothstep(30.,12.,sqrt(r2));}
   return c;
 }
@@ -152,10 +165,10 @@ in vec3 vP;in vec3 vN;in vec2 vL;flat in int vM;in float vT;in float vK;uniform 
 ${GROUND}void main(){
   gW=areas(vP.xz);int area=uArea;
   vec3 p=vP,n=normalize(vN),v=normalize(uEye-p);int m=vM;float dist=uLook==2?uEye.y-p.y:length(uEye-p),px=dist*uLens.y*.012,d=1.;vec3 hue=vec3(1.),glow=vec3(0.);
-  if(uLook==2&&p.y>uCut)discard;if(uLook>0&&(m==8||m==10)){vec3 c=vec3(.10,.24,.34);if(m==10){if(!inRose(p.xy))discard;vec4 g=glass(p.xy,.6);if(g.a<.5)discard;c=g.rgb;}o0=vec4(sqrt(clamp(c,0.,1.8)/1.8),float(m)/255.);o1=vec4(.5,1.,enc(packD(dist)));return;}
+  if(uLook==2&&p.y>uCut)discard;if(uLook>0&&(m==8||m==10)){vec3 c=vec3(.10,.24,.34);if(m==10){bool t=abs(vN.x)>.5;if(!(t?inTall(p.zy):inRose(p.xy)))discard;vec4 g=t?tall(p.zy,sign(p.x),.6):glass(p.xy,.6);if(g.a<.5)discard;c=g.rgb;}o0=vec4(sqrt(clamp(c,0.,1.8)/1.8),float(m)/255.);o1=vec4(.5,1.,enc(packD(dist)));return;}
   if(m==12&&uLook==0){vec3 w=uHero+vec3(0.,1.6,0.)-uEye;float l=length(w),t=dot(p-uEye,w)/l;if(t<l-.8&&length(p-uEye-w/l*t)<1.2+.16*t)discard;} // daun di depan kamera tidak menutupi tokoh
   if(m==9&&inRose(p.xy))discard;
-  if(m==10){if(!inRose(p.xy))discard;vec4 g=glass(p.xy,smoothstep(50.,130.,dist));if(g.a<.5)discard;bool inside=uEye.z>-16.7;vec3 c=g.rgb*(inside?.86:.30)+.008;if(!inside)c+=vec3(.05,.06,.08);c=mix(c,fog(c,p),.8)+shaft(p)*.6;o0=vec4(sqrt(clamp(c,0.,1.8)/1.8),10./255.);o1=vec4(.5,.5,enc(packD(dist)));return;}
+  if(m==10){bool t=abs(vN.x)>.5;if(!(t?inTall(p.zy):inRose(p.xy)))discard;vec4 g=t?tall(p.zy,sign(p.x),smoothstep(40.,110.,dist)):glass(p.xy,smoothstep(50.,130.,dist));if(g.a<.5)discard;bool inside=t?abs(uEye.x)<68.&&uEye.z>-16.&&uEye.z<112.:uEye.z>-16.7;if(t)g.rgb*=.72;vec3 c=g.rgb*(inside?.86:t?.95:.30)+.008;if(!inside)c+=vec3(.05,.06,.08);c=mix(c,fog(c,p),.8)+shaft(p)*.6;o0=vec4(sqrt(clamp(c,0.,1.8)/1.8),10./255.);o1=vec4(.5,.5,enc(packD(dist)));return;}
   if(m==8){vec2 w=p.xz;vec3 q=normalize(vec3((vn(w*vec2(.5,1.1)+uTime*.35)-.5)*.13+(vn(w*1.7-uTime*.4)-.5)*.05,1.,(vn(w*vec2(.6,1.3)+9.-uTime*.3)-.5)*.13)),r=reflect(-v,q);r.y=abs(r.y);float f=.18+.82*pow(1.-max(0.,dot(v,q)),3.);
     vec3 c=sky(r,true)*f*1.9+vec3(.03,.045,.07);if(gW.x>.05)c+=vec3(.42,.50,.62)*ripple(w)*gW.x*smoothstep(45.,15.,dist);c=fog(c,p);o0=vec4(sqrt(clamp(c,0.,1.8)/1.8),8./255.);o1=vec4(.5,1.,enc(packD(dist)));return;}
   if(m==1)soil(m,p,n,dist,px,d,hue,glow,uArea);
