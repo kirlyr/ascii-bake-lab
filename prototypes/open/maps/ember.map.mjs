@@ -2,19 +2,19 @@
 import { M } from '../materials.mjs';
 /** Celah lahar: garis tengah dan setengah lebar. Putus-putus, jadi selalu ada jalan memutar. */
 export const RIFTS = [
-  { w: 2.6, line: [[-118, -34], [-92, -26], [-74, -38], [-50, -28], [-34, -34]] },
-  { w: 3.2, line: [[38, -92], [30, -70], [44, -52], [40, -34]] },
-  { w: 2.8, line: [[34, 14], [56, 8], [74, 18], [98, 10], [120, 20]] },
-  { w: 3.4, line: [[-14, 44], [-30, 56], [-26, 76], [-44, 92], [-40, 116]] },
-  { w: 2.4, line: [[20, 62], [34, 78], [30, 100]] },
-  { w: 2.2, line: [[-104, 34], [-84, 44], [-66, 38]] },
+  { w: 4.2, line: [[-33, 36], [-35, 24], [-56, 10], [-82, 6], [-102, -16], [-126, -28]] },
+  { w: 4.2, line: [[33, 36], [35, 24], [58, 6], [84, 10], [104, -10], [127, -14]] },
+  { w: 2.8, line: [[-112, -62], [-90, -56], [-74, -68], [-50, -58]] },
+  { w: 3, line: [[34, -98], [27, -80], [40, -62], [36, -46]] },
 ];
 /** Lempeng batu yang melintasi celah: x, z, setengah panjang, setengah lebar, putaran. */
-export const BRIDGES = [[-62, -33, 5.4, 2, 1.18], [65, 13.4, 5.6, 2.1, 1.1], [-28.2, 66, 6, 2.2, 0.2]];
+export const BRIDGES = [[-69, 8, 8, 2.6, 1.72], [71, 8, 8, 2.6, 1.42]];
+/** Ukuran The Cinderworks yang dipakai bentuk dan cahaya: lantai aula, pilar, mulut tungku [z, setengah lebar, tinggi], pedang [z, ujung, gagang], tuangan. */
+export const FLOOR = 7, PIERS = [72, 94, 116, 138, 158], MOUTH = [162, 27, 84], SWORD = [134, 11, 47], POUR = [30, 60, 88];
 /** Tempat datar: x, z, jari-jari datar, tinggi. */
-const PADS = [[0, 0, 26, 0], [-20, 30, 8, 0.4], [56, 48, 20, 0.6], [-62, 14, 17, 0.2]];
+const PADS = [[0, 20, 30, -0.6], [0, 90, 78, -1.5], [-84, -34, 20, 0], [82, -46, 18, 0.2], [-48, 9, 9, 0], [49, 8, 9, 0]];
 /** Timbunan terak yang bisa didaki: x, z, jari-jari, tinggi. */
-const HEAPS = [[-100, -92, 26, 13], [98, -96, 24, 11], [102, 92, 26, 13], [-98, 98, 22, 10], [70, 96, 14, 6], [-58, 60, 12, 5], [26, -34, 9, 3.4], [-92, -6, 13, 5]];
+const HEAPS = [[-98, -92, 28, 19], [100, -98, 26, 17], [-112, 18, 18, 9], [112, 20, 16, 8]];
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const hash = (x, z) => { let n = Math.imul(x, 374761393) + Math.imul(z, 668265263) | 0; n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967296; };
 export const noise = (x, z) => { const i = Math.floor(x), j = Math.floor(z), f = x - i, g = z - j, u = f * f * (3 - 2 * f), v = g * g * (3 - 2 * g), a = hash(i, j), b = hash(i + 1, j), c = hash(i, j + 1), d = hash(i + 1, j + 1); return a + (b - a) * u + (c - a) * v + (a - b - c + d) * u * v; };
@@ -33,16 +33,25 @@ const swell = (x, z) => (noise(x * 0.021 + 5, z * 0.021) - 0.5) * 7 + (noise(x *
 export function plain(x, z) { let y = swell(x, z); for (const [px, pz, r, h] of PADS) { const k = 1 - smooth(r, r + 16, Math.hypot(x - px, z - pz)); y += (h - y) * k; } for (const [hx, hz, r, h] of HEAPS) { const d = Math.hypot(x - hx, z - hz) / r; if (d < 1.3) y += h * smooth(1.05, 0.1, d + (noise(x * 0.3, z * 0.3) - 0.5) * 0.3); } return y; }
 export const height = (x, z) => plain(x, z) - 3.6 * smooth(0.5, -1.1, rift(x, z));
 export const onBridge = (x, z) => BRIDGES.find(([bx, bz, l, w, a]) => { const dx = x - bx, dz = z - bz, c = Math.cos(a), s = Math.sin(a); return Math.abs(dx * c - dz * s) < l && Math.abs(dx * s + dz * c) < w; });
-export const LAMPS = [[-22, 32], [-13, 27], [9.5, -15], [47, 36], [-58, -27], [61, 20], [-23, 72], [4, 84], [2, -84]].map(([x, z]) => [x, plain(x, z) + 3.2, z]);
+export const LAMPS = [[-5, -60], [5, -30], [-5, 0], [5, 16], [-62, -4], [62, -4], [-70, -44], [70, -58], [4, -88]].map(([x, z]) => [x, plain(x, z) + 3.2, z]);
 export default {
   title: 'The Ember Flats', edge: 130, land: height, start: { x: 0, z: -118, yaw: 0, pitch: 5 }, drop: 3, weather: 'ash', zenith: [0.03, 0.02, 0.022], clouds: [0.13, 0.065, 0.045], stars: 0,
-  places: [['sela roda gigi', 10, 0], ['rumah tuang', 56, 54], ['kemah penjaga api', -20, 28], ['jembatan barat', -62, -33], ['jembatan timur', 65, 13.4], ['jembatan selatan', -28.2, 66], ['dalam pipa roboh', -34, -70], ['puncak timbunan', 70, 96]],
+  places: [['aula', 0, 100], ['jembatan barat', -69, 8], ['jembatan timur', 71, 8]],
   cover: (x, z) => [HEAPS.some(([hx, hz, r]) => Math.hypot(x - hx, z - hz) < r * 0.8) ? M.ash : M.own1, 1],
-  moonlight: [1.02, 0.7, 0.52], ambient: [0.21, 0.13, 0.105],
+  moonlight: [0.84, 0.82, 0.94], ambient: [0.16, 0.125, 0.13],
   haze: `return vec3(.12,.055,.036)+vec3(.24,.085,.024)*smoothstep(-.3,1.,d.z);`,
-  base: { [M.own0]: [1, 0.34, 0.1], [M.own1]: [0.36, 0.32, 0.34], [M.ash]: [0.46, 0.42, 0.43], [M.iron]: [1.05, 0.7, 0.56] }, letters: { [M.own0]: 4, [M.own1]: 1, [M.ash]: 1 },
+  base: { [M.own0]: [1, 0.34, 0.1], [M.own1]: [0.36, 0.32, 0.34], [M.ash]: [0.46, 0.42, 0.43], [M.iron]: [1.05, 0.7, 0.56], [M.own2]: [0.4, 0.3, 0.3], [M.own3]: [1, 0.4, 0.12] }, letters: { [M.own0]: 4, [M.own1]: 1, [M.ash]: 1, [M.own2]: 1, [M.own3]: 4 },
   // 24 = lahar yang mengalir pelan, 25 = kerak tanah dengan retakan menyala
   surface: `if(m==24){float a=vn(p.xz*.55+vec2(uTime*.05,0.)),b=vn(p.xz*1.7-uTime*.09);d=.3;glow+=mix(vec3(.55,.09,.015),vec3(1.7,.62,.12),smoothstep(.3,.75,a*.65+b*.35));}
 if(m==25){vec2 q=p.xz*.16+(vec2(vn(p.xz*.5),vn(p.xz*.5+9.))-.5)*.35,c=floor(q);float a=9.,b=9.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 o=c+vec2(x,y);float r=length(o+.5+(vec2(h21(o),h21(o+9.))-.5)*.8-q);if(r<a){b=a;a=r;}else b=min(b,r);}
-float e=b-a,w=.05+px*.10,hot=smoothstep(.50,.72,vn(p.xz*.035+4.)),k=smoothstep(w,w*.3,e);d=mix(.55+.5*fbm(p.xz*.7),.25,k);glow+=vec3(1.25,.36,.06)*k*hot*(.75+.25*sin(uTime*.7+p.x*.2+p.z*.13));}`,
+float e=b-a,w=.05+px*.10,hot=smoothstep(.50,.72,vn(p.xz*.035+4.)),k=smoothstep(w,w*.3,e);d=mix(.55+.5*fbm(p.xz*.7),.25,k);glow+=vec3(1.25,.36,.06)*k*hot*(.75+.25*sin(uTime*.7+p.x*.2+p.z*.13));}
+if(m==26){vec3 v=normalize(uEye-vec3(0.,0.,430.)-p);float f=abs(dot(n,v)),a=fbm(p.xy*.05+uTime*.02)*.6+vn(p.zy*.11-uTime*.03)*.4;d=0.;hue=vec3(0.);glow+=mix(sky(-v,false),vec3(.23,.115,.085)*(.35+1.3*a)*(1.-.5*n.y),smoothstep(.12,.75,f+(a-.5)*.5));}
+if(m==27){float a=vn(vec2((p.x+p.z)*.8,p.y*.22+uTime*.9)),b=vn(vec2((p.x-p.z)*2.1,p.y*.7+uTime*1.6));bool big=p.z>150.;if(big){a=vn(vec2(p.x*.16,p.y*.07-uTime*.35));b=vn(vec2(p.x*.5,p.y*.2-uTime*.8));}float k=a*.62+b*.38;d=.3;if(big){float t=k+.24-p.y*.0042;glow+=mix(mix(vec3(.16,.022,.012),vec3(1.0,.24,.04),smoothstep(.12,.52,t)),vec3(1.8,1.12,.46),smoothstep(.52,.95,t));}else glow+=mix(vec3(.75,.15,.025),vec3(1.75,.86,.26),smoothstep(.25,.72,k+.05));}
+if(m!=24&&m<26){bool inside=abs(p.x)<80.&&p.z>44.&&p.z<165.&&p.y<170.;vec3 a=vec3(1.25,.50,.15);
+if(inside){vec3 q=vec3(0.,40.,160.)-p,s=vec3(clamp(p.x,-30.,30.),4.,clamp(p.z,60.,155.))-p,t=vec3(30.,clamp(p.y,8.,62.),88.)-p;s.x=(p.x<0.?-30.:30.)-p.x;float l=length(q),e=length(s),r=length(t),aisle=mix(1.,.42,smoothstep(44.,52.,abs(p.x)));
+glow+=a*(.25+.8*d)*aisle*((.16+.84*max(0.,dot(n,q/l)))*exp(-l*.0125)*.80+(.2+.8*max(0.,dot(n,s/e)))*exp(-e*.05)*.55+(.12+max(0.,dot(n,t/r)))*exp(-r*.045)*.72+.035);glow+=vec3(.20,.27,.42)*(.3+.7*d)*(max(0.,n.x*sign(p.x))*.55+.28*max(0.,-n.z)+.12)*smoothstep(18.,70.,p.y)*mix(1.,.6,step(abs(p.x),44.));}
+else{float g=length(vec2(max(0.,abs(p.x)-19.),p.z-44.)),h=length(vec2(abs(p.x)-33.,p.z-30.));glow+=a*(.2+.8*d)*(step(p.z,48.)*exp(-g*.055)*smoothstep(95.,20.,p.y)*.28+exp(-h*.09)*smoothstep(60.,0.,p.y)*.45*(.4+.6*max(0.,-n.z)));
+if(p.z>10.&&m!=25)glow+=vec3(.21,.088,.05)*d*(.55-.45*n.z)*smoothstep(8.,60.,p.y);}
+if(m==7&&abs(p.x)<17.&&abs(p.z-134.)<4.&&p.y>10.6&&p.y<76.){float h=smoothstep(32.,11.,p.y+vn(p.xy*.3)*8.);d*=.5;glow*=.35;glow+=mix(vec3(.0),vec3(1.8,1.25,.62),h*h);}
+if(p.y>120.&&p.z>66.&&!inside){vec3 v=normalize(uEye-vec3(0.,0.,430.)-p);float k=smoothstep(140.,215.,p.y+(vn(p.xy*.06+uTime*.03)-.5)*50.);d*=1.-k;hue*=1.-k;glow=mix(glow,sky(-v,false),k);}}`,
 };
