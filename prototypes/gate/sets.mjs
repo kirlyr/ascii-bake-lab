@@ -19,7 +19,8 @@ export const SETS = {
   site: {
     label: 'Site Hero',
     equip: { hair: 'hair_long', beard: 'beard', torso: 'ranger_torso', legs: 'ranger_legs', feet: 'ranger_feet', shoulder: 'ranger_pauldron', back: 'cloak', helmet: 'crown', weapon: 'flail', offhand: 'shield_round' },
-    dye: { cloth: 'charcoal', leather: 'raven', linen: 'parchment', wool: 'moss', armor: 'black', helmet: 'iron', trim: 'gold', cloak: 'raven', hair: 'black' }, blade: 'bloodiron', rune: 'blood', auras: {},
+    dye: { cloth: 'charcoal', leather: 'raven', linen: 'parchment', wool: 'moss', armor: 'black', helmet: 'iron', trim: 'gold', cloak: 'raven', feather: 'snow', plume: 'snow', hair: 'black' }, blade: 'bloodiron', rune: 'blood',
+    auras: { weapon: 'shadow', offhand: 'venom', helmet: 'holy', shoulder: 'frost' }, levels: { helmet: 1, rune: 1 },
   },
   // Hanya ada versi per item (?layers): bukti bahwa susunan baru tidak perlu bake baru.
   mixed: {

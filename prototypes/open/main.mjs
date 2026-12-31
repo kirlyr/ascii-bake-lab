@@ -1,13 +1,11 @@
 // Dunia 3D yang digambar langsung sebagai huruf. WebGL 2 polos, tanpa Three.js. Satu daratan (world.mjs); ?map=<nama> = mulai di area itu.
 import '@fontsource/jetbrains-mono/700.css';
 import '@fontsource/cinzel/latin-600.css';
-import { DYEABLE, lookFor } from '/src/shared/materials.ts';
-import { RUNES } from '/src/shared/runes.ts';
-import { SETS } from '../gate/sets.mjs';
-import { unpackFrames } from '../gate/format.mjs';
 import { mountChart } from './chart.mjs';
 import { EDGE_ROW, MOOD, SX, SY, bases, shaders } from './shaders.mjs';
 import { solids } from './solid.mjs';
+import { mountPicker } from './hero-picker.mjs';
+import { effectShaders, loadWorn, mountEffects } from './wardrobe.mjs';
 import { AREAS, FADE, LIMIT, LINKS, placeAt, road, weights, worldLand } from './world.mjs';
 
 const $ = (id) => document.getElementById(id), stage = $('stage'), canvas = $('view'), reduced = matchMedia('(prefers-reduced-motion: reduce)').matches, coarse = matchMedia('(pointer: coarse)').matches;
@@ -22,7 +20,7 @@ const player = { x: 0, y: 0, z: 0, face: 0, gait: 'idle', speed: 0, phase: 0, fa
 const view = { yaw: 0, pitch: 11 * RAD, dist: 12, want: 12, now: 12, focus: [0, 0, 0], idle: 9, eye: [0, 0, 0] }; // yaw 0 = melihat ke utara, + ke timur
 const areaAt = (x, z) => Object.values(AREAS).find((a) => Math.hypot(x - a.at[0], z - a.at[1]) < a.map.edge), body = solids(worldLand, (x, z) => areaAt(x, z)?.map ?? {}, LIMIT);
 /** Potongan dunia yang sudah dimuat: lima area dan penghubungnya. */
-const pieces = new Map(), moods = [0, 0, 0, 0]; let progs, hero, chart, here = '', target = null, time = 0, destination = null, rush = 1, lit = [], prevBase = null;
+const pieces = new Map(), moods = [0, 0, 0, 0]; let progs, hero, effects, chart, here = '', target = null, time = 0, destination = null, rush = 1, lit = [], prevBase = null;
 
 function program(vs, fs) {
   const p = gl.createProgram();
@@ -43,15 +41,6 @@ async function loadMesh(url) {
   gl.bindBuffer(gl.ELEMENT_ARRAY_BUFFER, gl.createBuffer()); gl.bufferData(gl.ELEMENT_ARRAY_BUFFER, buf.subarray(o + head.vertices * 16, o + head.vertices * 16 + head.indices * 4), gl.STATIC_DRAW);
   attributes();
   gl.bindVertexArray(null); return { ...head, vao, fires: head.fires };
-}
-const ROW = { skin: 9, hair: 10, leather: 9, hilt: 9, wood: 2, cloth: 3, cloak: 3, armor: 5, trim: 5, blade: 5 }, hex = (h) => [1, 3, 5].map((i) => parseInt(h.slice(i, i + 2), 16) / 255);
-async function loadHero() {
-  const { header, data } = unpackFrames(await gunzip(new URL('./roam.hero', import.meta.url))), { width: w, height: h, parts } = header, SET = SETS.site, t = gl.createTexture();
-  gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D_ARRAY, t); gl.texImage3D(gl.TEXTURE_2D_ARRAY, 0, gl.RGBA8, w, h, header.frames, 0, gl.RGBA, gl.UNSIGNED_BYTE, data);
-  for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D_ARRAY, k, gl.NEAREST);
-  const look = lookFor(parts, { ...Object.fromEntries(Object.entries(SET.dye).map(([p, k]) => [p, DYEABLE[p].palette[k]])), blade: SET.blade }), tint = new Float32Array(48), row = new Float32Array(16);
-  parts.forEach((p, i) => { const c = look[p].colors, a = hex(c[Math.floor((c.length - 1) / 2)]), b = hex(c.at(-1)), q = a.map((v, k) => (v * 0.72 + b[k] * 0.28) ** 1.35 * 1.9), lift = Math.max(1, 0.34 / Math.max(...q)); tint.set(q.map((v) => v * lift), i * 3); row[i] = ROW[p] ?? 5; });
-  return { header, tint, row, glyphs: [...RUNES[SET.rune].glyphs] };
 }
 // Atlas 32×16: per baris satu bahan, 8 tingkat terang × 4 variasi huruf (sama dengan The Glass Nave).
 const RAMPS = [
@@ -81,7 +70,7 @@ function drawShadow(L) {
 const pause = (ms) => new Promise((f) => setTimeout(f, ms)), has = (name) => MESH[`./maps/${name}.mesh`] && MAPS[`./maps/${name}.map.mjs`];
 async function buildPrograms() {
   const links = await Promise.all(Object.entries(LINKS).map(async ([name, l]) => ({ ...l, to: AREAS[l.to].id, map: MAPS[`./maps/${name}.map.mjs`] ? (await MAPS[`./maps/${name}.map.mjs`]()).default : null }))), S = shaders({ areas: Object.values(AREAS), fade: FADE, links });
-  progs = Object.fromEntries([['mesh', 'MESH_VERT', 'MESH_FRAG'], ['depth', 'DEPTH_VERT', 'DEPTH_FRAG'], ['sky', 'FULL_VERT', 'SKY_FRAG'], ['cell', 'FULL_VERT', 'CELL_FRAG'], ['screen', 'FULL_VERT', 'SCREEN_FRAG'], ['hero', 'HERO_VERT', 'HERO_FRAG'], ['mote', 'MOTE_VERT', 'MOTE_FRAG']].map(([k, v, f]) => [k, program(S[v], S[f])]));
+  progs = Object.fromEntries([['mesh', 'MESH_VERT', 'MESH_FRAG'], ['depth', 'DEPTH_VERT', 'DEPTH_FRAG'], ['sky', 'FULL_VERT', 'SKY_FRAG'], ['cell', 'FULL_VERT', 'CELL_FRAG'], ['screen', 'FULL_VERT', 'SCREEN_FRAG'], ['hero', 'HERO_VERT', 'HERO_FRAG'], ['mote', 'MOTE_VERT', 'MOTE_FRAG']].map(([k, v, f]) => [k, program(S[v], S[f])])); progs.effect = program(...effectShaders(SX, SY)); effects = mountEffects(gl);
 }
 /** Unduh satu area atau penghubung lalu letakkan di dunia. */
 async function load(name) {
@@ -204,12 +193,12 @@ function render() {
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); const ppu = fl / Math.max(1, view.now); let letter = 0.024; while (letter * ppu < 4.6 * Math.min(dpr, 1.5)) letter *= 1.25;
   const top = [player.x, player.y + 1.8, player.z], clear = (d) => (body.reach(top, d, 120) > 119 ? 1 : 0), open = air.a > 0 ? clear(MOON) : 0, day = air.b > 0 ? clear(SUN) : 0, roof = body.reach(top, [0, 1, 0], 90) > 89 ? 1 : 0.4; hero.moon = mix(hero.moon ?? open, open, 0.08); hero.sun = mix(hero.sun ?? day, day, 0.08); hero.sky = mix(hero.sky ?? roof, roof, 0.08);
   { const u = use(progs.hero); gl.uniform4fv(u.uBox, H0.box); gl.uniform4f(u.uEnv, hero.sky, hero.moon, hero.sun, ppu); gl.uniform1f(u.uFrame, frame); gl.uniform1f(u.uRange, H0.range); gl.uniform1f(u.uLetter, letter); gl.uniform3fv(u.uTint, hero.tint); gl.uniform1fv(u.uRow, hero.row); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
-  // Api, rune, debu kaca, cuaca
-  const c = Math.cos(look), s = Math.sin(look), [hx, hy, hz] = H0.heads.slice(frame * 3, frame * 3 + 3), tip = [player.x + hx * c + hz * s, player.y + hy, player.z - hx * s + hz * c];
-  { const u = use(progs.mote), draw = (kind, arg, n) => { gl.uniform2f(u.uKind, kind, arg); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n); }; gl.uniform1f(u.uPx, (4.5 * dpr) / h); gl.uniform3fv(u.uTip, tip); 
+  if (!reduced) effects(use(progs.effect), { hero, frame, at: [player.x, player.y, player.z], axes: a, time, letter });
+  // Api, debu kaca, cuaca
+  { const u = use(progs.mote), draw = (kind, arg, n) => { gl.uniform2f(u.uKind, kind, arg); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, n); }; gl.uniform1f(u.uPx, (4.5 * dpr) / h); 
     // Api yang dekat saja; urutannya tetap, supaya nyalanya tidak melompat. Cuaca menebal bersama bobot areanya, bisa dua sekaligus.
     const fires = [...pieces.values()].flatMap((q) => q.fires).map((f, i) => [Math.hypot(f[0] - player.x, f[2] - player.z), i, f]).filter((q) => q[0] < 260).sort((p, q) => p[0] - q[0]).slice(0, 32).sort((p, q) => p[1] - q[1]).map((q) => q[2]), all = new Float32Array(128); fires.forEach((f, i) => all.set(f, i * 4)); gl.uniform4fv(u.uAll, all); gl.uniform1f(u.uAmount, 1);
-    if (fires.length) draw(0, fires.length, fires.length * (coarse ? 50 : 85)); draw(1, 0, 70); if (Math.hypot(player.x, player.z) < 90) draw(2, 0, coarse ? 160 : 300);
+    if (fires.length) draw(0, fires.length, fires.length * (coarse ? 50 : 85)); if (Math.hypot(player.x, player.z) < 90) draw(2, 0, coarse ? 160 : 300);
     if (!reduced) moods.forEach((w, i) => { const k = smooth(0.06, 1, w) ** 1.15; if (k > 0.004) { gl.uniform1f(u.uAmount, k); draw(3, i + 1 === 3 ? 4 : i + 1 === 4 ? 3 : i + 1, Math.ceil((coarse ? 800 : 1500) * [5, 2.4, 1.6, 1.4][i] * k)); } }); }
   { // papan arah di dekat tokoh
     let best = null; for (const p of pieces.values()) for (const g of p.map.signs ?? []) { const d = Math.hypot(g.x - player.x, g.z - player.z); if (d < g.r && (!best || d < best[0])) best = [d, g, p.map.signs.filter((o) => o.x === g.x && o.z === g.z).map((o) => o.text)]; }
@@ -262,12 +251,13 @@ async function start() {
   if (!gl) throw new Error('WebGL 2 is not available.');
   const name = window.__map ?? new URLSearchParams(location.search).get('map') ?? 'nave', first = AREAS[name]; if (!first) throw new Error(`Unknown map: ${name}`);
   noShadow = texture(2, gl.DEPTH_COMPONENT16, 1, 1, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
-  [, hero] = await Promise.all([buildPrograms(), loadHero(), document.fonts.load('700 40px "JetBrains Mono"')]); await load(name);
-  buildAtlas(); const s = first.map.start; place({ ...s, x: s.x + first.at[0], z: s.z + first.at[1] }); view.pitch = (s.pitch ?? 6) * RAD; chart = mountChart(); size(); mood(); pave(999); camera(1);
+  [, hero] = await Promise.all([buildPrograms(), loadWorn(gl), document.fonts.load('700 40px "JetBrains Mono"')]); await load(name);
+  buildAtlas(); const s = first.map.start; place({ ...s, x: s.x + first.at[0], z: s.z + first.at[1] }); view.pitch = (s.pitch ?? 6) * RAD; chart = mountChart(); mountPicker(wear); size(); mood(); pave(999); camera(1);
   const order = [...Object.keys(AREAS), ...Object.keys(LINKS)].filter((n) => n !== name).sort((a, b) => { const d = (n) => Math.hypot((AREAS[n] ?? LINKS[n]).at[0] - player.x, (AREAS[n] ?? LINKS[n]).at[1] - player.z); return d(a) - d(b); });
   whole = (async () => { for (const n of order) await load(n).catch((e) => console.error(`${n}: ${e.message}`)); })();
   requestAnimationFrame((t) => { last = t; frame(t); $('loading').classList.add('done'); });
 }
 // Untuk pemeriksaan otomatis (check.mjs) dan gambar contoh.
-window.__open = { player, view, keys, pace, pieces, tiles, body, moods, air, AREAS, place, get whole() { return whole; }, land: worldLand, get here() { return here; }, get chart() { return chart; }, halt: () => (halted = true), get ready() { return $('loading').classList.contains('done'); }, set rush(v) { rush = v; }, go: (p) => (destination = p), step(n = 1, dt = 0.05) { size(); for (let i = 0; i < n; i++) { time += dt; update(dt); camera(dt); } mood(); pave(999); render(); chart.update({ x: player.x, z: player.z, face: player.face, yaw: view.yaw }); return { x: player.x, y: player.y, z: player.z, gait: player.gait, error: gl.getError() }; }, draw: () => { size(); mood(); pave(999); camera(0.001); render(); gl.finish(); }, get size() { return [canvas.width, canvas.height, target?.cols, target?.rows]; } };
+const wear = async (l) => { const was = hero; hero = await loadWorn(gl, l); was.dispose(); };
+window.__open = { get hero() { return hero; }, wear, player, view, keys, pace, pieces, tiles, body, moods, air, AREAS, place, get whole() { return whole; }, land: worldLand, get here() { return here; }, get chart() { return chart; }, halt: () => (halted = true), get ready() { return $('loading').classList.contains('done'); }, set rush(v) { rush = v; }, go: (p) => (destination = p), step(n = 1, dt = 0.05) { size(); for (let i = 0; i < n; i++) { time += dt; update(dt); camera(dt); } mood(); pave(999); render(); chart.update({ x: player.x, z: player.z, face: player.face, yaw: view.yaw }); return { x: player.x, y: player.y, z: player.z, gait: player.gait, error: gl.getError() }; }, draw: () => { size(); mood(); pave(999); camera(0.001); render(); gl.finish(); }, get size() { return [canvas.width, canvas.height, target?.cols, target?.rows]; } };
 start().catch(fail);

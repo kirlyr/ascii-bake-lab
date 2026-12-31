@@ -33,14 +33,14 @@ export function unpackLayer(buf) {
   return { header, data, start };
 }
 
-const RING = [3, 7, 12].flatMap((r) => Array.from({ length: 8 }, (_, i) => [Math.round(Math.cos(i * 0.785 + r) * r), Math.round(Math.sin(i * 0.785 + r) * r)]));
-/** Tumpuk layer: piksel terdekat menang, lalu AO dihitung dari depth gabungan. Hasilnya berbentuk sama dengan isi file .hero. */
-export function composeLayers(all) {
+const ringOf = (radii) => radii.flatMap((r) => Array.from({ length: 8 }, (_, i) => [Math.round(Math.cos(i * 0.785 + r) * r), Math.round(Math.sin(i * 0.785 + r) * r)]));
+/** Tumpuk layer: piksel terdekat menang, lalu AO dihitung dari depth gabungan. Hasilnya berbentuk sama dengan isi file .hero. radii = jangkauan AO dalam piksel. */
+export function composeLayers(all, radii = [3, 7, 12]) {
   const hidden = new Set(all.flatMap((l) => l.header.hides)), layers = all.filter((l) => !hidden.has(l.header.slot)), H = layers[0].header, n = H.frames;
   let x0 = 1e9, y0 = 1e9, x1 = 0, y1 = 0;
   for (const { header: { boxes: b } } of layers) for (let f = 0; f < n; f++) { const o = f * 4; if (!b[o + 2]) continue; x0 = Math.min(x0, b[o]); y0 = Math.min(y0, b[o + 1]); x1 = Math.max(x1, b[o] + b[o + 2]); y1 = Math.max(y1, b[o + 1] + b[o + 3]); }
   const w = x1 - x0, h = y1 - y0, out = new Uint8Array(w * h * n * 4), owner = new Uint8Array(w * h * n);
-  const low = new Uint8Array(w * h), ring = RING.map(([x, y]) => [x, y, y * w + x]);
+  const low = new Uint8Array(w * h), ring = ringOf(radii).map(([x, y]) => [x, y, y * w + x]);
   for (let f = 0; f < n; f++) {
     const at = f * w * h; low.fill(0);
     layers.forEach(({ header: { boxes: b }, data, start }, li) => {
