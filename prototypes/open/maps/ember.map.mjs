@@ -40,7 +40,6 @@ export default {
   cover: (x, z) => [HEAPS.some(([hx, hz, r]) => Math.hypot(x - hx, z - hz) < r * 0.8) ? M.ash : M.own1, 1],
   moon: [-0.52, 0.6, -0.6], moonlight: [1.02, 0.7, 0.52], ambient: [0.21, 0.13, 0.105],
   haze: `return vec3(.12,.055,.036)+vec3(.24,.085,.024)*smoothstep(-.3,1.,d.z);`,
-  skyline: `return .012+.03*vn(vec2(a*6.,2.))+.008*vn(vec2(a*27.,5.));`,
   base: { [M.own0]: [1, 0.34, 0.1], [M.own1]: [0.36, 0.32, 0.34], [M.ash]: [0.46, 0.42, 0.43], [M.iron]: [1.05, 0.7, 0.56] }, letters: { [M.own0]: 4, [M.own1]: 1, [M.ash]: 1 },
   // 24 = lahar yang mengalir pelan, 25 = kerak tanah dengan retakan menyala
   surface: `if(m==24){float a=vn(p.xz*.55+vec2(uTime*.05,0.)),b=vn(p.xz*1.7-uTime*.09);d=.3;glow+=mix(vec3(.55,.09,.015),vec3(1.7,.62,.12),smoothstep(.3,.75,a*.65+b*.35));}

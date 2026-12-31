@@ -99,6 +99,5 @@ export default {
     hue=mix(vec3(1.),vec3(.74,.92,.72),smoothstep(3.4,-.3,p.y)*smoothstep(.35,.65,vn(p.xz*.7+p.y)));
   }else if(m==24)d=.3;else if(m==25){d=.7;glow+=vec3(1.5,.72,.17)*(.8+.3*vn(p.xz*2.+p.y*3.));}`,
   // Timur: The Glass Nave. Utara: Stillbell Peak. Barat rendah, arah laut.
-  skyline: `float r=.02+.035*vn(vec2(a*5.,2.))*smoothstep(-1.2,-.4,cos(a+1.5708)*-1.+.2);float e=abs(a-1.5708);r=max(r,step(e,.075)*.10);r=max(r,step(abs(e-.06),.012)*.135);r=max(r,.15-abs(a-.35)*.4);return max(r,step(abs(a-.35),.008)*.2);`,
   haze: `return vec3(.075,.095,.125)+smoothstep(-.2,1.,d.z)*vec3(.06,.075,.095)+smoothstep(.2,1.,d.x)*vec3(.05,.045,.03);`,
 };

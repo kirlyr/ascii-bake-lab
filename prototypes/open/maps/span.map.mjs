@@ -29,6 +29,5 @@ export default {
     else if(m==14){float b=vn(vec2(p.y*.85+fbm(p.xz*.12)*4.,(p.x+p.z)*.09)),c=vn(vec2((p.x-p.z)*.7,p.y*.16));d=.42+.55*b+.4*c;hue=vec3(1.02,1.05,1.12);if(n.y>.45&&b>.62){d=1.05;hue=vec3(1.15,1.22,1.32);}}
     else if(m>=2&&m<=4&&n.y>.6){float s=smoothstep(.34,.62,fbm(p.xz*.5+p.y*.3)+(m==2?-.12:.06));d=mix(d,1.,s);hue=mix(hue,vec3(1.14,1.22,1.34),s);}`,
   // Menara Stillbell yang terbelah, kecil di atas punggung gunung utara; arah lain hanya bukit rendah.
-  skyline: `float r=.02+.03*vn(vec2(a*5.,1.))+.012*vn(vec2(a*23.,4.)),q=abs(a-.12);r=max(r,.085-q*.2+.02*vn(vec2(a*34.,8.)));return max(r,max(step(abs(a-.108),.008)*.21,step(abs(a-.134),.006)*.185));`,
   haze: `float n=smoothstep(.2,1.,-d.z);return vec3(.15,.185,.25)+n*vec3(.09,.125,.18)+smoothstep(.3,1.,d.z)*vec3(.05,.04,.03);`,
 };

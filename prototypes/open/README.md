@@ -3,16 +3,26 @@
 Dunia 3D sungguhan yang digambar langsung sebagai huruf (WebGL 2, tanpa Three.js di browser). Kamera berputar bebas, tokoh bisa berjalan
 dan berlari ke mana saja. Renderer, kamera, gerakan, dan tokoh ada di sini dan dipakai semua peta; satu peta hanya berisi bentuk dan data.
 
-- Buka: `npm run dev` lalu `/prototypes/open/?map=nave`
+Semua area berada di **satu daratan** tanpa pergantian peta. `world.mjs` menetapkan letak area, jalan, tinggi tanah, dan bobot suasana
+(`weights`): langit, kabut, cahaya, tanah, dan cuaca bercampur menurut letak tokoh, jadi hujan, salju, pasir, dan abu datang pelan-pelan.
+Tanah di antara area dibuat saat bermain (`makeTile` di main.mjs). Peta dunia (tombol M) dan kompas: `chart.mjs`, `compass.mjs`.
+
+- Buka: `npm run dev` lalu `/prototypes/open/` (`?map=rainhold` = mulai di Rainhold)
 - Susun mesh: `node prototypes/open/build.mjs <nama>` (beberapa detik)
 - Gambar periksa: `node prototypes/open/shot.cjs <nama> /tmp/a '[{"at":[0,120],"yaw":0,"dist":12,"pitch":4}]'` (yaw kamera: 0 = melihat ke utara, 90 = timur)
 - Periksa: `node prototypes/open/check.mjs <nama>`
+- Periksa semua jalan antararea, pergi dan pulang: `node prototypes/open/journey.mjs [area]`
 - Bake tokoh: `node prototypes/open/roam-cli.mjs` → `roam.hero`
 
 ## Menambah peta: tiga file di `maps/`, file inti tidak diubah
 
-Tiap peta punya koordinat sendiri: titik tengah (0, 0), x ke timur, z ke selatan, y ke atas. Tokoh 2,75 unit. Peta bersambung lewat
-kabut di tepi bundar (`LINKS` di main.mjs): keluar ke arah barat = tiba di tepi timur peta sebelah. Sisakan tanah kosong di tepi itu.
+Tiap peta punya koordinat sendiri: titik tengah (0, 0), x ke timur, z ke selatan, y ke atas. Tokoh 2,75 unit. Letaknya di
+dunia ada di `AREAS`. Yang menerima koordinat lokal: `land`, `cover`, dan `p` di `surface`. Bulan sama untuk semua area; The Buried Reach
+memakai matahari (`moon` miliknya). Setelah `land`, jalan, atau letak area berubah, susun ulang mesh-nya.
+
+Penghubung (`LINKS`, contoh `maps/westway.*`) hanya berisi benda: `<nama>.map.mjs` = `{ title, ground, signs }`. `ground` = GLSL seperti `surface`
+untuk tanah liar di sekitarnya, dengan `p` koordinat dunia, `k` = jarak ke tepi jalan, `wet` = bobot area tujuan (0..1).
+`signs` = tulisan papan arah yang muncul saat tokoh dekat.
 
 ### `<nama>.map.mjs`: data saat bermain, tanpa Three.js
 ```js
@@ -32,7 +42,6 @@ export default {
   base: { 24: [1, 0.5, 0.2] },           // opsional: warna dasar bahan (menimpa atau baru)
   letters: { 24: 4 },                    // opsional: baris huruf bahan (0 dinding, 1 tanah, 2 kayu, 3 kain, 4 batu halus, 5 logam mengilap, 6 besi, 8 daun, 9 air, 10 rumput)
   surface: `if(m==24){float c=smoothstep(.06,.0,abs(vn(p.xz*.4)-.5));d=.4;glow+=vec3(1.6,.5,.1)*c;}`,
-  skyline: `float r=.02;return r;`,      // opsional, isi fungsi float skyline(float a): tinggi siluet cakrawala, a = 0 utara, + ke timur
   haze: `return vec3(.09,.10,.12);`,     // opsional, isi fungsi vec3 haze(vec3 d): warna kabut menurut arah pandang d
 };
 ```
