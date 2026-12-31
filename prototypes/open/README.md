@@ -67,3 +67,16 @@ export default {
 - Sisi belakang segitiga dibuang, jadi muka harus menghadap ke luar dan bangunan punya semua sisi.
 - Bayangan bulan dihitung saat bermain, cahaya langit dan api saat menyusun. Sampai 4 api terdekat menyala sekaligus.
 - Kabut menutup penuh sekitar 350 unit. Bangunan raksasa boleh berdiri di luar `edge`, asal masih di dalam ±255.
+
+## Suara
+
+`sound.mjs` = cuaca, api, langkah kaki, dan musik. Semuanya dihitung browser (Web Audio): tanpa berkas unduhan, tanpa lisensi pihak lain. Bawaannya mati;
+AudioContext baru dibuat setelah tombol Sound ditekan. Bahan bunyi ada di `sound/buffers.mjs`, musik di `sound/score.mjs`.
+
+```js
+const sound = mountSound();
+sound.update({ x, y, z, yaw, moods, gait, phase, fires }); // tiap gambar; moods = weights(x, z), phase = player.phase, fires = [[x, y, z, besar]] terdekat (paling banyak 4)
+```
+- Cuaca mengikuti `moods`, jadi berubah pelan seperti gambarnya. Jenis langkah dipilih `groundAt` (batu, kerikil, rumput, salju, pasir, abu, basah).
+- Musik: satu tema (`THEME`). The Glass Nave memainkannya utuh, tipis, dan teredam dari luar temboknya. Wilayah lain hanya sepotong lalu diam lama; di jalan tanpa musik.
+- Menilai tanpa dunia 3D: `npm run dev` lalu `/prototypes/open/listen.html` (geser penanda di peta, atur keras tiap lapisan).
