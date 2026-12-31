@@ -321,5 +321,5 @@ void main(){float id=float(gl_InstanceID),t=uTime;vec2 c=vec2(float(gl_VertexID&
   float d=length(p-uEye);if(uKind.x>2.5&&(d<3.5||(uKind.y<3.5&&length(p.xz-uHero.xz)<uDry)))p.y=-900.;if(uKind.x<.5)vC*=mix(1.,.45,smoothstep(120.,320.,d));z=max(z,d*uLens.y*2.*uPx);vD=d;gl_Position=uVP*vec4(p+uRight*(c.x-.5)*z+uUp*(c.y-.5)*z*1.6,1.);}`;
 const MOTE_FRAG = `${COMMON}uniform sampler2D uAtlas;uniform highp usampler2D uG;uniform vec4 uView;in vec2 vUv;in vec3 vC;flat in vec2 vG;in float vD;out vec4 o;
 void main(){ivec2 g=ivec2((gl_FragCoord.xy+uView.xy)/uView.zw*vec2(${SX}.,${SY}.));if(dec(open4(texelFetch(uG,g,0).g).ba)<vD-.9)discard;float k=texture(uAtlas,vec2(vG.x+vUv.x,vG.y+1.-vUv.y)/vec2(32.,16.)).r;o=vec4(vC*k,k*.6);}`;
-return { ROSE_FRAG, HAZE_FRAG, GLASS_FRAG, MESH_VERT, meshFrag, DEPTH_VERT, DEPTH_FRAG, FULL_VERT, SKY_FRAG, CELL_FRAG, SCREEN_FRAG, PLAIN_FRAG, HERO_VERT, HERO_FRAG, MOTE_VERT, MOTE_FRAG, grassVert, GRASS_FRAG, SPLASH_VERT };
+return { ROSE_FRAG, HAZE_FRAG, GLASS_FRAG, MESH_VERT, meshFrag, DEPTH_VERT, DEPTH_FRAG, FULL_VERT, SKY_FRAG, CELL_FRAG, SCREEN_FRAG, PLAIN_FRAG, HERO_VERT, HERO_FRAG, MOTE_VERT, MOTE_FRAG, grassVert, GRASS_FRAG, SPLASH_VERT, COMMON, PLACE, PACKED, PACK };
 }

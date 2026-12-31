@@ -89,6 +89,10 @@ export default {
   places: [['gate', 0, 13.5], ['plaza', 3.2, -3], ['east gate', 27, -4], ['north postern', -15, -28], ['south breach', 15, 13.5], ['west breach', -27, 5], ['quest board', 6, 0.3], ['tavern', -10, -5.4], ['library', 0, -13.4], ['map table', 0, -16.6], ['great wall arch', 6, -70], ['behind the great wall', 8, -90], ['maker\'s gate', 66, 30], ['raven tower', 10.6, -13.8], ['reservoir', -62, 18]],
   moon: [0.13, 0.66, -0.74], moonlight: [0.68, 0.76, 0.96], ambient: [0.36, 0.41, 0.50], fog: 1.15,
   weather: 'rain',
+  creatures: [ // gagak: alun-alun, luar gerbang, dan menara raven
+    { kind: 'crow', n: 7, ground: [-2.2, 0.8, 2.6], perches: [[7, 1, 3.08], [13, -16, 14], [9.6, 7.4, 6.02], [21, 5.5, 6.02], [21.3, -11.6, 6.02], [-14, -5, 7.88], [-19.5, 6.5, 6.02], [-6.5, 3, 2.7], [5.35, 11.3, 11.67], [-5.35, 11.3, 11.67], [-20.5, -15.5, 6]] },
+    { kind: 'crow', n: 6, ground: [4, 25, 4], perches: [[4.2, 15.6, 11.67], [-4.2, 15.6, 11.67], [-24.9, -25.9, 13.77], [-19.5, 6.5, 6.02]] }, { kind: 'crow', n: 3, circle: [0, 3, 9, 19] },
+  ],
   base: { 24: [0.05, 0.05, 0.06], 25: [1, 0.66, 0.28], 26: [1.4, 1.27, 0.98], 27: [0.8, 0.9, 1.05] }, letters: { 24: 0, 25: 4, 26: 4, 27: 9 }, // 24 = lubang gelap, 25 = jendela menyala, 26 = kertas, 27 = air terjun
   surface: `if(m==11&&n.y>.8){
     ${ROAD_GLSL}float wet=1.;vec2 w=p.xz-vec2(430.,0.);${RAIN_GROUND}
