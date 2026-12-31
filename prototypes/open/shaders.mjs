@@ -34,6 +34,7 @@ uniform vec4 uMood;uniform vec3 uZenith,uClouds,uMoonCol,uSunCol;uniform vec2 uA
 uniform vec2 uLens;   // tangen setengah sudut pandang x, y
 uniform sampler2DShadow uShadow,uShadowB,uShadowS;uniform int uLook;/* 0 huruf, 1 polos, 2 blueprint */ uniform float uCut,uCalm;/* 1 = mode tenang */
 vec4 gW;
+#define MANY(n) (n+min(uLook,0))/* selalu n, tetapi compiler Windows (FXC) tidak tahu, jadi ia tidak menjabarkan perulangannya: jauh lebih cepat dikompilasi */
 float h21(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float h31(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
 float vn(vec2 p){vec2 i=floor(p),f=p-i;return textureLod(uNoise,(i+f*f*(3.-2.*f)+.5)/256.,0.).r;}/* kisi h21 sudah jadi tekstur (noise() di bawah): jauh lebih cepat dikompilasi */
@@ -117,7 +118,7 @@ float mist(vec3 p){return (1.-exp(-max(0.,length(p-uEye)-24.)*.0088*uAir.y))*mix
 vec3 fog(vec3 c,vec3 p){return mix(c,haze(normalize(p-uEye))*.72,mist(p));}
 vec3 shaft(vec3 p){ // cahaya kaca di udara aula
   if(dot(uEye.xz,uEye.xz)>4e4)return vec3(0.);vec3 v=p-uEye;float s0=0.,s1=1.;vec3 lo=vec3(-60.,0.,-16.),hi=vec3(60.,130.,106.),k=1./(v+1e-5),a=(lo-uEye)*k,b=(hi-uEye)*k,mn=min(a,b),mx=max(a,b);s0=max(s0,max(mn.x,max(mn.y,mn.z)));s1=min(s1,min(mx.x,min(mx.y,mx.z)));if(s0>=s1)return vec3(0.);
-  vec3 c=vec3(0.);for(int i=0;i<7;i++){vec3 q=uEye+v*mix(s0,s1,(float(i)+.5)/7.);float t=(-16.7-q.z)/uMoon.z;vec4 g=pane((q+uMoon*t).xy);c+=g.rgb*2.*g.a*exp(-(q.z+16.)*.016);}
+  vec3 c=vec3(0.);for(int i=0;i<MANY(7);i++){vec3 q=uEye+v*mix(s0,s1,(float(i)+.5)/7.);float t=(-16.7-q.z)/uMoon.z;vec4 g=pane((q+uMoon*t).xy);c+=g.rgb*2.*g.a*exp(-(q.z+16.)*.016);}
   return c/7.*min(1.,length(v)*(s1-s0)/60.)*.62;
 }
 `;
@@ -134,8 +135,10 @@ void main(){vP=aP/128.+uAt;vK=aK*42.-2.;vN=aN;vL=aL;vM=int(aM.x+.5);vT=aM.y/255.
 const ground = (own) => `float fbm(vec2 p){return vn(p)*.55+vn(p*2.3+7.)*.3+vn(p*5.1+3.)*.15;}
 int gArea;float gK;/* tempat dan jarak ke jalan titik yang sedang dihitung; di file peta ditulis uArea dan vK */
 #define SURF inout int m,vec3 p,inout vec3 n,float dist,float px,inout float d,inout vec3 hue,inout vec3 glow
+${areas.filter((a) => a.id === own && a.map.shared).map((a) => a.map.shared.setup).join('')}
 ${areas.filter((a) => a.id === own).map((a) => `void surf(SURF){float wet=1.;${(a.map.surface ?? '').replace(/\buArea\b/g, 'gArea').replace(/\bvK\b/g, 'gK')}}`).join('\n')}
 ${links.filter((l) => l.to === own).map((l) => `void link(SURF,float k,float wet){${l.map?.ground ?? ''}}`).join('\n')}
+${areas.filter((a) => a.id === own && a.map.shared).map((a) => `void shared(SURF){${a.map.shared.draw}}`).join('')}
 /** Tanah: batu halus, rumput kering, dan sisa lantai batu di sekitar bangunan */
 void soil(SURF,int where){
     float a=fbm(p.xz*.11),b=fbm(p.xz*.9+20.),g=smoothstep(.44,.64,a+(vn(p.xz*3.1)-.5)*.16+(h21(floor(p.xz*6.))-.5)*.07)*smoothstep(.6,.9,n.y),near=where==0?smoothstep(26.,4.,length(vec2(max(0.,abs(p.x)-70.),max(0.,max(-20.-p.z,p.z-128.))))):0.;
@@ -149,7 +152,7 @@ void soil(SURF,int where){
 void roads(SURF,float k){
   float e=k+(vn(p.xz*.8)-.5)*1.1,far=1.-rest(gW);if(e>1.||n.y<.8)return;float t=smoothstep(.5,-.5,e)*smoothstep(.55,.30,far+(vn(p.xz*.45)-.5)*.3);if(t<.02)return;
   if(t>.4)m=1;hue=mix(hue,vec3(1.12,1.04,.94),t);d=mix(d,.62+.30*vn(p.xz*1.3),t);
-  vec2 g=p.xz*2.9,c=floor(g),id=c;float a=9.,b=9.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 o=c+vec2(x,y),q=o+.5+(vec2(h21(o),h21(o+9.))-.5)*.8;float r=length(g-q);if(r<a){b=a;a=r;id=o;}else b=min(b,r);}
+  vec2 g=p.xz*2.9,c=floor(g),id=c;float a=9.,b=9.;for(int y=-1;y<=MANY(1);y++)for(int x=-1;x<=MANY(1);x++){vec2 o=c+vec2(x,y),q=o+.5+(vec2(h21(o),h21(o+9.))-.5)*.8;float r=length(g-q);if(r<a){b=a;a=r;id=o;}else b=min(b,r);}
   float h=h21(id+31.),q=h21(id+5.),on=step(h,.36*t)*mix(smoothstep(.04,.16,b-a),.8,smoothstep(.05,.2,px));vec3 v=q<.42?vec3(1.15,.68,.25):q<.68?vec3(.24,.42,1.1):q<.84?vec3(.95,.18,.12):vec3(1.,.92,.74);
   hue=mix(hue,v*1.05,on);d=mix(d,.85,on);glow+=v*on*(.05+.08*h21(id+17.));
 }
@@ -165,6 +168,7 @@ void lay(SURF,int where,vec3 at,float k,inout int area){
   if(on){surf(m,q,n,dist,px,d,hue,glow);d*=dim;glow*=lit;}` : ''}
   if(k<39.)roads(m,p,n,dist,px,d,hue,glow,k);
   ${links.some((l) => l.to === own && l.map?.ground) ? `if(where==5&&gW.${W[own - 1]}>0.)link(m,p,n,dist,px,d,hue,glow,k,gW.${W[own - 1]});` : ''}
+  ${of(own).map.shared ? `if(${of(own).map.shared.when})shared(m,p,n,dist,px,d,hue,glow);` : ''}
   ${of(own).map.way ? `if((where==5?k<6.:where==${own})&&n.y>.7&&(m==1||m==11||(m>=16&&m<=18)||m==25))way(m,p,n,dist,px,d,hue,glow,where,p.xz);` : ''}
 }
 /** Riak air hujan: lingkaran yang melebar di tempat acak. */

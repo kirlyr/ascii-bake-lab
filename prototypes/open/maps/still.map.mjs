@@ -24,11 +24,9 @@ export function land(x, z) {
   return climb + roll + bowl + smooth(126, 184, r) * gate * (22 + ridge(x * 0.02 + 9, z * 0.022) * 84);
 }
 const cover = (x, z) => { const e = 0.8, up = 1 / Math.hypot(1, (land(x + e, z) - land(x - e, z)) / (2 * e), (land(x, z + e) - land(x, z - e)) / (2 * e)); return up > 0.74 + (vn(x * 0.3, z * 0.3) - 0.5) * 0.16 ? [M.own0, 1] : [M.rock, 1]; };
-/** Bahan 24 = salju di sini, 26 = batu menara, 27 = perunggu lonceng. snow dan trail = GLSL bersama dari span.map.mjs. */
-const FROM_SPAN = 'vec2(100.,-325.)'; // letak terhadap The Broken Span: corak saljunya bersambung
-const joined = (glsl) => glsl.replace(/\bp\.xz/g, `(p.xz+${FROM_SPAN})`);
-export const surface = (snow, trail) => `if(m==24){m=16;${joined(snow)}float k=9.;vec2 w=p.xz;vec4 W[${WAYS.length}]=vec4[](${WAYS.map((v) => `vec4(${v.map((n) => n.toFixed(1)).join()})`).join()});for(int i=0;i<${WAYS.length};i++){vec2 a=W[i].zw-W[i].xy,b=w-W[i].xy;k=min(k,length(b-a*clamp(dot(b,a)/dot(a,a),0.,1.))-1.9);}${joined(trail)}}
-    else if(m==26){m=3;vec2 q=abs(n.y)>.6?p.xz:vec2(dot(p.xz,normalize(vec2(n.z,-n.x)+1e-5)),p.y);vec2 s=vec2(12.5,6.);float o=floor(q.y/s.y);q.x+=mod(o,2.)*s.x*.5+h21(vec2(o,3.))*2.;vec2 id=vec2(floor(q.x/s.x),o),r=fract(q/s);float e=min(min(r.x,1.-r.x)*s.x,min(r.y,1.-r.y)*s.y);
+/** Bahan 24 = salju di sini, 26 = batu menara, 27 = perunggu lonceng. Saljunya digambar span.map.mjs. */
+export const FROM_SPAN = 'vec2(100.,-325.)'; // letak terhadap The Broken Span: corak saljunya bersambung
+export const surface = `if(m==26){m=3;vec2 q=abs(n.y)>.6?p.xz:vec2(dot(p.xz,normalize(vec2(n.z,-n.x)+1e-5)),p.y);vec2 s=vec2(12.5,6.);float o=floor(q.y/s.y);q.x+=mod(o,2.)*s.x*.5+h21(vec2(o,3.))*2.;vec2 id=vec2(floor(q.x/s.x),o),r=fract(q/s);float e=min(min(r.x,1.-r.x)*s.x,min(r.y,1.-r.y)*s.y);
       d=(.66+.44*h21(id))*mix(.16,1.,smoothstep(.12,.42+px*1.4,e))*(.62+.62*fbm(q*vec2(.10,.022)))*(.86+.24*fbm(q*.6));hue=vec3(.92,.86,.90);glow=vec3(.034,.030,.040)*d*(.5+max(0.,n.z)+.3*abs(n.x))*smoothstep(-60.,170.,p.y);
       if(n.y>.6){float t=smoothstep(.30,.55,fbm(p.xz*.4+p.y*.3));d=mix(d,1.,t);hue=mix(hue,vec3(1.14,1.22,1.34),t);}}
     else if(m==27){m=20;float a=fbm(vec2(p.x+p.z,p.y*.4)*.16),g=smoothstep(.55,.75,fbm(p.zy*.21+4.));d=.36+.95*a+.2*vn(p.xy*2.)*smoothstep(.4,.08,px);hue=mix(vec3(1.15,1.02,.82),vec3(.52,.82,.78),g*.6);glow=vec3(.085,.058,.018)*d;if(n.y>.84){float t=smoothstep(.84,.97,n.y+(fbm(p.xz*.3)-.5)*.3);if(t>.5){m=16;d=.62;hue=vec3(.80,.84,.92);}}}`;

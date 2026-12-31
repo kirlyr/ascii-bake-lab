@@ -99,17 +99,18 @@ const paintHaze = () => { const key = moods.map((v) => v.toFixed(3)).join(); if 
 async function buildPrograms(first) {
   const links = await Promise.all(Object.entries(LINKS).map(async ([name, l]) => ({ ...l, to: AREAS[l.to].id, map: MAPS[`./maps/${name}.map.mjs`] ? (await MAPS[`./maps/${name}.map.mjs`]()).default : null }))); S = shaders({ areas: [...MAIN, ...KIN], fade: FADE, links });
   { const t = texture(11, gl.R8, 256, 256, gl.LINEAR); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 256, gl.RED, gl.UNSIGNED_BYTE, noise()); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.REPEAT); bind(11, t); hazeMap = texture(12, gl.RGBA8, HAZE_W, HAZE_H, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); }
-  const basic = brew(0), local = brew(first);
+  const basic = step(brew(0)); brew(first);
   progs = Object.fromEntries(await Promise.all(Object.entries({ glass: [S.MESH_VERT, S.GLASS_FRAG], depth: [S.DEPTH_VERT, S.DEPTH_FRAG], sky: [S.FULL_VERT, S.SKY_FRAG], haze: [S.FULL_VERT, S.HAZE_FRAG], cell: [S.FULL_VERT, S.CELL_FRAG], screen: [S.FULL_VERT, S.SCREEN_FRAG], plain: [S.FULL_VERT, S.PLAIN_FRAG], hero: [S.HERO_VERT, S.HERO_FRAG], mote: [S.MOTE_VERT, S.MOTE_FRAG], splash: [S.SPLASH_VERT, S.MOTE_FRAG], rose: [S.FULL_VERT, S.ROSE_FRAG], effect: effectShaders(SX, SY), creature: creatureShaders(S) }).map(async ([k, l]) => [k, await step(program(...l))])));
   const rose = texture(10, gl.RGBA8, 256, 256, gl.LINEAR); bind(10, null); paint(progs.rose, rose, 256, 256); bind(10, rose);
-  effects = mountEffects(gl); await basic; await Promise.race([local, pause(4000)]);
+  effects = mountEffects(gl); await basic;
 }
 /** Unduh satu area atau penghubung lalu letakkan di dunia. */
+let built; // selesai saat program dasar siap dipakai
 const meshOf = async (name) => gunzip(await MESH[`./maps/${name}.mesh`]());
 async function load(name, file = meshOf(name)) {
   if (pieces.has(name)) return; const area = AREAS[name], { at } = area ?? LINKS[name], m = area ? area.map : (await MAPS[`./maps/${name}.map.mjs`]()).default, raw = await loadMesh(file); await pause(30);
   const L = { name, at, map: m, area: area ? area.id : 6, vao: raw.vao, indices: raw.indices, soil: raw.soil, groups: raw.groups, range: raw.range, sunny: name === 'reach', base: bases(m), fires: raw.fires.map(([x, y, z, k]) => [x + at[0], y, z + at[1], k]) };
-  body.add(raw.solid, at); await pause(30); Object.assign(L, drawShadow(L)); pieces.set(name, L); casters.clear();
+  body.add(raw.solid, at); await built; Object.assign(L, drawShadow(L)); pieces.set(name, L); casters.clear();
 }
 /** Wilayah lain diunduh saat didekati: sedikit sebelum jaraknya cukup dekat untuk terlihat. Satu per satu, yang terdekat dulu. */
 let busy = false; const later = new Map();
@@ -335,18 +336,28 @@ canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); fail('c
 const place = ({ x, z, y, yaw }) => { Object.assign(player, { x, z, air: false, fall: 0, land: 0 }); player.y = body.ground(x, z, y ?? worldLand(x, z) + 0.6); if (yaw !== undefined) { player.face = yaw * RAD; view.yaw = Math.PI - yaw * RAD; } view.focus = [x, player.y + EYE, z]; view.now = view.dist; };
 let whole = null; // untuk pemeriksaan: muat seluruh dunia sekarang
 const everything = async () => { for (const n of [...Object.keys(AREAS), ...Object.keys(LINKS)]) { while (busy) await pause(20); if (has(n)) await load(n); } for (const a of Object.values(AREAS)) await brew(a.id); };
+/** Lama tiap tahap pembukaan (ms), untuk diukur di komputer sungguhan: __open.log. */
+const log = {}, mark = (k) => { log[k] = Math.round(performance.now()); };
+/** Tunggu gambar benar-benar jadi tanpa membekukan halaman. */
+async function shown() { const f = gl.fenceSync(gl.SYNC_GPU_COMMANDS_COMPLETE, 0), until = performance.now() + 20000; gl.flush(); do await pause(16); while (gl.getSyncParameter(f, gl.SYNC_STATUS) !== gl.SIGNALED && !gl.isContextLost() && performance.now() < until); gl.deleteSync(f); }
 async function start() {
   if (!gl) throw new Error('WebGL 2 is not available.');
   const name = window.__map ?? new URLSearchParams(location.search).get('map') ?? 'rainhold', first = AREAS[name]; if (!first) throw new Error(`Unknown map: ${name}`);
   noShadow = texture(2, gl.DEPTH_COMPONENT16, 1, 1, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
   watch((k) => { $('level0').style.width = `${Math.round(k * 100)}%`; $('news').textContent = `${first.map.title} is coming into view… ${Math.round(k * 100)}%`; });
-  const file = meshOf(name); file.catch(() => {}); // peta, tokoh, dan program disiapkan bersamaan
-  [, hero] = await Promise.all([buildPrograms(first.id), loadWorn(gl), document.fonts.load('700 40px "JetBrains Mono"')]); await load(name, file); watch(null);
-  buildAtlas(); const s = first.map.start; place({ ...s, x: s.x + first.at[0], z: s.z + first.at[1] }); view.pitch = (s.pitch ?? 6) * RAD; chart = mountChart(); survey = mountSurvey({ body, land: worldLand, player, go: (x, z, y) => place({ x, z, y }) }); mountPicker(wear); size(); mood(); pave(999); plant(999); camera(1);
+  // Semuanya disiapkan bersamaan: peta, tokoh, tanah, dan program. Pekerjaan di halaman dicicil, supaya persentasenya terus bergerak.
+  const s = first.map.start, at = { x: s.x + first.at[0], z: s.z + first.at[1] }; Object.assign(player, at); mark('start');
+  const little = async (work, list) => { for (let n = -1; n !== list.size;) { n = list.size; work(1); await pause(0); } };
+  built = buildPrograms(first.id).then(() => mark('programs')); built.catch(() => {});
+  const dressed = loadWorn(gl).then((h) => { hero = h; mark('hero'); }), landed = load(name).then(() => mark('map')), font = document.fonts.load('700 40px "JetBrains Mono"');
+  const soil = little(pave, tiles).then(() => mark('ground')), sown = Promise.all([landed, soil]).then(() => { place({ ...s, ...at }); return little(plant, cells); }).then(() => mark('grass')), own = built.then(() => Promise.race([brew(first.id).then(() => mark('own program')), pause(4000)]));
+  await Promise.all([built, dressed, font, ...[landed, soil, sown, own].map(step)]);
+  buildAtlas(); view.pitch = (s.pitch ?? 6) * RAD; chart = mountChart(); survey = mountSurvey({ body, land: worldLand, player, go: (x, z, y) => place({ x, z, y }) }); mountPicker(wear); size(); mood(); pave(999); plant(999); camera(1);
   creatures = mountCreatures(gl, { maps: Object.entries(AREAS).map(([n, a]) => ({ name: n, ...a })), has: (n) => pieces.has(n), body, land: worldLand, still: reduced });
-  requestAnimationFrame((t) => { last = t; frame(t); gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, new Uint8Array(4)); /* tunggu gambar pertama benar-benar jadi */ $('loading').classList.add('done'); hero.finish(); });
+  render(); mark('first picture sent'); await step(shown()); mark('first picture'); watch(null);
+  requestAnimationFrame((t) => { last = t; frame(t); $('loading').classList.add('done'); hero.finish(); });
 }
 // Untuk pemeriksaan otomatis (check.mjs) dan gambar contoh.
 const wear = async (l) => { const was = hero; hero = await loadWorn(gl, l); was.dispose(); hero.finish(); };
-window.__open = { get creatures() { return creatures; }, get survey() { return survey; }, get hero() { return hero; }, wear, player, view, keys, pace, pieces, tiles, body, moods, air, AREAS, place, get whole() { return (whole ??= everything()); }, land: worldLand, get here() { return here; }, get chart() { return chart; }, halt: () => (halted = true), get ready() { return $('loading').classList.contains('done'); }, set rush(v) { rush = v; }, go: (p) => (destination = p), step(n = 1, dt = 0.05) { size(); for (let i = 0; i < n; i++) { time += dt; update(dt); camera(dt); } mood(); pave(999); plant(999); render(); chart.update({ x: player.x, z: player.z, face: player.face, yaw: view.yaw }); return { x: player.x, y: player.y, z: player.z, gait: player.gait, error: gl.getError() }; }, letters: () => { const { cols, rows, cells, flip } = target, a = new Uint8Array(cols * rows * 4), k = new Uint8Array(cols * rows * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, cells[flip]); gl.readBuffer(gl.COLOR_ATTACHMENT1); gl.readPixels(0, 0, cols, rows, gl.RGBA, gl.UNSIGNED_BYTE, a); gl.readBuffer(gl.COLOR_ATTACHMENT0); gl.readPixels(0, 0, cols, rows, gl.RGBA, gl.UNSIGNED_BYTE, k); gl.bindFramebuffer(gl.FRAMEBUFFER, null); return { cols, rows, glyph: a, ink: k, base: prevBase }; }, set calm(v) { setCalm(v); }, draw: () => { size(); mood(); pave(999); plant(999); camera(0.001); render(); gl.finish(); }, get size() { return [canvas.width, canvas.height, target?.cols, target?.rows]; } };
+window.__open = { log, get creatures() { return creatures; }, get survey() { return survey; }, get hero() { return hero; }, wear, player, view, keys, pace, pieces, tiles, body, moods, air, AREAS, place, get whole() { return (whole ??= everything()); }, land: worldLand, get here() { return here; }, get chart() { return chart; }, halt: () => (halted = true), get ready() { return $('loading').classList.contains('done'); }, set rush(v) { rush = v; }, go: (p) => (destination = p), step(n = 1, dt = 0.05) { size(); for (let i = 0; i < n; i++) { time += dt; update(dt); camera(dt); } mood(); pave(999); plant(999); render(); chart.update({ x: player.x, z: player.z, face: player.face, yaw: view.yaw }); return { x: player.x, y: player.y, z: player.z, gait: player.gait, error: gl.getError() }; }, letters: () => { const { cols, rows, cells, flip } = target, a = new Uint8Array(cols * rows * 4), k = new Uint8Array(cols * rows * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, cells[flip]); gl.readBuffer(gl.COLOR_ATTACHMENT1); gl.readPixels(0, 0, cols, rows, gl.RGBA, gl.UNSIGNED_BYTE, a); gl.readBuffer(gl.COLOR_ATTACHMENT0); gl.readPixels(0, 0, cols, rows, gl.RGBA, gl.UNSIGNED_BYTE, k); gl.bindFramebuffer(gl.FRAMEBUFFER, null); return { cols, rows, glyph: a, ink: k, base: prevBase }; }, set calm(v) { setCalm(v); }, draw: () => { size(); mood(); pave(999); plant(999); camera(0.001); render(); gl.finish(); }, get size() { return [canvas.width, canvas.height, target?.cols, target?.rows]; } };
 start().catch(fail);

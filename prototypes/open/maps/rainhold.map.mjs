@@ -32,7 +32,7 @@ function toSegment(x, z, [ax, az], [bx, bz]) {
 /** Jarak ke tepi jalan: negatif = di atas jalan. */
 export function pathMask(x, z) {
   let d = Math.hypot(x / 1.2, z + 26) - 4.6; // alun-alun
-  for (const [w, ...p] of ROADS) for (let i = 1; i < p.length; i++) d = Math.min(d, toSegment(x, z, p[i - 1], p[i]) - w);
+  for (const [w, ...p] of ROADS) for (let i = 1; i < p.length; i++) { const [ax, az] = p[i - 1], [bx, bz] = p[i], far = d + w; if (Math.min(ax, bx) - x > far || x - Math.max(ax, bx) > far || Math.min(az, bz) - z > far || z - Math.max(az, bz) > far) continue; d = Math.min(d, toSegment(x, z, p[i - 1], p[i]) - w); } // ruas yang pasti lebih jauh dilewati
   return d + (noise(x * 0.9, z * 0.9) - 0.5) * 0.9;
 }
 /** < 1 = di dalam waduk. */
@@ -54,10 +54,10 @@ const ROAD_GLSL = `float k=length(vec2(p.x/1.2,p.z+${(26 - OZ).toFixed(2)}))-4.6
  * Tanah basah, dipakai juga oleh jalan ke Rainhold (westway.map.mjs) supaya polanya menyambung. Membaca w = letak di dunia, k = jarak ke tepi
  * jalan, s = panjang sepanjang jalan, town = di dalam tembok (lantai batu), wet = 0 kering .. 1 hujan deras. Di luar tembok jalannya papan kayu basah. Urutannya: rumput mengambil alih kerikil, lalu genangan membesar dan beriak.
  */
-export const RAIN_GROUND = `
+const RAIN_GROUND = `
     float e=k+(vn(w*.9)-.5)*1.1,grow=smoothstep(.06,.5,wet+(vn(w*.13+40.)-.5)*.6*min(1.,wet*5.)*(1.-wet));
     if(town){if(e<0.){if(grow>.5){m=2;vec2 g=w*vec2(1.5,1.75),c=floor(g),id=c;float a=9.,b=9.;
-      for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 o=c+vec2(x,y),q=o+.5+(vec2(h21(o),h21(o+9.))-.5)*.7;float r=length(g-q);if(r<a){b=a;a=r;id=o;}else b=min(b,r);}
+      for(int y=-1;y<=MANY(1);y++)for(int x=-1;x<=MANY(1);x++){vec2 o=c+vec2(x,y),q=o+.5+(vec2(h21(o),h21(o+9.))-.5)*.7;float r=length(g-q);if(r<a){b=a;a=r;id=o;}else b=min(b,r);}
       d=(.45+.75*h21(id+3.))*mix(mix(.2,1.,smoothstep(.03,.2,b-a)),.85,smoothstep(.05,.25,px))*(.55+.45*smoothstep(0.,-.6,e));
       glow+=vec3(.035,.045,.06)*wet*step(.6,h21(id+7.));}}}
     if(!town&&k<.35){float b=floor(s/.62),f=fract(s/.62)*.62,h=h21(vec2(b,3.)),z=k+(h-.5)*.5;e=z;if(z<0.&&grow>.35&&h21(vec2(b,11.))>.07){m=5;float g=min(f,.62-f);d=(.50+.42*h21(vec2(b,7.)))*mix(mix(.25,1.,smoothstep(.02,.07,g)),.86,smoothstep(.05,.22,px))*(.82+.3*vn(vec2(s*9.,k*1.5+b*3.)));
@@ -95,8 +95,10 @@ export default {
     { kind: 'crow', n: 6, ground: [4, 25, 4], perches: [[4.2, 15.6, 11.67], [-4.2, 15.6, 11.67], [-24.9, -25.9, 13.77], [-19.5, 6.5, 6.02]] }, { kind: 'crow', n: 3, circle: [0, 3, 9, 19] },
   ],
   base: { 24: [0.05, 0.05, 0.06], 25: [1, 0.66, 0.28], 26: [1.4, 1.27, 0.98], 27: [0.8, 0.9, 1.05] }, letters: { 24: 0, 25: 4, 26: 4, 27: 9 }, // 24 = lubang gelap, 25 = jendela menyala, 26 = kertas, 27 = air terjun
+  /** Tanah basah dipakai di dua tempat; dengan `rain()` keduanya hanya menitipkan nilai, lalu digambar sekali. Kalau ditulis dua kali, shader-nya dua kali lebih lama dikompilasi. */
+  shared: { setup: `vec4 gRain=vec4(0.);float gWet=0.;bool gTown=false;void rain(vec2 w,float k,float s,bool town,float wet){gRain=vec4(w,k,s);gTown=town;gWet=wet;}`, when: 'gWet>0.', draw: `vec2 w=gRain.xy;float k=gRain.z,s=gRain.w,wet=gWet;bool town=gTown;${RAIN_GROUND}` },
   surface: `if(m==11&&n.y>.8){
-    ${ROAD_GLSL}float wet=1.;vec2 w=p.xz-vec2(430.,0.);${RAIN_GROUND}
+    ${ROAD_GLSL}rain(p.xz-vec2(430.,0.),k,s,town,1.);
   }else if(m==3||m==4){ // batu kastil lebih kecil daripada balok para pembuat; lumut di kaki tembok
     if(p.z>-45.&&p.x>-34.){vec2 q=abs(n.y)>.6?p.xz:vec2(dot(p.xz,normalize(vec2(vN.z,-vN.x)+1e-5)),p.y),s=m==4?vec2(1.3,.62):vec2(1.7,.8);float row=floor(q.y/s.y);q.x+=mod(row,2.)*s.x*.5;
       vec2 id=vec2(floor(q.x/s.x),row),r=fract(q/s);float e=min(min(r.x,1.-r.x)*s.x,min(r.y,1.-r.y)*s.y),w=max(.05,px*1.5);

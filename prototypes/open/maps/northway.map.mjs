@@ -3,7 +3,7 @@ import { ROADS } from '../world.mjs';
 import { TRAIL } from './span.map.mjs';
 const line = ROADS.find((r) => r.to === 'span').line.slice(3), n = line.length;
 /** Jarak ke tepi jalan dihitung tepat di sini; k dari mesin terlalu kasar (titik tanah tiap 3,2 unit) untuk jejak kaki. */
-const NEAR = `if(k<6.){k=9.;vec2 R[${n}]=vec2[](${line.map((v) => `vec2(${v.map((c) => c.toFixed(1)).join()})`).join()});for(int i=1;i<${n};i++){vec2 a=R[i]-R[i-1],b=p.xz-R[i-1];k=min(k,length(b-a*clamp(dot(b,a)/dot(a,a),0.,1.))-1.7);}}`;
+const NEAR = `if(k<6.){k=9.;vec2 R[${n}]=vec2[](${line.map((v) => `vec2(${v.map((c) => c.toFixed(1)).join()})`).join()});for(int i=1;i<MANY(${n});i++){vec2 a=R[i]-R[i-1],b=p.xz-R[i-1];k=min(k,length(b-a*clamp(dot(b,a)/dot(a,a),0.,1.))-1.7);}}`;
 
 export default {
   title: 'The Frost Steps', props: true,
