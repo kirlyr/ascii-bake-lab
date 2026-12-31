@@ -34,7 +34,7 @@ untuk tanah liar di sekitarnya, dengan `p` koordinat dunia, `k` = jarak ke tepi 
 `signs` = tulisan papan arah yang muncul saat tokoh dekat.
 
 **Jalan penunjuk arah** memakai bahan khas tiap area, bukan lempeng batu: pecahan kaca (sekitar The Glass Nave, `roads` di `shaders.mjs`), papan kayu basah
-(Rainhold, `RAIN_GROUND`), jejak di salju + tongkat berkain merah (The Broken Span, `TRAIL`), tikar anyaman (The Buried Reach) dan rel cawan tuang
+(Rainhold, `RAIN_GROUND`), jejak di salju + tongkat berkain merah (The Broken Span, `TRAIL`), tikar anyaman (The Buried Reach) dan aliran terak beku
 (The Ember Flats), dua yang terakhir lewat `way: { w, to, draw }` di file peta: `to` = lanjutan jalan di dalam area (lokal), `draw` = GLSL dengan `k`, `s`
 (panjang sepanjang jalan), `u` (jarak dari tengah), dan `on`. Lantai dan tangga yang bagian dari bangunan tetap batu, juga jalan di dalam tembok Rainhold.
 
