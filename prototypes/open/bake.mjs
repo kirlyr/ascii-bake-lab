@@ -89,7 +89,7 @@ export function bake(map, { boxes = [], quads = [], fires = [], solids = [], sce
   { const G = map.grid ?? 2.2, N = Math.round((map.edge + 27) / G), id = new Map(), { land } = map; // tanah
     for (let j = -N; j <= N; j++) for (let i = -N; i <= N; i++) { const x = i * G, z = j * G; if (Math.hypot(x, z) > N * G) continue; const e = 0.7, nx = land(x - e, z) - land(x + e, z), nz = land(x, z - e) - land(x, z + e), l = Math.hypot(nx, 2 * e, nz), [mat, tone] = map.cover?.(x, z) ?? [M.ground, 1]; id.set(`${i},${j}`, vertex([x, land(x, z), z], [nx / l, (2 * e) / l, nz / l], mat, tone)); }
     for (let j = -N; j < N; j++) for (let i = -N; i < N; i++) { const k = [[0, 0], [0, 1], [1, 1], [1, 0]].map(([a, b]) => id.get(`${i + a},${j + b}`)); if (k.every((v) => v !== undefined)) quad(...k); } }
-  for (const { mat, n, p, tone = 1 } of quads) quad(...p.map((q) => vertex(q, n, mat, tone, false))); // bidang datar besar: air, kaca
+  for (const { mat, n, p, tone = 1 } of quads) { const k = p.map((q) => vertex(q, n, mat, tone, false)); quad(...k); quad(...[...k].reverse()); } // bidang datar besar: air, kaca
 
   const V = new ArrayBuffer(P.length * 16), D = new DataView(V), q8 = (v) => Math.round(Math.max(0, Math.min(1, v)) * 255), f2 = (v) => +v.toFixed(3);
   P.forEach(([x, y, z, mat, tone, nx, ny, nz, sky, vis], i) => { const o = i * 16; [x, y, z].forEach((v, k) => D.setInt16(o + k * 2, Math.round(v * 128), true)); D.setUint8(o + 6, mat); D.setUint8(o + 7, q8(tone / 1.5)); [nx, ny, nz].forEach((v, k) => D.setInt8(o + 8 + k, Math.round(v * 127))); D.setUint8(o + 12, q8(sky)); D.setUint8(o + 13, q8(vis)); });
