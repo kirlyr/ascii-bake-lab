@@ -88,7 +88,7 @@ vec3 sky(vec3 d,bool land){
   return c;
 }
 // --- Cahaya ---
-#define CAST(S,M) {vec3 q=(M*vec4(p+n*.16,1.)).xyz*.5+.5;if(min(q.x,q.y)>=0.&&max(q.x,q.y)<=1.){float s=0.;for(int i=0;i<4;i++)s+=texture(S,vec3(q.xy+(vec2(float(i&1),float(i>>1))-.5)*.0007,q.z-.0006));r*=s*.25;}}
+#define CAST(S,M) {vec3 q=(M*vec4(p+n*.16,1.)).xyz*.5+.5;if(min(q.x,q.y)>=0.&&max(q.x,q.y)<=1.){float s=0.;for(int i=0;i<4;i++)s+=textureLod(S,vec3(q.xy+(vec2(float(i&1),float(i>>1))-.5)*.0007,q.z-.0006),0.);r*=s*.25;}}
 float moonlit(vec3 p,vec3 n){float r=1.;if(uCast.x>.5)CAST(uShadow,uSuns[0]) if(uCast.y>.5)CAST(uShadowB,uSuns[1]) return r;}
 float sunlit(vec3 p,vec3 n){float r=1.;if(uCast.z>.5)CAST(uShadowS,uSuns[2]) return r;}
 vec3 tint(vec3 p){ // warna cahaya bulan setelah melewati kaca
@@ -109,7 +109,7 @@ vec3 light(vec3 p,vec3 n,float skyv,vec2 sh,float vis,float soft){
 vec3 fog(vec3 c,vec3 p){vec3 v=p-uEye;float d=length(v);return mix(c,haze(v/d)*.72,(1.-exp(-max(0.,d-24.)*.0088*uAir.y))*mix(1.,.62,smoothstep(8.,60.,p.y)));}
 vec3 shaft(vec3 p){ // cahaya kaca di udara aula
   if(dot(uEye.xz,uEye.xz)>4e4)return vec3(0.);vec3 v=p-uEye;float s0=0.,s1=1.;vec3 lo=vec3(-60.,0.,-16.),hi=vec3(60.,130.,106.),k=1./(v+1e-5),a=(lo-uEye)*k,b=(hi-uEye)*k,mn=min(a,b),mx=max(a,b);s0=max(s0,max(mn.x,max(mn.y,mn.z)));s1=min(s1,min(mx.x,min(mx.y,mx.z)));if(s0>=s1)return vec3(0.);
-  vec3 c=vec3(0.);for(int i=0;i<7;i++){vec3 q=uEye+v*mix(s0,s1,(float(i)+.5)/7.);float t=(-16.7-q.z)/uMoon.z;vec2 w=(q+uMoon*t).xy;vec4 g=texture(uRose,(w-vec2(0.,CY))/K/18.+.5);c+=g.rgb*2.*g.a*exp(-(q.z+16.)*.016);}
+  vec3 c=vec3(0.);for(int i=0;i<7;i++){vec3 q=uEye+v*mix(s0,s1,(float(i)+.5)/7.);float t=(-16.7-q.z)/uMoon.z;vec2 w=(q+uMoon*t).xy;vec4 g=textureLod(uRose,(w-vec2(0.,CY))/K/18.+.5,0.);c+=g.rgb*2.*g.a*exp(-(q.z+16.)*.016);}
   return c/7.*min(1.,length(v)*(s1-s0)/60.)*.62;
 }
 `;

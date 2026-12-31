@@ -24,10 +24,15 @@ const areaAt = (x, z) => Object.values(AREAS).find((a) => Math.hypot(x - a.at[0]
 /** Potongan dunia yang sudah dimuat: lima area dan penghubungnya. */
 const pieces = new Map(), moods = [0, 0, 0, 0]; let progs, hero, effects, chart, survey, here = '', target = null, time = 0, destination = null, rush = 1, lit = [], prevBase = null;
 
-function program(vs, fs) {
-  const p = gl.createProgram();
-  for (const [type, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); if (!gl.getShaderParameter(s, gl.COMPILE_STATUS)) throw new Error(gl.getShaderInfoLog(s) + src.split('\n').slice(0, 4).join('\n').slice(0, 300)); gl.attachShader(p, s); }
-  gl.linkProgram(p); if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(gl.getProgramInfoLog(p));
+/** Semua program dikirim ke driver sekaligus, lalu ditunggu bersama: di Windows (D3D11) satu program besar bisa makan waktu belasan detik. */
+const quick = gl?.getExtension('KHR_parallel_shader_compile');
+function submit(vs, fs) {
+  const p = gl.createProgram(), parts = [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].map(([type, src]) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s); return s; });
+  gl.linkProgram(p); return { p, parts };
+}
+async function program(vs, fs) {
+  const { p, parts } = submit(vs, fs); while (quick && !gl.isContextLost() && !gl.getProgramParameter(p, quick.COMPLETION_STATUS_KHR)) await pause(16);
+  if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(parts.map((s) => gl.getShaderInfoLog(s) ?? '').join('') + gl.getProgramInfoLog(p));
   const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const { name } = gl.getActiveUniform(p, i); u[name.replace('[0]', '')] = gl.getUniformLocation(p, name); }
   return { p, u };
 }
@@ -81,9 +86,10 @@ function drawShadow(L) {
 const pause = (ms) => new Promise((f) => setTimeout(f, ms)), has = (name) => MESH[`./maps/${name}.mesh`] && MAPS[`./maps/${name}.map.mjs`];
 async function buildPrograms() {
   const links = await Promise.all(Object.entries(LINKS).map(async ([name, l]) => ({ ...l, to: AREAS[l.to].id, map: MAPS[`./maps/${name}.map.mjs`] ? (await MAPS[`./maps/${name}.map.mjs`]()).default : null }))), S = shaders({ areas: Object.values(AREAS), fade: FADE, links });
-  progs = Object.fromEntries([['mesh', 'MESH_VERT', 'MESH_FRAG'], ['depth', 'DEPTH_VERT', 'DEPTH_FRAG'], ['sky', 'FULL_VERT', 'SKY_FRAG'], ['cell', 'FULL_VERT', 'CELL_FRAG'], ['screen', 'FULL_VERT', 'SCREEN_FRAG'], ['plain', 'FULL_VERT', 'PLAIN_FRAG'], ['hero', 'HERO_VERT', 'HERO_FRAG'], ['mote', 'MOTE_VERT', 'MOTE_FRAG'], ['grass', 'GRASS_VERT', 'GRASS_FRAG'], ['splash', 'SPLASH_VERT', 'MOTE_FRAG']].map(([k, v, f]) => [k, program(S[v], S[f])])); { // kaca mawar → tekstur 256 x 256
-    const r = program(S.FULL_VERT, S.ROSE_FRAG), t = texture(10, gl.RGBA8, 256, 256, gl.LINEAR), f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); gl.viewport(0, 0, 256, 256); gl.useProgram(r.p); gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D, null); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(f); gl.deleteProgram(r.p); gl.bindTexture(gl.TEXTURE_2D, t); }
-  progs.effect = program(...effectShaders(SX, SY)); effects = mountEffects(gl);
+  const effect = program(...effectShaders(SX, SY)), rose = program(S.FULL_VERT, S.ROSE_FRAG);
+  progs = Object.fromEntries(await Promise.all([['mesh', 'MESH_VERT', 'MESH_FRAG'], ['depth', 'DEPTH_VERT', 'DEPTH_FRAG'], ['sky', 'FULL_VERT', 'SKY_FRAG'], ['cell', 'FULL_VERT', 'CELL_FRAG'], ['screen', 'FULL_VERT', 'SCREEN_FRAG'], ['plain', 'FULL_VERT', 'PLAIN_FRAG'], ['hero', 'HERO_VERT', 'HERO_FRAG'], ['mote', 'MOTE_VERT', 'MOTE_FRAG'], ['grass', 'GRASS_VERT', 'GRASS_FRAG'], ['splash', 'SPLASH_VERT', 'MOTE_FRAG']].map(async ([k, v, f]) => [k, await program(S[v], S[f])]))); { // kaca mawar → tekstur 256 x 256
+    const r = await rose, t = texture(10, gl.RGBA8, 256, 256, gl.LINEAR), f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); gl.viewport(0, 0, 256, 256); gl.useProgram(r.p); gl.activeTexture(gl.TEXTURE10); gl.bindTexture(gl.TEXTURE_2D, null); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(f); gl.deleteProgram(r.p); gl.bindTexture(gl.TEXTURE_2D, t); }
+  progs.effect = await effect; effects = mountEffects(gl);
 }
 /** Unduh satu area atau penghubung lalu letakkan di dunia. */
 async function load(name) {
@@ -236,7 +242,7 @@ function render() {
   bind(5, null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); bind(6, target.ink[on]); bind(7, target.glyph[on]); { const u = use(progs.screen); gl.uniform4f(u.uCell, cw, ch, fx, fy); gl.drawArrays(gl.TRIANGLES, 0, 3); }
   }
   // Tokoh
-  const { header: H0 } = hero, clip = H0.clips[player.gait], look = Math.atan2(view.eye[0] - player.x, view.eye[2] - player.z), v = ((Math.round((player.face - look) / (TAU / 16)) % 16) + 16) % 16, frame = clip.start + v * clip.count + (Math.floor(reduced ? 0 : player.phase) % clip.count);
+  const { header: H0 } = hero, clip = H0.clips[player.gait], look = Math.atan2(view.eye[0] - player.x, view.eye[2] - player.z), v = ((Math.round((look - player.face) / (TAU / 16)) % 16) + 16) % 16, frame = clip.start + v * clip.count + (Math.floor(reduced ? 0 : player.phase) % clip.count);
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); const ppu = fl / Math.max(1, view.now); let letter = 0.024; while (letter * ppu < 4.6 * Math.min(dpr, 1.5)) letter *= 1.25;
   const top = [player.x, player.y + 1.8, player.z], clear = (d) => (body.reach(top, d, 120) > 119 ? 1 : 0), open = air.a > 0 ? clear(MOON) : 0, day = air.b > 0 ? clear(SUN) : 0, roof = body.reach(top, [0, 1, 0], 90) > 89 ? 1 : 0.4; hero.moon = mix(hero.moon ?? open, open, 0.08); hero.sun = mix(hero.sun ?? day, day, 0.08); hero.sky = mix(hero.sky ?? roof, roof, 0.08);
   { const u = use(progs.hero); gl.uniform4fv(u.uBox, H0.box); gl.uniform4f(u.uEnv, hero.sky, hero.moon, hero.sun, ppu); gl.uniform1f(u.uFrame, frame); gl.uniform1f(u.uRange, H0.range); gl.uniform1f(u.uLetter, letter); gl.uniform3fv(u.uTint, hero.tint); gl.uniform1fv(u.uRow, hero.row); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
