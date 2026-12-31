@@ -41,11 +41,11 @@ export default {
   moonlight: [0.90, 0.94, 1.04], ambient: [0.135, 0.148, 0.17],
   haze: `return vec3(.060,.067,.080)+vec3(.085,.045,.028)*smoothstep(.2,1.,d.z);`,
   base: { [M.own0]: [1, 0.34, 0.1], [M.own1]: [0.33, 0.35, 0.38], [M.ash]: [0.44, 0.45, 0.47], [M.iron]: [0.70, 0.73, 0.79], [M.trim]: [1.2, 1.2, 1.22], [M.own2]: [0.4, 0.3, 0.3], [M.own3]: [1, 0.4, 0.12] }, letters: { [M.own0]: 4, [M.own1]: 1, [M.ash]: 1, [M.own2]: 1, [M.own3]: 4 },
-  // Rel cawan tuang: dua rel baja di atas hamparan terak dingin; tepinya masih menyala redup di beberapa tempat.
-  way: { w: 1.9, to: [[0, -90], [0, 20]], draw: `float bed=smoothstep(.25,-.25,k+(vn(w*1.1)-.5)*.9)*on,ember=smoothstep(.45,.75,vn(w*.09+3.));if(bed<.02)return;
-    float tie=smoothstep(.30+px,.22,abs(fract(s/1.5)-.5)*1.5)*step(u,1.62)*step(.08,h21(vec2(floor(s/1.5),5.)));glow*=1.-bed;d=mix(d,.40+.25*fbm(w*1.3),bed);hue=mix(hue,vec3(.80,.80,.82),bed);if(tie>.5&&bed>.5){d=.85;hue=vec3(1.45,1.25,1.05);}
-    glow+=vec3(.70,.20,.04)*on*smoothstep(.30+px,.0,abs(k+(vn(w*1.1)-.5)*.9))*ember*(.45+.15*sin(uTime*.6+s*.3));
-    float rail=smoothstep(.14+px*.6,.07,abs(u-1.12))*on;if(rail>.4){m=7;d=.72;hue=vec3(1.)*(where==5?.64:1.);glow+=vec3(.05,.055,.062);}` },
+  // Aliran terak beku dari tungku: kulitnya licin dan berlipat melengkung searah aliran, tepinya masih membara redup.
+  way: { w: 2.1, to: [[0, -90], [0, 20]], draw: `float e=k+(vn(w*.35+7.)-.5)*1.5+(vn(w*1.3)-.5)*.4,bed=smoothstep(.12,-.12,e)*on;
+    float x=clamp(u/2.1,0.,1.),q=s*.85+x*x*1.5+(vn(w*.6)-.5)*1.6,f=fract(q),fold=mix(smoothstep(0.,.30,f)*smoothstep(1.,.72,f),.62,smoothstep(.06,.28,px)),h=h21(vec2(floor(q),3.));
+    glow*=1.-bed;d=mix(d,(.42+.50*fold)*(.86+.28*h),bed);hue=mix(hue,vec3(1.34,1.26,1.20)*(m==1||m==11?.48:1.),bed);glow+=vec3(.045,.042,.042)*bed*fold;
+    float lip=smoothstep(.34+px,.02,abs(e))*on;glow+=vec3(.80,.23,.042)*lip*(.20+.45*smoothstep(.35,.7,vn(w*.11+3.)))*(.85+.15*sin(uTime*.6+s*.3));` },
   // 24 = lahar yang mengalir pelan, 25 = kerak tanah dengan retakan menyala
   surface: `if(m==24){float a=vn(p.xz*.55+vec2(uTime*.05,0.)),b=vn(p.xz*1.7-uTime*.09);d=.3;glow+=mix(vec3(.55,.09,.015),vec3(1.7,.62,.12),smoothstep(.3,.75,a*.65+b*.35));}
 if(m==25){vec2 q=p.xz*.16+(vec2(vn(p.xz*.5),vn(p.xz*.5+9.))-.5)*.35,c=floor(q);float a=9.,b=9.;for(int y=-1;y<=1;y++)for(int x=-1;x<=1;x++){vec2 o=c+vec2(x,y);float r=length(o+.5+(vec2(h21(o),h21(o+9.))-.5)*.8-q);if(r<a){b=a;a=r;}else b=min(b,r);}
