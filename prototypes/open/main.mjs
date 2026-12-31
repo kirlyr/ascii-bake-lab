@@ -137,7 +137,7 @@ function camera(dt) {
   // Terhalang bangunan: mendekat. Terhalang tanah: naik dulu sedikit, baru mendekat.
   let free = world.body.reach(view.focus, back, view.dist), lift = 0; const land = (p) => map.land(p[0], p[2]);
   for (let t = free; t > 1; t -= 0.6) { const p = view.focus.map((v, i) => v + back[i] * t); lift = Math.max(0, land(p) + 0.6 - p[1]); if (lift < t * 0.3 && [0.3, 0.55, 0.8].every((q) => { const o = view.focus.map((v, i) => v + (p[i] + (i === 1 ? lift : 0) - v) * q); return o[1] > land(o) + 0.15; })) { free = t; break; } free = Math.max(1, t - 0.6); }
-  view.now = free < view.now ? mix(view.now, free, at(22)) : mix(view.now, free, at(4)); view.now = Math.min(view.now, free + 0.6); view.eye = view.focus.map((v, i) => v + back[i] * view.now); view.lift = mix(view.lift ?? 0, lift, at(8)); view.eye[1] = Math.max(view.eye[1] + view.lift, land(view.eye) + 0.3);
+  view.now = free < view.now ? mix(view.now, free, at(22)) : mix(view.now, free, at(4)); view.now = Math.min(view.now, free + 0.15); view.eye = view.focus.map((v, i) => v + back[i] * view.now); view.lift = mix(view.lift ?? 0, lift, at(8)); view.eye[1] = Math.max(view.eye[1] + view.lift, land(view.eye) + 0.3);
   const ty = Math.tan(LENS) * (h > w ? 1.25 : 1), tx = (ty * w) / h, n = 0.15, F = 700, e = view.eye, A = [r.map((v) => v / tx), u.map((v) => v / ty), f.map((v) => (v * (F + n)) / (F - n)), f];
   const d = [-dot(r, e) / tx, -dot(u, e) / ty, (-dot(f, e) * (F + n)) / (F - n) - (2 * F * n) / (F - n), -dot(f, e)]; const vp = new Float32Array(16); for (let i = 0; i < 4; i++) { for (let j = 0; j < 3; j++) vp[j * 4 + i] = A[i][j]; vp[12 + i] = d[i]; }
   view.axes = { f, r, u, tx, ty, vp };

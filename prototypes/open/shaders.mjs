@@ -77,7 +77,7 @@ vec3 light(vec3 p,vec3 n,float skyv,float moon,float vis,float soft){
 /** Kabut jauh: warnanya mengikuti arah pandang, jadi benda jauh melebur ke cakrawala. */
 vec3 fog(vec3 c,vec3 p){vec3 v=p-uEye;float d=length(v);return mix(c,haze(v/d)*.72,(1.-exp(-max(0.,d-24.)*${(.0088 * (map.fog ?? 1)).toFixed(5)}))*mix(1.,.62,smoothstep(8.,60.,p.y)));}
 /** Kabut perbatasan antarpeta: menutup semuanya kecuali sekitar tokoh. */
-vec3 veil(vec3 c,vec3 p){if(uMist<=0.)return c;float d=max(0.,length(p-uEye)-length(uHero-uEye)-1.),n=vn(p.xz*.09+uTime*.12)*.6+.7;vec3 m=vec3(dot(haze(normalize(p-uEye)),vec3(.33)))*vec3(.92,.98,1.08)*(.75+.35*vn(p.xy*.12+uTime*.1));return mix(c,m,1.-exp(-d*uMist*uMist*.42*n));}
+vec3 veil(vec3 c,vec3 p){if(uMist<=0.)return c;float d=max(0.,length(p-uEye)-length(uHero-uEye)-1.),n=vn(p.xz*.09+uTime*.12)*.6+.7;vec3 g=haze(normalize(p-uEye)),m=mix(vec3(dot(g,vec3(.33))),g,.6)*(.75+.35*vn(p.xy*.12+uTime*.1));return mix(c,m,1.-exp(-d*uMist*uMist*.42*n));}
 vec3 shaft(vec3 p){ // cahaya kaca di udara aula
   ${nave ? '' : 'return vec3(0.);'}  vec3 v=p-uEye;float s0=0.,s1=1.;vec3 lo=vec3(-34.,0.,-16.),hi=vec3(34.,52.,40.),k=1./(v+1e-5),a=(lo-uEye)*k,b=(hi-uEye)*k,mn=min(a,b),mx=max(a,b);s0=max(s0,max(mn.x,max(mn.y,mn.z)));s1=min(s1,min(mx.x,min(mx.y,mx.z)));if(s0>=s1)return vec3(0.);
   vec3 c=vec3(0.);for(int i=0;i<7;i++){vec3 q=uEye+v*mix(s0,s1,(float(i)+.5)/7.);float t=(-16.7-q.z)/uMoon.z;vec2 w=(q+uMoon*t).xy;if(inRose(w)){vec4 g=glass(w,1.);c+=(g.a>0.?g.rgb:vec3(.5,.6,.85))*exp(-(q.z+16.)*.045);}}
