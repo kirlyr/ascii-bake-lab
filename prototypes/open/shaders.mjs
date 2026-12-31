@@ -255,23 +255,25 @@ layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;
 const int ROW[48]=int[48](${Array.from({ length: 48 }, (_, i) => (i < OWN ? ROWS[i] : areas.find((a) => a.id === (i - OWN) >> 2 && a.id < 6)?.map.letters?.[OWN + (i - OWN) % 4]) ?? 4).join(',')});
 const int EDGE[64]=int[64](${EDGE_TABLE.join(',')});
 void main(){
-  ivec2 t=ivec2(gl_FragCoord.xy),cell=t+uBase;vec3 c=vec3(0.),front=vec3(0.),back=vec3(0.);float z[6],near=1e5,far=0.;int mt[6];vec3 cs[6];
-  for(int i=0;i<6;i++){ivec2 q=t*ivec2(${SX},${SY})+ivec2(i%2,i/2);vec4 a=open4(texelFetch(uG,q,0).r);cs[i]=a.rgb*a.rgb*1.8;mt[i]=int(a.a*255.+.5);z[i]=dec(open4(texelFetch(uG,q,0).g).ba);near=min(near,z[i]);far=max(far,z[i]);c+=cs[i]/6.;}
+  ivec2 t=ivec2(gl_FragCoord.xy),cell=t+uBase;vec3 c=vec3(0.),front=vec3(0.),back=vec3(0.);float z[6],near=1e5,far=0.;int mt[6];vec3 cs[6];vec2 nn[6];
+  for(int i=0;i<6;i++){ivec2 q=t*ivec2(${SX},${SY})+ivec2(i%2,i/2);vec4 a=open4(texelFetch(uG,q,0).r);cs[i]=a.rgb*a.rgb*1.8;mt[i]=int(a.a*255.+.5);vec4 g=open4(texelFetch(uG,q,0).g);nn[i]=g.xy;z[i]=dec(g.ba);near=min(near,z[i]);far=max(far,z[i]);c+=cs[i]/6.;}
   int mask=0,n=0,m=0;float gap=near*.06+.45;vec3 fc=vec3(0.);for(int i=0;i<6;i++)if(z[i]<near+gap){mask|=1<<i;n++;m=mt[i];fc+=cs[i];}fc/=float(n);
   bool hard=(m>=3&&m<=7)||m==9||(m>=13&&m<=15)||m==20;int e=far-near>gap&&hard?EDGE[mask]:-1;if(n>2)c=mix(c,fc,.75);
+  // Bidang besar memakai huruf tipis di atas dasar berwarna; lipatan (sisi yang berganti arah) lebih terang, jadi bentuk terbaca tanpa diraba.
+  float fold=0.;for(int i=1;i<6;i++)fold=max(fold,length(nn[i]-nn[0]));fold=hard&&uCalm<.5?smoothstep(.12,.50,fold):0.;float flat_=uCalm>.5||e>=0||m==0||m==8||(m>=10&&m<=12)?0.:(1.-fold)*smoothstep(1.5,.7,max(c.r,max(c.g,c.b)));c*=1.+.35*fold;
   float lum=dot(c,vec3(.3,.55,.15)),lv=clamp(pow(lum*1.55,.5),0.,1.),r=h21(vec2(cell)+float(m)*17.);
-  float row=float(ROW[m]),want=lv*8.+(r-.5)*.35,level=floor(clamp(want,0.,7.99));
+  float row=float(ROW[m]),want=lv*mix(8.,4.8,flat_)+(r-.5)*.35,level=floor(clamp(want,0.,7.99));
   // Huruf lama dipertahankan selama terangnya hampir sama, supaya gambar tidak berkedip. Mode tenang: terang, warna, dan garis tepi juga berubah pelan.
   vec4 b=vec4(0.,1.,0.,0.);ivec2 w=t+uCells.zw;bool kept=uKeep>.5&&w.x>=0&&w.y>=0&&w.x<uCells.x&&w.y<uCells.y;if(kept)b=texelFetch(uPrev,w,0);int had=int(b.g*255.+.5);bool same=kept&&had==int(row)&&e<0,calm=uCalm>.5;
   if(calm&&m!=10&&m!=0){want*=.86;if(same)want=mix(b.a*8.,want,uEase);level=floor(clamp(want,0.,7.99));}float keepB=b.a;
-  if(same){float was=floor(b.r*255./4.),slack=calm?.8:.38;if(want>was-slack&&want<was+1.+slack)level=was;}
+  if(same){float was=floor(b.r*255./4.),slack=calm?.8:mix(.38,.75,max(flat_,fold));if(want>was-slack&&want<was+1.+slack)level=was;}
   float var=floor(h21(vec2(cell)+3.7)*4.),col=level*4.+var,hold=clamp(want/8.,0.,1.);if(m==8)col=min(level,4.)*4.+floor(h21(vec2(cell)*vec2(.34,1.)+1.7)*4.);
   if(e>=0){row=15.;col=float(e);hold=float(mask)/63.;c=fc*1.35+vec3(.016,.02,.028);
     if(calm&&kept&&had==15){int k=int(keepB*63.+.5)^mask,q=0;for(int i=0;i<6;i++)q+=k>>i&1;if(q<2){col=floor(b.r*255.+.5);hold=keepB;}}
     lum=dot(c,vec3(.3,.55,.15));lv=clamp(pow(lum*1.55,.5),0.,1.);}
   vec3 ink=c/(lum+.05)*mix(.05,1.,lv)*(.55+.45*lv)*1.12;ink/=max(1.,max(ink.r,max(ink.g,ink.b)));
   // Mode tenang: dasar sel ikut berwarna, jadi bentuk terbaca dari bidangnya dan huruf tidak lagi menjadi kisi hitam-terang yang melelahkan.
-  float fill=m==10?.30:m==0?.12:.17;if(calm){fill=m==10?.42:m==0?.22:mix(.28,.40,smoothstep(18.,120.,near));if(kept&&(had==int(row)||had==15))ink=mix(texelFetch(uPrevInk,w,0).rgb,ink,uEase);}
+  float fill=m==10?.30:m==0?.12:e>=0&&uCalm<.5?.24:mix(.17,.36,flat_);if(calm){fill=m==10?.42:m==0?.22:mix(.28,.40,smoothstep(18.,120.,near));if(kept&&(had==int(row)||had==15))ink=mix(texelFetch(uPrevInk,w,0).rgb,ink,uEase);}
   o0=vec4(ink,1.);o1=vec4(col/255.,row/255.,fill,hold);
 }`;
 // Huruf di layar. uCell: lebar + tinggi huruf (piksel) dan geser grid.
