@@ -147,7 +147,7 @@ const MESH_FRAG = `${COMMON}
 in vec3 vP;in vec3 vN;in vec2 vL;flat in int vM;in float vT;in float vK;uniform vec3 uAt,uBase[32];uniform int uArea;/* 5 = tanah liar */ layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;
 ${GROUND}void main(){
   gW=areas(vP.xz);int area=uArea;
-  vec3 p=vP,n=normalize(vN),v=normalize(uEye-p);int m=vM;float dist=length(uEye-p),px=dist*uLens.y*.012,d=1.;vec3 hue=vec3(1.),glow=vec3(0.);
+  vec3 p=vP,n=normalize(vN),v=normalize(uEye-p);int m=vM;float dist=uLook==2?uEye.y-p.y:length(uEye-p),px=dist*uLens.y*.012,d=1.;vec3 hue=vec3(1.),glow=vec3(0.);
   if(uLook==2&&p.y>uCut)discard;if(uLook>0&&(m==8||m==10)){vec3 c=vec3(.10,.24,.34);if(m==10){if(!inRose(p.xy))discard;vec4 g=glass(p.xy,.6);if(g.a<.5)discard;c=g.rgb;}o0=vec4(sqrt(clamp(c,0.,1.8)/1.8),float(m)/255.);o1=vec4(.5,1.,enc(packD(dist)));return;}
   if(m==12&&uLook==0){vec3 w=uHero+vec3(0.,1.6,0.)-uEye;float l=length(w),t=dot(p-uEye,w)/l;if(t<l-.8&&length(p-uEye-w/l*t)<1.2+.16*t)discard;} // daun di depan kamera tidak menutupi tokoh
   if(m==9&&inRose(p.xy))discard;

@@ -101,10 +101,11 @@ function makeTile(i, j) {
   return { vao, vb, ib, count: I.length, at: [X, Z], mid: [X + TILE / 2, (lo + hi) / 2, Z + TILE / 2], far: Math.hypot(TILE / 2, (hi - lo) / 2, TILE / 2) };
 }
 /** Pusat gambar: tokoh, atau tengah blueprint. */
+const sight = () => (survey?.look === 'plan' ? Math.min(720, Math.max(SEE, survey.plan.half * 1.9)) : SEE); // sejauh mana tanah liar digambar
 const middle = () => (survey?.look === 'plan' ? survey.plan : player);
 /** Siapkan petak di sekitar tokoh, yang terdekat dulu; paling banyak `most` per panggilan. */
 function pave(most) {
-  const player = middle(), ci = Math.floor(player.x / TILE), cj = Math.floor(player.z / TILE), n = Math.ceil(SEE / TILE), need = [];
+  const player = middle(), SEE = sight(), ci = Math.floor(player.x / TILE), cj = Math.floor(player.z / TILE), n = Math.ceil(SEE / TILE), need = [];
   for (let j = cj - n; j <= cj + n; j++) for (let i = ci - n; i <= ci + n; i++) { const d = Math.hypot((i + 0.5) * TILE - player.x, (j + 0.5) * TILE - player.z); if (d < SEE + 60 && !tiles.has(`${i},${j}`)) need.push([d, i, j]); }
   need.sort((a, b) => a[0] - b[0]).slice(0, most).forEach(([, i, j]) => tiles.set(`${i},${j}`, makeTile(i, j)));
   if (tiles.size > 110) for (const [k, t] of tiles) if (!t.empty && Math.hypot(t.mid[0] - player.x, t.mid[2] - player.z) > SEE + 200) { gl.deleteVertexArray(t.vao); gl.deleteBuffer(t.vb); gl.deleteBuffer(t.ib); tiles.delete(k); casters.delete(k); }
@@ -209,10 +210,10 @@ function render() {
   };
   gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL); gl.bindFramebuffer(gl.FRAMEBUFFER, target.scene); gl.viewport(0, 0, W, H); gl.clear(gl.DEPTH_BUFFER_BIT);
   { const u = use(progs.mesh), seen = ([x, y, z], r) => { if (plan) return true; const v = [x - view.eye[0], y - view.eye[1], z - view.eye[2]], d = dot(v, a.f), sx = Math.hypot(1, a.tx), sy = Math.hypot(1, a.ty); return d > -r && Math.abs(dot(v, a.r)) - d * a.tx < r * sx && Math.abs(dot(v, a.u)) - d * a.ty < r * sy; }; gl.enable(gl.CULL_FACE);
-    const near = [...pieces.values()].map((p) => [Math.hypot(p.at[0] - mid.x, p.at[1] - mid.z), p]).filter(([d, p]) => d < p.range + 300 && seen([p.at[0], 20, p.at[1]], p.range * 1.2 + 40)).sort((p, q) => p[0] - q[0]);
+    const near = [...pieces.values()].map((p) => [Math.hypot(p.at[0] - mid.x, p.at[1] - mid.z), p]).filter(([d, p]) => (plan || d < p.range + 300) && seen([p.at[0], 20, p.at[1]], p.range * 1.2 + 40)).sort((p, q) => p[0] - q[0]);
     for (const [, p] of near) { gl.uniform3f(u.uAt, p.at[0], 0, p.at[1]); gl.uniform1i(u.uArea, p.area); gl.uniform3fv(u.uBase, p.base); shine(p.name, ...p.at, u); gl.bindVertexArray(p.vao); if (!plan) { gl.drawElements(gl.TRIANGLES, p.indices, gl.UNSIGNED_INT, 0); continue; } // blueprint: benda dipotong, tanah tidak
       const [from, n] = p.soil, end = from + n; if (n) gl.drawElements(gl.TRIANGLES, n, gl.UNSIGNED_INT, from * 4); gl.uniform1f(u.uCut, survey.plan.cut); gl.drawElements(gl.TRIANGLES, from, gl.UNSIGNED_INT, 0); if (p.indices > end) gl.drawElements(gl.TRIANGLES, p.indices - end, gl.UNSIGNED_INT, end * 4); gl.uniform1f(u.uCut, 1e4); }
-    gl.uniform1i(u.uArea, 5); gl.uniform3fv(u.uBase, wildBase); for (const [k, t] of tiles) if (!t.empty && Math.hypot(t.mid[0] - mid.x, t.mid[2] - mid.z) < SEE + 60 && seen(t.mid, t.far)) { gl.uniform3f(u.uAt, t.at[0], 0, t.at[1]); shine(k, t.mid[0], t.mid[2], u); gl.bindVertexArray(t.vao); gl.drawElements(gl.TRIANGLES, t.count, gl.UNSIGNED_SHORT, 0); }
+    gl.uniform1i(u.uArea, 5); gl.uniform3fv(u.uBase, wildBase); for (const [k, t] of tiles) if (!t.empty && Math.hypot(t.mid[0] - mid.x, t.mid[2] - mid.z) < sight() + 60 && seen(t.mid, t.far)) { gl.uniform3f(u.uAt, t.at[0], 0, t.at[1]); shine(k, t.mid[0], t.mid[2], u); gl.bindVertexArray(t.vao); gl.drawElements(gl.TRIANGLES, t.count, gl.UNSIGNED_SHORT, 0); }
     gl.disable(gl.CULL_FACE); const v = use(progs.grass); gl.uniform3fv(v.uAt, AT); gl.uniform3fv(v.uBase, wildBase); target.seen = [];
     if (!bare) for (const [k, c] of cells) { c.mid[1] = c.y; if (!c.n || !seen(c.mid, CELL * 0.9)) continue; target.seen.push(c); shine(`g${k}`, c.mid[0], c.mid[2], v); gl.bindVertexArray(c.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, 9, c.n); }
     gl.bindVertexArray(null); for (const i of [2, 8, 9]) bind(i, noShadow); }

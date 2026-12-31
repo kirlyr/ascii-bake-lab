@@ -1,5 +1,5 @@
 // Alat periksa: tampilan 3D polos (V) dan blueprint tiap area dari atas (B). Bentuknya sama persis dengan dunia hurufnya, hanya hurufnya yang tidak dipasang.
-import { AREAS } from './world.mjs';
+import { AREAS, LIMIT } from './world.mjs';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v));
 /** Nama tempat di blueprint, koordinat lokal area. */
@@ -56,12 +56,14 @@ export function mountSurvey({ body, land, player, go }) {
   };
   const cut = () => { const c = $('.cut'), v = +c.value, whole = v >= +c.max; S.plan.cut = whole ? 1e4 : v; $('output').textContent = whole ? 'none' : `${v.toFixed(1)} m`; dirty = true; };
   const scout = async () => { const k = key, id = ++job; dirty = true; if (found.has(k)) return; const r = await walkable(body, land, AREAS[k], () => id === job && !root.hidden && $('.reach').checked); if (r) { found.set(k, r); dirty = true; } };
+  const hold = () => { const p = S.plan, d = Math.hypot(p.x, p.z); if (d > LIMIT) { p.x *= LIMIT / d; p.z *= LIMIT / d; } }; // tidak bisa digeser melewati tepi dunia
   const scale = () => root.clientHeight / 2 / S.plan.half, spot = (e) => { const k = scale(); return [(e.clientX - root.clientWidth / 2) / k + S.plan.x, (e.clientY - root.clientHeight / 2) / k + S.plan.z]; };
   function draw() {
     const w = root.clientWidth, h = root.clientHeight, dpr = devicePixelRatio || 1; if (canvas.width !== Math.round(w * dpr) || canvas.height !== Math.round(h * dpr)) { canvas.width = Math.round(w * dpr); canvas.height = Math.round(h * dpr); } dirty = false;
     const c = canvas.getContext('2d'), k = scale(), { x: px, z: pz, half } = S.plan, X = (x) => w / 2 + (x - px) * k, Y = (z) => h / 2 + (z - pz) * k, { at: [ax, az], map } = AREAS[key], wide = (half * w) / h; c.setTransform(dpr, 0, 0, dpr, 0, 0); c.clearRect(0, 0, w, h);
     const r = $('.reach').checked && found.get(key); if (r) { c.imageSmoothingEnabled = false; c.drawImage(r.art, X(ax - r.R - 0.5), Y(az - r.R - 0.5), (r.R * 2 + 1) * k, (r.R * 2 + 1) * k); }
-    const step = half > 60 ? 20 : half > 25 ? 10 : 5; c.lineWidth = 1; c.strokeStyle = '#ffffff22'; c.beginPath(); for (let x = Math.ceil((px - wide - ax) / step) * step + ax; x < px + wide; x += step) { c.moveTo(X(x), 0); c.lineTo(X(x), h); } for (let z = Math.ceil((pz - half - az) / step) * step + az; z < pz + half; z += step) { c.moveTo(0, Y(z)); c.lineTo(w, Y(z)); } c.stroke();
+    const step = half > 300 ? 100 : half > 60 ? 20 : half > 25 ? 10 : 5; c.lineWidth = 1; c.strokeStyle = '#ffffff22'; c.beginPath(); for (let x = Math.ceil((px - wide - ax) / step) * step + ax; x < px + wide; x += step) { c.moveTo(X(x), 0); c.lineTo(X(x), h); } for (let z = Math.ceil((pz - half - az) / step) * step + az; z < pz + half; z += step) { c.moveTo(0, Y(z)); c.lineTo(w, Y(z)); } c.stroke();
+    c.fillStyle = '#0a0908d9'; c.beginPath(); c.rect(0, 0, w, h); c.arc(X(0), Y(0), LIMIT * k, 0, 7); c.fill('evenodd'); c.strokeStyle = '#d4a64a'; c.lineWidth = 2; c.beginPath(); c.arc(X(0), Y(0), LIMIT * k, 0, 7); c.stroke(); // tepi dunia
     if (S.plan.cut < 1e4) { c.fillStyle = '#f0e6d0'; c.strokeStyle = '#17130e'; for (const b of body.all) { if (Math.abs(b.c[0] - px) > wide + b.far || Math.abs(b.c[2] - pz) > half + b.far) continue; const p = slice(b, S.plan.cut); if (!p) continue; c.beginPath(); p.forEach(([x, z]) => c.lineTo(X(x), Y(z))); c.closePath(); c.globalAlpha = b.open || b.ghost ? 0.35 : 1; c.fill(); c.stroke(); } c.globalAlpha = 1; }
     const text = (t, x, y, f = '#fff7e4', a = 'center') => { c.textAlign = a; c.lineWidth = 4; c.lineJoin = 'round'; c.strokeStyle = '#0a0908'; c.strokeText(t, x, y); c.fillStyle = f; c.fillText(t, x, y); }; c.font = '700 13px "JetBrains Mono",monospace'; c.textBaseline = 'middle';
     const taken = []; // nama yang bertumpuk baru muncul setelah didekatkan
@@ -77,9 +79,9 @@ export function mountSurvey({ body, land, player, go }) {
   views.querySelector('#plain').onclick = flip; views.querySelector('#plan').onclick = open; $('.shut').onclick = close; $('.cut').oninput = cut; $('.reach').onchange = () => { dirty = true; if ($('.reach').checked) scout(); };
   $('.tabs').onclick = (e) => { const k = e.target.dataset.area; if (k) pick(k); }; $('.go').onclick = () => { if (pin) { go(pin[0], pin[1], Math.min(S.plan.cut, 1e3)); close(); } };
   canvas.addEventListener('pointerdown', (e) => { dragged = { x: e.clientX, y: e.clientY, far: 0 }; canvas.setPointerCapture(e.pointerId); });
-  canvas.addEventListener('pointermove', (e) => { dirty = true; hover = spot(e); if (!dragged) return; const k = scale(), dx = e.clientX - dragged.x, dy = e.clientY - dragged.y; dragged.far += Math.hypot(dx, dy); if (dragged.far < 5) return; S.plan.x -= dx / k; S.plan.z -= dy / k; dragged.x = e.clientX; dragged.y = e.clientY; });
+  canvas.addEventListener('pointermove', (e) => { dirty = true; hover = spot(e); if (!dragged) return; const k = scale(), dx = e.clientX - dragged.x, dy = e.clientY - dragged.y; dragged.far += Math.hypot(dx, dy); if (dragged.far < 5) return; S.plan.x -= dx / k; S.plan.z -= dy / k; hold(); dragged.x = e.clientX; dragged.y = e.clientY; });
   canvas.addEventListener('pointerup', (e) => { if (dragged && dragged.far < 5) { pin = spot(e); $('.go').hidden = false; } dragged = null; dirty = true; });
-  root.addEventListener('wheel', (e) => { e.preventDefault(); const a = spot(e); S.plan.half = clamp(S.plan.half * 1.15 ** clamp(e.deltaY / 100, -2, 2), 8, 200); const b = spot(e); S.plan.x += a[0] - b[0]; S.plan.z += a[1] - b[1]; dirty = true; }, { passive: false });
+  root.addEventListener('wheel', (e) => { e.preventDefault(); const a = spot(e); S.plan.half = clamp(S.plan.half * 1.15 ** clamp(e.deltaY / 100, -2, 2), 8, 700); const b = spot(e); S.plan.x += a[0] - b[0]; S.plan.z += a[1] - b[1]; hold(); dirty = true; }, { passive: false });
   addEventListener('keydown', (e) => { if (e.ctrlKey || e.metaKey || e.altKey || /^(text|url|search|)$/.test(e.target.type ?? '-') || e.target.tagName === 'SELECT') return; const k = e.key.toLowerCase(), was = !root.hidden; if (!e.repeat && k === 'b') was ? close() : open(); else if (!e.repeat && k === 'v' && !was) flip(); else if (was && k === 'escape') close(); if (was && !['tab', 'enter', ' ', 'arrowleft', 'arrowright'].includes(k)) e.stopImmediatePropagation(); }, true);
   addEventListener('resize', () => (dirty = true)); Object.defineProperties(S, { isOpen: { get: () => !root.hidden }, stale: { get: () => dirty } }); /* digambar ulang hanya kalau ada yang berubah */ return Object.assign(S, { draw, touch: () => (dirty = true), pick, open, close, found });
 }
