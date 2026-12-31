@@ -1,0 +1,9 @@
+<!doctype html><canvas id=c></canvas><script type=module>
+import * as THREE from 'three';import {build,SUN} from './scene.mjs';import {height} from './ground.mjs';
+const S=build(),C=[0x000000,0,0,0xb09a7a,0xc8b18c,0x7a5535,0,0,0x887766,0xc98f55,0,0,0x8a6a4a,0,0,0xa03a28];let tris=0,n=0;
+S.traverse(m=>{if(!m.isMesh)return;n++;const g=m.geometry;tris+=(g.index?g.index.count:g.attributes.position.count)/3;m.material=new THREE.MeshLambertMaterial({color:C[m.userData.mat]??0xff00ff,flatShading:!g.index||m.userData.mat!==9});m.castShadow=m.receiveShadow=true;});
+S.add(new THREE.HemisphereLight(0xccccdd,0x554433,1.4));const L=new THREE.DirectionalLight(0xffeecc,3);L.position.set(...SUN).multiplyScalar(200);L.castShadow=true;L.shadow.mapSize.set(4096,4096);Object.assign(L.shadow.camera,{left:-120,right:120,top:120,bottom:-120,far:500});L.shadow.normalBias=.3;S.add(L);S.background=new THREE.Color(0xc9a770);
+const man=new THREE.Mesh(new THREE.BoxGeometry(.7,2,.4),new THREE.MeshBasicMaterial({color:0x2030ff}));S.add(man);
+const r=new THREE.WebGLRenderer({canvas:c,antialias:true,preserveDrawingBuffer:true});r.shadowMap.enabled=true;r.setSize(800,500);
+window.shot=(x,z,yaw,dist,pitch=.25)=>{const y=height(x,z);man.position.set(x,y+1,z);const k=new THREE.PerspectiveCamera(55,1.6,.1,600),t=new THREE.Vector3(x,y+2+dist*.12,z);k.position.set(x-Math.sin(yaw)*dist*Math.cos(pitch),y+2+dist*Math.sin(pitch),z+Math.cos(yaw)*dist*Math.cos(pitch));k.lookAt(t);r.render(S,k)};
+window.info={tris,n};</script>
