@@ -4,6 +4,7 @@ const TAU = Math.PI * 2, wrap = (a) => a - TAU * Math.round(a / TAU), clamp = (v
 const smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, dist = (a, b) => Math.hypot(a.x - b.x, a.z - b.z);
 export const KINDS = {
   crow: { size: 1.4, speed: 8.5, turn: 1.5, climb: 4, beat: 3.6, rest: [0.6, 2], work: [1.5, 4], shy: 6.5 },
+  dove: { size: 1.45, speed: 8, turn: 1.2, climb: 4, beat: 4.2, rest: [0.4, 1.4], work: [2, 5], shy: 6 },
   eagle: { size: 6.4, speed: 13, turn: 0.62, climb: 5, beat: 1.05, rest: [5, 11], work: [2, 3.2], shy: 0 },
 };
 /** Satu kawanan. body = tabrakan (solid.mjs), land = tinggi tanah, [ox, oz] = titik asal area. */
@@ -13,7 +14,7 @@ export function flock(spec, [ox, oz], body, land, rnd = Math.random) {
   const spot = () => { for (let i = 0; i < 12; i++) { const a = rnd() * TAU, r = Math.sqrt(rnd()) * g.r, x = g.x + Math.cos(a) * r, z = g.z + Math.sin(a) * r, y = floor(x, z); if (Math.abs(y - floor(g.x, g.z)) < 1.2 && !body.wall(x, z, y)) return { x, z, y }; } return { x: g.x, z: g.z, y: floor(g.x, g.z) }; };
   const free = () => perches.filter((p) => !p.who), circle = spec.circle && { x: spec.circle[0] + ox, z: spec.circle[1] + oz, r: spec.circle[2], y: spec.circle[3] };
   for (let i = 0; i < spec.n; i++) {
-    const b = { kind: spec.kind, size: K.size * mix(0.92, 1.1, rnd()), yaw: rnd() * TAU, pitch: 0, bank: 0, head: 0, a: 0, b: 0, fold: 1, legs: 1, beat: rnd(), wait: range([0.5, 4]), stay: range([12, 40]), fear: -1, act: '' };
+    const b = { kind: spec.kind, size: K.size * (spec.big ?? 1) * mix(0.92, 1.1, rnd()), yaw: rnd() * TAU, pitch: 0, bank: 0, head: 0, a: 0, b: 0, fold: 1, legs: 1, beat: rnd(), wait: range([0.5, 4]), stay: range([12, 40]), fear: -1, act: '' };
     if (circle) { const t = (i / spec.n) * TAU + rnd() * 0.6; Object.assign(b, { state: 'soar', x: circle.x + Math.cos(t) * circle.r, z: circle.z + Math.sin(t) * circle.r, y: circle.y, yaw: -t, r: circle.r * mix(0.8, 1.15, rnd()), high: circle.y + (rnd() - 0.5) * 5 * (spec.n > 1), fold: 0, legs: 0, rest: 1, look: range([6, 14]), flap: 0, turning: 0 }); }
     else { const p = g && (i < spec.n * 0.6 || !free().length) ? null : free()[Math.floor(rnd() * free().length)], s = p ?? spot(); if (p) p.who = b; Object.assign(b, { state: 'stand', perch: p, x: s.x, y: s.y, z: s.z }); }
     birds.push(b);

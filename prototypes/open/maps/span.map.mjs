@@ -33,7 +33,7 @@ export default {
   title: 'The Broken Span', edge: 150, grid: 2, land, cover,
   start: { x: -50, z: 130, yaw: 180 },
   moon: [0.3, 0.62, -0.72], moonlight: [0.82, 0.9, 1.02], ambient: [0.2, 0.235, 0.3], weather: 'snow', drop: 1.6,
-  creatures: [{ kind: 'eagle', n: 1, circle: [6, 84, 32, 15], looks: 95 }],
+  creatures: [{ kind: 'eagle', n: 1, circle: [6, 84, 32, 15], looks: 95 }, { kind: 'deer', n: 5, home: [-94, 74, 20] }],
   places: [['ujung timur jembatan', 40, 0], ['dasar jurang', 6, 32], ['rumah jaga', -78, -57], ['celah utara', 44, -140], ['bagian patah di jalan atas', -20, 0]],
   // Salju: gundukan tertiup angin, berombak. Tebing: lapisan batu mendatar. Salju tipis di sisi atas batu.
   surface: `if(m==16||m==24){bool bell=m==24;vec2 w=p.xz;if(bell){m=16;p.xz+=${FROM_SPAN};}${SNOW}if(bell||uArea==2){float k=bell?9.:vK;${TRAILS}${TRAIL}}} // 24 = salju Stillbell Peak: salju yang sama, digambar sekali supaya shader tetap kecil
