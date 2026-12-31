@@ -1,35 +1,12 @@
 // Rainhold 3D (dev only): kastil, desa, dan tanah terbuka, utuh dari semua sisi. Medan dan data: rainhold.map.mjs.
 import * as THREE from 'three';
-import { kit } from '../../gate/scene.mjs';
-import { M as SHARED } from '../materials.mjs';
+import { M, toolkit } from './rain-kit.mjs';
 import { EDGE, LAKE, OZ, RING, WATER, height, lake, pathMask } from './rainhold.map.mjs';
 
-const M = { ...SHARED, void: SHARED.own0, glow: SHARED.own1, blade: SHARED.iron, bark: SHARED.wood };
 const PI = Math.PI;
 
 export function build() {
-  const { scene, rnd, range, add: put, flat, arch, oct } = kit();
-  const solids = [], lights = [];
-  const cube = new THREE.BoxGeometry(1, 1, 1), stone = flat(new THREE.DodecahedronGeometry(1, 0)), leaf = new THREE.IcosahedronGeometry(1.12, 0);
-  { const p = leaf.attributes.position, n = leaf.attributes.normal; for (let i = 0; i < p.count; i++) { const v = new THREE.Vector3().fromBufferAttribute(p, i).normalize(); n.setXYZ(i, v.x, v.y, v.z); } } // normal bulat: titik dipakai bersama, file lebih kecil
-  const cyl = (a, b, h, n) => new THREE.CylinderGeometry(a, b, h, n);
-  const open = (a, b, h, n) => new THREE.CylinderGeometry(a, b, h, n, 1, true);
-  const span = (a, b) => [(a + b) / 2, b - a];
-
-  /** Kerangka setempat: +z = muka depan, yaw memutar melawan jarum jam dilihat dari atas. */
-  function at(X, Z, yaw = 0, Y = 0, tilt = [0, 0]) {
-    const g = new THREE.Group(); g.position.set(X, Y, Z); g.rotation.set(tilt[0], yaw, tilt[1], 'YXZ'); scene.add(g);
-    const c = Math.cos(yaw), s = Math.sin(yaw), world = (x, z) => [X + x * c + z * s, Z - x * s + z * c];
-    const add = (geo, mat, x, y, z, o = {}) => put(geo, mat, x, y, z, { parent: g, ...o });
-    return {
-      yaw, world, add,
-      box: (mat, x, y, z, w, h, d, o = {}) => add(cube, mat, x, y, z, { ...o, scale: [w, h, d] }),
-      solid: (x0, z0, x1, z1, y1 = 20, y0 = -12, o = {}) => { const [x, w] = span(x0, x1), [z, d] = span(z0, z1), [wx, wz] = world(x, z); solids.push({ x: wx, z: wz, hx: w / 2, hz: d / 2, yaw, y0: Y + y0, y1: Y + y1, ...o }); },
-      round: (x, z, r, y1 = 20, y0 = -12) => { const [wx, wz] = world(x, z); solids.push({ x: wx, z: wz, r, y0: Y + y0, y1: Y + y1 }); },
-      light: (x, y, z, kind) => { const [wx, wz] = world(x, z); lights.push({ at: [wx, Y + y, wz], kind }); },
-    };
-  }
-  const W = at(0, 0);
+  const { scene, solids, W, at, put, rnd, range, flat, arch, oct, cube, stone, leaf, cyl, span, rubble, torch, bush, tree, finish } = toolkit(height);
   /** Panggil fn di keempat muka kotak w × d; tiap muka punya kerangka sendiri dengan z = 0 di permukaannya. */
   const faces = (L, w, d, fn) => [[0, d / 2, w], [PI / 2, w / 2, d], [PI, d / 2, w], [-PI / 2, w / 2, d]].forEach(([a, off, len], i) => {
     const [x, z] = L.world(Math.sin(a) * off, Math.cos(a) * off); fn(at(x, z, L.yaw + a), len, i);
@@ -48,8 +25,6 @@ export function build() {
   };
   const barrel = (L, x, z, h = 0.95) => { L.add(cyl(0.36, 0.34, h, 9), M.wood, x, h / 2, z); for (const k of [0.25, 0.75]) L.add(cyl(0.39, 0.39, 0.07, 9), M.iron, x, h * k, z); L.round(x, z, 0.4, h); };
   const crate = (L, x, z, s = 0.8, y = 0) => { L.box(M.wood, x, y + s / 2, z, s, s, s, { rot: [0, rnd(), 0], tone: 0.9 }); if (!y) L.round(x, z, s * 0.6, s); };
-  const rubble = (L, x, z, n, r, size = 0.4) => { for (let i = 0; i < n; i++) { const a = rnd() * 6.28, q = r * Math.sqrt(rnd()), k = size * range(0.5, 1.2), px = x + Math.cos(a) * q, pz = z + Math.sin(a) * q, [wx, wz] = L.world(px, pz); W.add(stone, M.rock, wx, height(wx, wz) + k * 0.3, wz, { scale: [k, k * 0.75, k * 0.9], rot: [rnd() * 3, rnd() * 3, 0] }); } };
-  const torch = (F, x, y) => { F.box(M.iron, x, y - 0.45, 0.3, 0.1, 0.7, 0.1, { shadow: false }); F.box(M.iron, x, y - 0.7, 0.15, 0.08, 0.08, 0.35, { shadow: false }); F.box(M.iron, x, y - 0.12, 0.3, 0.3, 0.12, 0.3, { shadow: false }); F.light(x, y + 0.1, 0.3, 'torch'); };
   const merlons = (L, x0, x1, y, z) => { const n = Math.max(1, Math.round((x1 - x0) / 1.15)), s = (x1 - x0) / n; for (let i = 0; i < n; i++) if (rnd() > 0.08) L.box(M.wall, x0 + (i + 0.5) * s, y + 0.35, z, s * 0.56, 0.7 * range(0.8, 1.05), 0.5); };
 
   // --- tembok ---
@@ -198,13 +173,13 @@ export function build() {
   solids.push({ x: -2.9, z: -13.4, r: 0.4, y0: -1, y1: 2.8 });
 
   // --- halaman depan dan tanah terbuka ---
+  for (const s of [-1, 1]) { // tungku besi di kedua sisi jalan masuk: muka gerbang membelakangi bulan
+    const L = at(s * 4.6, -3.6); L.add(oct(0.5, 0.8, 1.1), M.trim, 0, 0.4, 0); L.add(oct(0.85, 0.45, 0.5), M.iron, 0, 1.2, 0); L.round(0, 0, 0.75, 1.5); L.light(0, 1.5, 0, 'fire');
+  }
   { const L = firepit(-5.2, 0.6, 0.92, 'fire'); for (const [x, z, l, a] of [[-1.6, -1.35, 2, 0.55], [-1.9, 1.2, 1.7, -0.7]]) { L.add(cyl(0.24, 0.26, l, 8).rotateZ(PI / 2), M.wood, x, 0.24, z, { rot: [0, a, 0] }); solids.push({ x: x - 5.2, z: z + 0.6, hx: l / 2, hz: 0.24, yaw: a, y0: -1, y1: 0.5 }); } }
   { const L = at(5.3, 0.6); for (const [x, y, z, s, r, t] of [[0, 0.3, 0, [1.15, 0.62, 0.9], [0.2, 0.6, 0.1], 1.15], [0.95, 0.14, 0.45, [0.5, 0.3, 0.42], [0.5, 0, 0.3], 1], [-0.9, 0.12, 0.5, [0.4, 0.26, 0.36], [0, 1, 0.3], 1]]) L.add(stone, M.rock, x, y, z, { scale: s, rot: r, tone: t });
     const B = at(5.3, 0.6, 0, 0.75, [0, -0.1]); B.box(M.blade, 0, 0.65, 0, 0.2, 1.5, 0.07); B.box(M.gold, 0, 1.42, 0, 0.82, 0.13, 0.15); B.box(M.wood, 0, 1.68, 0, 0.12, 0.42, 0.12); B.box(M.gold, 0, 1.95, 0, 0.2, 0.17, 0.17); L.round(0, 0, 1.1, 2.6); }
   for (const [x, z, r] of [[8.6, -1.9, 0.1], [9.9, -0.4, -0.15], [11.6, -1.6, 0.06], [12.6, 0.6, -0.1], [10.8, 7.2, 0.08], [12.4, 7.9, -0.06]]) { const L = at(x, z, r * 3, height(x, z), [-0.08, r]); L.box(M.trim, 0, 0.4, 0, 0.62, 1.2, 0.2); L.add(cyl(0.31, 0.31, 0.2, 12).rotateX(PI / 2), M.trim, 0, 1, 0); L.round(0, 0, 0.4, 1.4, -1); }
-  const bush = (x, z, r) => { const y = height(x, z); for (let i = 0; i < 5; i++) { const a = rnd() * 6.28, b = rnd() * 0.8; W.add(leaf, M.foliage, x + Math.cos(a) * r * b, y + r * range(0.35, 0.75), z + Math.sin(a) * r * b, { scale: [r * range(0.55, 0.85), r * range(0.45, 0.7), r * range(0.55, 0.85)], tone: range(0.8, 1.15) }); } W.round(x, z, r * 0.7, y + r, y - 1); };
-  const tree = (x, z, h, r) => { const y = height(x, z), L = at(x, z, 0, y); L.add(open(0.16, 0.36, h + 0.6, 6), M.bark, 0, h / 2 - 0.3, 0); for (let i = 0; i < 3; i++) L.add(open(0.05, 0.12, 1.8, 4), M.bark, Math.cos(i * 2.1) * 0.5, h * 0.8, Math.sin(i * 2.1) * 0.5, { rot: [Math.sin(i * 2.1) * 0.8, 0, -Math.cos(i * 2.1) * 0.8] });
-    for (let i = 0; i < 13; i++) { const t = (i + rnd()) / 13, a = i * 2.4, q = r * Math.sin(PI * (0.18 + t * 0.78)) * Math.sqrt(0.3 + 0.7 * rnd()); L.add(leaf, M.foliage, Math.cos(a) * q, h * 0.72 + t * r * 1.9, Math.sin(a) * q, { scale: [r * range(0.42, 0.58), r * range(0.32, 0.45), r * range(0.42, 0.58)], tone: range(0.75, 1.2) }); } L.round(0, 0, 0.5, h); L.solid(-r * 0.72, -r * 0.72, r * 0.72, r * 0.72, h * 0.72 + r * 1.8, 2.7); }; // tajuk menahan kamera, tokoh lewat di bawahnya
   for (const [x, z] of [[-23.4, -22.5], [23.6, -23], [5.5, -45.5], [-12.5, -46.5]]) tree(x, z, 3.2, 1.8);
   for (const [x, z, r] of [[-9.6, -5.6, 0.8], [9.2, -5.6, 0.7], [-20, -5, 0.9], [3.8, -36, 0.55], [-3.9, -36, 0.55], [15.8, -30, 0.6], [24, -29.5, 0.6], [-24.5, -32, 0.7]]) bush(x, z, r);
 
@@ -233,18 +208,14 @@ export function build() {
     for (let i = 0; i < 8; i++) { const q = (i * PI) / 4; if (rnd() > 0.35) L.box(M.wall, Math.sin(q) * r * 0.86, t + range(0.6, 1.4), Math.cos(q) * r * 0.86, r * 0.42, 1.8, 0.8, { rot: [0, q, 0] }); if (i % 2 === 0) for (const y of [t * 0.3, t * 0.72]) { const e = (r - (r * 0.14 * (y + 9)) / (t + 9)) * Math.cos(PI / 8); L.box(M.trim, Math.sin(q) * e, y, Math.cos(q) * e, 1.3, 2.8, 0.3, { rot: [0, q, 0] }); L.box(M.void, Math.sin(q) * (e + 0.1), y, Math.cos(q) * (e + 0.1), 0.8, 2.3, 0.2, { rot: [0, q, 0] }); } }
   }
   // Tumbuhan dan batu tersebar di tanah terbuka, tidak di jalan, air, atau dekat bangunan.
-  const free = (x, z, gap) => pathMask(x, z) > gap && lake(x, z) > 1.16 && !(Math.abs(x) < 33 && z > -56 && z < 11) && Math.abs(z + 78) > 6 && !(x < -44 && x > -92 && z > -18 && z < -2);
-  const scatter = (n, gap, fn) => { for (let i = 0, k = 0; i < n && k < n * 20; k++) { const a = rnd() * 6.283, q = (EDGE + 18) * Math.sqrt(rnd()), x = Math.cos(a) * q, z = Math.sin(a) * q - OZ; if (free(x, z, gap)) { fn(x, z); i++; } } };
-  scatter(95, 2.6, (x, z) => tree(x, z, range(2.9, 4.3), range(1.7, 2.6)));
+  const free = (x, z, gap) => pathMask(x, z) > gap && lake(x, z) > 1.16 && !(Math.abs(x) < 33 && z > -56 && z < 11) && !(Math.abs(x) < 20 && z > 0 && z < 60) && Math.abs(z + 78) > 6 && !(x < -44 && x > -92 && z > -18 && z < -2);
+  const scatter = (n, gap, fn) => { for (let i = 0, k = 0; i < n && k < n * 20; k++) { const a = rnd() * 6.283, q = (EDGE - 3) * Math.sqrt(rnd()), x = Math.cos(a) * q, z = Math.sin(a) * q - OZ; if (free(x, z, gap)) { fn(x, z); i++; } } };
+  scatter(80, 2.6, (x, z) => tree(x, z, range(2.9, 4.3), range(1.7, 2.6)));
   scatter(55, 1.6, (x, z) => bush(x, z, range(0.5, 1)));
   scatter(34, 2.2, (x, z) => { const k = range(0.7, 1.9), y = height(x, z); W.add(stone, M.rock, x, y + k * 0.25, z, { scale: [k, k * range(0.5, 0.9), k * 0.85], rot: [rnd(), rnd() * 3, rnd() * 0.4] }); W.round(x, z, k * 0.85, y + k * 0.8, y - 1); });
   scatter(70, 0.2, (x, z) => W.add(stone, M.rock, x, height(x, z) + 0.05, z, { scale: [range(0.1, 0.32), range(0.08, 0.2), range(0.1, 0.26)], rot: [rnd() * 3, rnd() * 3, 0] }));
 
   W.add(new THREE.CircleGeometry(1, 40).rotateX(-PI / 2), M.water, LAKE.x, WATER, LAKE.z, { scale: [LAKE.rx * 1.14, 1, LAKE.rz * 1.14] });
 
-  // Ke format bersama: tabrakan hanya dari `solids`, lingkaran = satu kotak kecil atau dua kotak bersilang.
-  scene.position.z = OZ;
-  scene.traverse((o) => { if (o.isMesh) Object.assign(o.userData, { solid: false, double: o.userData.mat === M.cloth }); });
-  const boxes = solids.flatMap(({ x, z, r, hx = r * 0.82, hz = r * 0.82, yaw = 0, y0, y1 }) => (r > 0.7 ? [0, PI / 4] : [yaw]).map((a) => ({ c: [x, (y0 + y1) / 2, z + OZ], h: [hx, (y1 - y0) / 2, hz], rot: [0, a, 0] })));
-  return { scene, solids: boxes, fires: lights.map(({ at: [x, y, z], kind }) => [x, y, z + OZ, kind === 'fire' ? 1 : 0.45]) };
+  return finish(OZ);
 }
