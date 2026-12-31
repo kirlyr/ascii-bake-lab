@@ -1,4 +1,7 @@
-// Bahan suara yang dihitung sekali saat suara dinyalakan: derau, tetes hujan, derak api, gema, dan langkah kaki. Tanpa berkas unduhan.
+// Bahan suara yang dihitung sekali saat suara dinyalakan: derau, tetes hujan, derak api, gema, dan langkah kaki.
+// Hanya langkah di batu yang memakai rekaman; bunyi sintetisnya terdengar palsu (dinilai pemilik).
+import { STONE } from './stone.mjs';
+
 const TAU = Math.PI * 2, rnd = (a = 1, b = 0) => b + Math.random() * (a - b);
 
 /** Isi buffer stereo yang bisa diputar berulang tanpa sambungan terdengar. draw(put, n, kanal) menambah bunyi; ekor yang lewat akhir masuk lagi ke awal. */
@@ -46,13 +49,15 @@ export async function makeBuffers(ctx) {
   const grit = (put, count, span, o) => { for (let i = 0; i < count; i++) { const s = rnd(); puff(put, (s * span * R) | 0, R, { ...o, amp: o.amp * (0.3 + rnd()) * Math.sin(Math.PI * (0.12 + 0.88 * s)), decay: o.decay * rnd(1.4, 0.6) }); } };
   const splash = (put, k) => { puff(put, 300, R, { amp: 0.7 * k, attack: 0.012, decay: 0.045, lp: 0.7, hp: 0.25 }); for (let i = 0; i < 7; i++) drop(put, (rnd(0.16) * R) | 0, R, 500 * 4 ** rnd(), 0.13 * k, 0.007); };
   const soft = (put, amp, lp) => { drop(put, 0, R, 80 + rnd(20), 0.5, 0.02, -0.3); puff(put, 0, R, { amp, attack: 0.02, decay: 0.035, lp, hp: 0.03 }); puff(put, (0.07 * R) | 0, R, { amp: amp * 0.6, attack: 0.02, decay: 0.03, lp, hp: 0.03 }); };
+  const takes = await Promise.all(STONE.map(async (b64) => { const d = (await ctx.decodeAudioData(Uint8Array.from(atob(b64), (c) => c.charCodeAt(0)).buffer)).getChannelData(0), top = d.reduce((m, v) => Math.max(m, Math.abs(v)), 0); return d.slice(Math.max(0, d.findIndex((v) => Math.abs(v) > top * 0.08) - 60)).map((v) => v / top); })); // hening di depan dibuang supaya pas dengan gambar kaki
+  const tread = (put, n, k = 1) => takes[n].forEach((v, i) => put(i, v * k));
   const kinds = {
-    stone: (p) => heel(p), wet: (p) => { heel(p, 0.8); splash(p, 0.5); }, puddle: (p) => { heel(p, 0.4); splash(p, 1.1); },
+    stone: (p, i) => tread(p, i), wet: (p, i) => { tread(p, i, 0.75); splash(p, 0.32); }, puddle: (p) => { heel(p, 0.4); splash(p, 1.1); },
     gravel: (p) => { heel(p, 0.4); grit(p, 26, 0.13, { amp: 0.5, attack: 0.0006, decay: 0.004, lp: 0.45, hp: 0.12 }); },
     grass: (p) => soft(p, 0.8, 0.3), mud: (p) => { soft(p, 0.8, 0.22); splash(p, 0.35); }, sand: (p) => soft(p, 1.1, 0.16),
     snow: (p) => { soft(p, 0.3, 0.1); grit(p, 120, 0.2, { amp: 0.6, attack: 0.0005, decay: 0.0022, lp: 0.3, hp: 0.1 }); },
     ash: (p) => { soft(p, 0.7, 0.14); grit(p, 16, 0.15, { amp: 0.45, attack: 0.0006, decay: 0.004, lp: 0.3, hp: 0.08 }); },
   };
-  out.steps = Object.fromEntries(Object.entries(kinds).map(([k, make]) => [k, [0, 1, 2, 3].map(() => { const n = Math.round(0.42 * R), b = ctx.createBuffer(1, n, R), d = b.getChannelData(0); make((i, v) => { if (i < n) d[i] += v; }); scale(d, 0.05); return b; })]));
+  out.steps = Object.fromEntries(Object.entries(kinds).map(([k, make]) => [k, [0, 1, 2, 3].map((take) => { const n = Math.round(0.42 * R), b = ctx.createBuffer(1, n, R), d = b.getChannelData(0); make((i, v) => { if (i < n) d[i] += v; }, take); scale(d, 0.05); return b; })]));
   return out;
 }

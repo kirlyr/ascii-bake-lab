@@ -29,7 +29,7 @@ precision highp float;precision highp int;precision highp sampler2D;precision hi
 uniform sampler2D uRose,uNoise,uHaze;uniform mat4 uVP;uniform mat4 uSuns[3];uniform vec3 uCast;/* peta bayangan yang terpasang: bulan, bulan, matahari */ uniform vec3 uEye,uRight,uUp,uFwd,uMoon,uSunny,uHero;
 uniform vec4 uMood;uniform vec3 uZenith,uClouds,uMoonCol,uSunCol;uniform vec2 uAir;/* bintang, kabut */ uniform vec4 uFire[4];uniform float uTime;
 uniform vec2 uLens;   // tangen setengah sudut pandang x, y
-uniform sampler2DShadow uShadow,uShadowB,uShadowS;uniform int uLook;/* 0 huruf, 1 polos, 2 blueprint */ uniform float uCut;
+uniform sampler2DShadow uShadow,uShadowB,uShadowS;uniform int uLook;/* 0 huruf, 1 polos, 2 blueprint */ uniform float uCut,uCalm;/* 1 = mode tenang */
 vec4 gW;
 float h21(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
 float h31(vec3 p){p=fract(p*.1031);p+=dot(p,p.zyx+31.32);return fract((p.x+p.y)*p.z);}
@@ -168,7 +168,7 @@ in vec3 vP;in vec3 vN;in vec2 vL;flat in int vM;in float vT;in float vK;uniform 
 ${ground(own)}void draw(){
   float rise=max(1e-4,fwidth(vP.y)*.5);
   gW=areas(vP.xz);int area=uArea;
-  vec3 p=vP,n=normalize(vN),v=normalize(uEye-p);int m=vM;float dist=uLook==2?uEye.y-p.y:length(uEye-p),px=dist*uLens.y*.012,d=1.;vec3 hue=vec3(1.),glow=vec3(0.);
+  vec3 p=vP,n=normalize(vN),v=normalize(uEye-p);int m=vM;float dist=uLook==2?uEye.y-p.y:length(uEye-p),px=dist*uLens.y*.012*(1.+1.6*uCalm),d=1.;vec3 hue=vec3(1.),glow=vec3(0.);
   if(uLook==2&&p.y>uCut)discard;
   if(m==12&&uLook==0){vec3 w=uHero+vec3(0.,1.6,0.)-uEye;float l=length(w),t=dot(p-uEye,w)/l;if(t<l-.8&&length(p-uEye-w/l*t)<1.2+.16*t)discard;} // daun di depan kamera tidak menutupi tokoh
   if(m==9&&pane(p.xy).a>.4)discard;
@@ -250,7 +250,7 @@ void draw(){if(uLook>0){o0=vec4(sqrt(vec3(.10,.13,.17)/1.8),0.);o1=vec4(.5,.5,1.
 ${PACK}`;
 
 const CELL_FRAG = `${COMMON}
-uniform sampler2D uPrev;uniform highp usampler2D uG;uniform ivec4 uCells;/* kolom, baris, pergeseran grid sejak frame lalu */ uniform ivec2 uBase;uniform float uKeep;
+uniform sampler2D uPrev;uniform highp usampler2D uG;uniform ivec4 uCells;/* kolom, baris, pergeseran grid sejak frame lalu */ uniform ivec2 uBase;uniform float uKeep,uEase;/* bagian gambar baru per frame di mode tenang */ uniform sampler2D uPrevInk;
 layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;
 const int ROW[48]=int[48](${Array.from({ length: 48 }, (_, i) => (i < OWN ? ROWS[i] : areas.find((a) => a.id === (i - OWN) >> 2 && a.id < 6)?.map.letters?.[OWN + (i - OWN) % 4]) ?? 4).join(',')});
 const int EDGE[64]=int[64](${EDGE_TABLE.join(',')});
@@ -261,17 +261,24 @@ void main(){
   bool hard=(m>=3&&m<=7)||m==9||(m>=13&&m<=15)||m==20;int e=far-near>gap&&hard?EDGE[mask]:-1;if(n>2)c=mix(c,fc,.75);
   float lum=dot(c,vec3(.3,.55,.15)),lv=clamp(pow(lum*1.55,.5),0.,1.),r=h21(vec2(cell)+float(m)*17.);
   float row=float(ROW[m]),want=lv*8.+(r-.5)*.35,level=floor(clamp(want,0.,7.99));
-  // Huruf lama dipertahankan selama terangnya hampir sama, supaya gambar tidak berkedip.
-  ivec2 w=t+uCells.zw;if(uKeep>.5&&w.x>=0&&w.y>=0&&w.x<uCells.x&&w.y<uCells.y){vec4 b=texelFetch(uPrev,w,0);if(int(b.g*255.+.5)==int(row)&&e<0){float was=floor(b.r*255./4.);if(want>was-.38&&want<was+1.38)level=was;}}
-  float var=floor(h21(vec2(cell)+3.7)*4.),col=level*4.+var;if(m==8)col=min(level,4.)*4.+floor(h21(vec2(cell)*vec2(.34,1.)+1.7)*4.);
-  if(e>=0){row=15.;col=float(e);c=fc*1.35+vec3(.016,.02,.028);lum=dot(c,vec3(.3,.55,.15));lv=clamp(pow(lum*1.55,.5),0.,1.);}
-  vec3 ink=c/(lum+.05)*mix(.05,1.,lv)*(.55+.45*lv)*1.12;ink/=max(1.,max(ink.r,max(ink.g,ink.b)));o0=vec4(ink,1.);o1=vec4(col/255.,row/255.,m==10?.30:m==0?.12:.17,1.);
+  // Huruf lama dipertahankan selama terangnya hampir sama, supaya gambar tidak berkedip. Mode tenang: terang, warna, dan garis tepi juga berubah pelan.
+  vec4 b=vec4(0.,1.,0.,0.);ivec2 w=t+uCells.zw;bool kept=uKeep>.5&&w.x>=0&&w.y>=0&&w.x<uCells.x&&w.y<uCells.y;if(kept)b=texelFetch(uPrev,w,0);int had=int(b.g*255.+.5);bool same=kept&&had==int(row)&&e<0,calm=uCalm>.5;
+  if(calm&&m!=10&&m!=0){want*=.86;if(same)want=mix(b.a*8.,want,uEase);level=floor(clamp(want,0.,7.99));}float keepB=b.a;
+  if(same){float was=floor(b.r*255./4.),slack=calm?.8:.38;if(want>was-slack&&want<was+1.+slack)level=was;}
+  float var=floor(h21(vec2(cell)+3.7)*4.),col=level*4.+var,hold=clamp(want/8.,0.,1.);if(m==8)col=min(level,4.)*4.+floor(h21(vec2(cell)*vec2(.34,1.)+1.7)*4.);
+  if(e>=0){row=15.;col=float(e);hold=float(mask)/63.;c=fc*1.35+vec3(.016,.02,.028);
+    if(calm&&kept&&had==15){int k=int(keepB*63.+.5)^mask,q=0;for(int i=0;i<6;i++)q+=k>>i&1;if(q<2){col=floor(b.r*255.+.5);hold=keepB;}}
+    lum=dot(c,vec3(.3,.55,.15));lv=clamp(pow(lum*1.55,.5),0.,1.);}
+  vec3 ink=c/(lum+.05)*mix(.05,1.,lv)*(.55+.45*lv)*1.12;ink/=max(1.,max(ink.r,max(ink.g,ink.b)));
+  // Mode tenang: dasar sel ikut berwarna, jadi bentuk terbaca dari bidangnya dan huruf tidak lagi menjadi kisi hitam-terang yang melelahkan.
+  float fill=m==10?.30:m==0?.12:.17;if(calm){fill=m==10?.42:m==0?.22:mix(.28,.40,smoothstep(18.,120.,near));if(kept&&(had==int(row)||had==15))ink=mix(texelFetch(uPrevInk,w,0).rgb,ink,uEase);}
+  o0=vec4(ink,1.);o1=vec4(col/255.,row/255.,fill,hold);
 }`;
 // Huruf di layar. uCell: lebar + tinggi huruf (piksel) dan geser grid.
 const SCREEN_FRAG = `#version 300 es
-precision highp float;uniform sampler2D uInk,uGlyph,uAtlas;uniform vec4 uCell;out vec4 o;
+precision highp float;uniform sampler2D uInk,uGlyph,uAtlas;uniform vec4 uCell;uniform float uCalm;out vec4 o;
 void main(){vec2 p=(gl_FragCoord.xy+uCell.zw)/uCell.xy;ivec2 t=ivec2(p);vec2 f=fract(p);vec4 g=texelFetch(uGlyph,t,0);vec3 c=texelFetch(uInk,t,0).rgb;vec2 a=vec2(floor(g.r*255.+.5)+f.x,floor(g.g*255.+.5)+1.-f.y);
-  float ink=textureLod(uAtlas,a/vec2(32.,16.),log2(32./uCell.x)).r;o=vec4(c*(ink*1.12+g.b*(1.-ink)),1.);}`;
+  float ink=textureLod(uAtlas,a/vec2(32.,16.),log2(32./uCell.x)).r;o=vec4(c*(ink*mix(1.12,1.,uCalm)+g.b*(1.-ink)),1.);}`;
 
 // Tanpa huruf: gambar kecilnya dipakai apa adanya, dengan garis tipis di tepi bentuk.
 const PLAIN_FRAG = `${COMMON}uniform highp usampler2D uG;uniform vec4 uCell;out vec4 o;

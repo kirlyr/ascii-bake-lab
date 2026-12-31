@@ -39,7 +39,7 @@ async function program(vs, fs) {
 }
 const gunzip = async (url) => { const res = await fetch(url); if (!res.ok) throw new Error(`${url} is missing.`); return new Uint8Array(await new Response(res.body.pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()); };
 const texture = (unit, format, w, h, filter = gl.NEAREST) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, format, w, h); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, filter); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); return t; };
-const UNIT = { uAtlas: 0, uFig: 1, uShadow: 2, uG: 4, uPrev: 5, uInk: 6, uGlyph: 7, uShadowB: 8, uShadowS: 9, uRose: 10, uNoise: 11, uHaze: 12 };
+const UNIT = { uAtlas: 0, uFig: 1, uShadow: 2, uPrevInk: 3, uG: 4, uPrev: 5, uInk: 6, uGlyph: 7, uShadowB: 8, uShadowS: 9, uRose: 10, uNoise: 11, uHaze: 12 };
 
 // --- Muat peta, tokoh, dan huruf ---
 const attributes = () => [[0, 3, gl.SHORT, false, 0], [1, 2, gl.UNSIGNED_BYTE, false, 6], [2, 3, gl.BYTE, true, 8], [3, 2, gl.UNSIGNED_BYTE, true, 12], [4, 1, gl.UNSIGNED_BYTE, true, 14]].forEach(([i, n, type, norm, at]) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, type, norm, 16, at); });
@@ -167,13 +167,17 @@ function mood() {
 }
 
 // --- Gerak ---
+/** Mode tenang untuk main lama: huruf berganti pelan, permukaan lebih sederhana, kamera tidak berputar sendiri saat berjalan menyamping. Tombol C. */
+let calm = false, drawnAt = 0; try { calm = localStorage.getItem('vastholm-calm') === '1'; } catch { /* penyimpanan ditutup */ }
+const setCalm = (on) => { calm = on; $('calm').setAttribute('aria-pressed', on); $('calm').textContent = on ? 'Calm letters on' : 'Calm letters off'; try { localStorage.setItem('vastholm-calm', on ? '1' : '0'); } catch { /* penyimpanan ditutup */ } };
+$('calm').addEventListener('click', () => setCalm(!calm)); setCalm(calm);
 const lifted = (e) => { // titik di tanah yang ditunjuk
   const r = canvas.getBoundingClientRect(), a = view.axes, x = (((e.clientX - r.left) / r.width) * 2 - 1) * a.tx, y = (1 - ((e.clientY - r.top) / r.height) * 2) * a.ty, d = norm(a.f.map((v, i) => v + a.r[i] * x + a.u[i] * y));
   for (let t = 1; t < 90; t += 0.4) { const p = view.eye.map((v, i) => v + d[i] * t); if (p[1] < body.ground(p[0], p[2], player.y)) return { x: p[0], z: p[2] }; } return null;
 };
 function update(dt) {
   let sx = +keys.has('d') - +keys.has('a'), sz = +keys.has('w') - +keys.has('s'), run = keys.has('shift'), push = 1;
-  const turn = +keys.has('e') - +keys.has('q'); if (turn) { view.yaw += turn * dt * 1.9; view.idle = 0; }
+  const turn = +keys.has('e') - +keys.has('q'); if (turn) { view.idle = 0; } view.turn = calm ? mix(view.turn ?? 0, turn, 1 - Math.exp(-dt * 6)) : turn; view.yaw += view.turn * dt * (calm ? 1.35 : 1.9);
   if (stick.on && Math.hypot(stick.x, stick.y) > 0.16) { sx = stick.x; sz = -stick.y; push = Math.hypot(sx, sz); run = push > 0.9; push = run ? 1 : clamp(push / 0.75, 0.4, 1); }
   let dx = 0, dz = 0; const l = Math.hypot(sx, sz), s = Math.sin(view.yaw), c = Math.cos(view.yaw);
   if (l) { destination = null; dx = (sx * c + sz * s) / l; dz = (sx * s - sz * c) / l; }
@@ -188,7 +192,7 @@ function update(dt) {
     if (went < total * 0.1) { player.stuck = (player.stuck ?? 0) + dt; if (player.stuck > 0.5) destination = null; } else player.stuck = 0;
     if (went > 0.01) $('help').style.opacity = 0;
     // Kamera perlahan ikut ke belakang tokoh, kecuali pemain baru saja memutarnya atau tokoh berjalan ke arah kamera.
-    view.idle += dt; const off = wrap(Math.atan2(dx, -dz) - view.yaw); if (view.idle > 1.4 && Math.abs(off) < 2) view.yaw += off * dt * (run ? 0.85 : 0.5) * smooth(1.4, 3, view.idle);
+    view.idle += dt; const off = wrap(Math.atan2(dx, -dz) - view.yaw); if (view.idle > 1.4 && Math.abs(off) < (calm ? 0.9 : 2)) view.yaw += off * dt * (run ? 0.85 : 0.5) * (calm ? 0.45 : 1) * smooth(1.4, 3, view.idle);
   }
   drop(player, body.ground(player.x, player.z, player.y), dt, (y) => body.wall(player.x, player.z, y));
   const k = leap(player, on), gait = k >= 0 ? 'jump' : (!on || went / dt < 0.4) && player.tired ? 'tired' : !on || went / dt < 0.4 ? 'idle' : player.speed > 5 ? 'run' : 'walk'; if (gait !== player.gait) { player.gait = gait; player.phase = 0; }
@@ -196,12 +200,12 @@ function update(dt) {
 }
 function camera(dt) {
   const at = (k) => (reduced ? 1 : 1 - Math.exp(-dt * k)), w = canvas.width, h = canvas.height; view.dist += (view.want - view.dist) * at(7);
-  const far = smooth(12, FAR, view.dist), goal = [player.x, player.y + EYE + far * 3, player.z], k = at(rush > 1 ? 30 : 12); view.focus = view.focus.map((v, i) => v + (goal[i] - v) * (i === 1 ? at(8) : k));
+  const far = smooth(12, FAR, view.dist), goal = [player.x, player.y + EYE + far * 3, player.z], k = at(rush > 1 ? 30 : 12); view.focus = view.focus.map((v, i) => v + (goal[i] - v) * (i === 1 ? at(calm ? 4 : 8) : k));
   const cy = Math.cos(view.yaw), sy = Math.sin(view.yaw), cp = Math.cos(view.pitch), sp = Math.sin(view.pitch), f = [sy * cp, -sp, -cy * cp], r = [cy, 0, sy], u = cross(r, f), low = Math.max(view.pitch, -16 * RAD), back = [-sy * Math.cos(low), Math.sin(low), cy * Math.cos(low)]; // mendongak: kamera berhenti turun dan hanya menengadah, tokoh tetap di bawah gambar
   // Terhalang bangunan: mendekat. Terhalang tanah: naik dulu sedikit, baru mendekat.
   let free = body.reach(view.focus, back, view.dist), lift = 0; const land = (p) => worldLand(p[0], p[2]);
   for (let t = free; t > 1; t -= 0.6) { const p = view.focus.map((v, i) => v + back[i] * t); lift = Math.max(0, land(p) + 0.6 - p[1]); if (lift < t * 0.3 && [0.3, 0.55, 0.8].every((q) => { const o = view.focus.map((v, i) => v + (p[i] + (i === 1 ? lift : 0) - v) * q); return o[1] > land(o) + 0.15; })) { free = t; break; } free = Math.max(1, t - 0.6); }
-  view.now = free < view.now ? mix(view.now, free, at(22)) : mix(view.now, free, at(4)); view.now = Math.min(view.now, free + 0.15); view.eye = view.focus.map((v, i) => v + back[i] * view.now); view.lift = mix(view.lift ?? 0, lift, at(8)); view.eye[1] = Math.max(view.eye[1] + view.lift, land(view.eye) + 0.3);
+  view.now = free < view.now ? mix(view.now, free, at(22)) : mix(view.now, free, at(calm ? 2 : 4)); view.now = Math.min(view.now, free + 0.15); view.eye = view.focus.map((v, i) => v + back[i] * view.now); view.lift = mix(view.lift ?? 0, lift, at(8)); view.eye[1] = Math.max(view.eye[1] + view.lift, land(view.eye) + 0.3);
   { const v = view.eye.map((q, i) => q - view.focus[i]), l = Math.hypot(...v), d = v.map((q) => q / l), t = body.reach(view.focus, d, l); if (t < l) view.eye = view.focus.map((q, i) => q + d[i] * t); } // setelah dinaikkan, jangan masuk ke benda
   const ty = Math.tan(LENS) * (h > w ? 1.25 : 1), tx = (ty * w) / h, n = 0.15, F = 700, e = view.eye, A = [r.map((v) => v / tx), u.map((v) => v / ty), f.map((v) => (v * (F + n)) / (F - n)), f];
   const d = [-dot(r, e) / tx, -dot(u, e) / ty, (-dot(f, e) * (F + n)) / (F - n) - (2 * F * n) / (F - n), -dot(f, e)]; const vp = new Float32Array(16); for (let i = 0; i < 4; i++) { for (let j = 0; j < 3; j++) vp[j * 4 + i] = A[i][j]; vp[12 + i] = d[i]; }
@@ -230,12 +234,12 @@ const bind = (unit, t) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture
 function render() {
   const w = canvas.width, h = canvas.height, dpr = w / stage.clientWidth, bare = survey.look !== 'letters', plan = survey.look === 'plan', cw = bare ? SX * Math.max(1, Math.round(dpr)) : Math.max(5, Math.round((coarse ? 5.5 : 6) * dpr)) + pace.now.wide, ch = bare ? (cw / SX) * SY : Math.round(cw * 1.62), mid = middle(); resize(cw, ch);
   const { cols, rows, W, H } = target, a = view.axes, fl = (h / 2) / a.ty, ox = plan ? 0 : view.yaw * fl, oy = plan ? 0 : -view.pitch * fl, base = [Math.floor(ox / cw), Math.floor(oy / ch)], fx = Math.floor(ox - base[0] * cw), fy = Math.floor(oy - base[1] * ch), iw = cols * cw, ih = rows * ch, t = reduced ? 3 : time;
-  const grid = [w / iw, h / ih, (w + 2 * fx) / iw - 1, (h + 2 * fy) / ih - 1], flick = (i) => (reduced ? 1 : 1 + Math.sin(t * 9 + i * 4) * 0.07 + Math.sin(t * 23 + i * 9) * 0.05);
+  const grid = [w / iw, h / ih, (w + 2 * fx) / iw - 1, (h + 2 * fy) / ih - 1], flick = (i) => (reduced ? 1 : 1 + (Math.sin(t * 9 + i * 4) * 0.07 + Math.sin(t * 23 + i * 9) * 0.05) * (calm ? 0.25 : 1));
   const fire = new Float32Array(16); lit.forEach(({ f, k }, i) => fire.set([f[0], f[1] + 0.6, f[2], f[3] * k * flick(i)], i * 4));
   const fresh = new Set(), use = ({ p, u }) => {
     gl.useProgram(p); if (fresh.has(p)) return u; fresh.add(p); for (const [k, v] of Object.entries(UNIT)) if (u[k]) gl.uniform1i(u[k], v);
     if (u.uVP) gl.uniformMatrix4fv(u.uVP, false, a.vp); gl.uniform3fv(u.uEye ?? null, view.eye); gl.uniform3fv(u.uRight ?? null, a.r); gl.uniform3fv(u.uUp ?? null, a.u); gl.uniform3fv(u.uFwd ?? null, a.f);
-    gl.uniform4fv(u.uMood ?? null, moods); gl.uniform3fv(u.uZenith ?? null, air.zenith); gl.uniform3fv(u.uClouds ?? null, air.clouds); gl.uniform3fv(u.uMoonCol ?? null, air.moon); gl.uniform3fv(u.uSunCol ?? null, air.sun); gl.uniform2f(u.uAir ?? null, air.stars, air.fog); gl.uniform3fv(u.uMoon ?? null, MOON); gl.uniform3fv(u.uSunny ?? null, SUN); gl.uniform3f(u.uHero ?? null, player.x, player.y, player.z); gl.uniform4fv(u.uFire ?? null, fire); gl.uniform1f(u.uTime ?? null, t); gl.uniform2f(u.uLens ?? null, a.tx, a.ty); gl.uniform4fv(u.uGrid ?? null, grid); gl.uniform4f(u.uView ?? null, fx, fy, cw, ch); gl.uniform1i(u.uLook ?? null, plan ? 2 : +bare); gl.uniform1f(u.uCut ?? null, 1e4); return u;
+    gl.uniform4fv(u.uMood ?? null, moods); gl.uniform3fv(u.uZenith ?? null, air.zenith); gl.uniform3fv(u.uClouds ?? null, air.clouds); gl.uniform3fv(u.uMoonCol ?? null, air.moon); gl.uniform3fv(u.uSunCol ?? null, air.sun); gl.uniform2f(u.uAir ?? null, air.stars, air.fog); gl.uniform3fv(u.uMoon ?? null, MOON); gl.uniform3fv(u.uSunny ?? null, SUN); gl.uniform3f(u.uHero ?? null, player.x, player.y, player.z); gl.uniform4fv(u.uFire ?? null, fire); gl.uniform1f(u.uTime ?? null, t); gl.uniform2f(u.uLens ?? null, a.tx, a.ty); gl.uniform4fv(u.uGrid ?? null, grid); gl.uniform4f(u.uView ?? null, fx, fy, cw, ch); gl.uniform1i(u.uLook ?? null, plan ? 2 : +bare); gl.uniform1f(u.uCut ?? null, 1e4); gl.uniform1f(u.uCalm ?? null, +calm); return u;
   };
   paintHaze(); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL); gl.bindFramebuffer(gl.FRAMEBUFFER, target.scene); gl.viewport(0, 0, W, H); gl.clear(gl.DEPTH_BUFFER_BIT);
   { let drawn = 0; const FARTHEST = 560, seen = ([x, y, z], r) => { if (plan) return true; const v = [x - view.eye[0], y - view.eye[1], z - view.eye[2]], d = dot(v, a.f), sx = Math.hypot(1, a.tx), sy = Math.hypot(1, a.ty); return d > -r && Math.abs(dot(v, a.r)) - d * a.tx < r * sx && Math.abs(dot(v, a.u)) - d * a.ty < r * sy; }; gl.enable(gl.CULL_FACE);
@@ -251,9 +255,9 @@ function render() {
   gl.depthMask(false); use(progs.sky); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.DEPTH_TEST);
   if (bare) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); bind(4, target.tex[0]); gl.uniform4f(use(progs.plain).uCell, cw, ch, fx, fy); gl.drawArrays(gl.TRIANGLES, 0, 3); if (plan) return; }
   else {
-  const on = (target.flip ^= 1), was = on ^ 1; gl.bindFramebuffer(gl.FRAMEBUFFER, target.cells[on]); gl.viewport(0, 0, cols, rows); bind(6, null); bind(7, null); bind(5, target.glyph[was]); bind(4, target.tex[0]);
-  { const u = use(progs.cell); gl.uniform4i(u.uCells, cols, rows, prevBase ? base[0] - prevBase[0] : 0, prevBase ? base[1] - prevBase[1] : 0); gl.uniform2i(u.uBase, ...base); gl.uniform1f(u.uKeep, prevBase ? 1 : 0); gl.drawArrays(gl.TRIANGLES, 0, 3); prevBase = base; }
-  bind(5, null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); bind(6, target.ink[on]); bind(7, target.glyph[on]); { const u = use(progs.screen); gl.uniform4f(u.uCell, cw, ch, fx, fy); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+  const on = (target.flip ^= 1), was = on ^ 1; gl.bindFramebuffer(gl.FRAMEBUFFER, target.cells[on]); gl.viewport(0, 0, cols, rows); bind(6, null); bind(7, null); bind(5, target.glyph[was]); bind(3, target.ink[was]); bind(4, target.tex[0]);
+  { const u = use(progs.cell); gl.uniform4i(u.uCells, cols, rows, prevBase ? base[0] - prevBase[0] : 0, prevBase ? base[1] - prevBase[1] : 0); gl.uniform2i(u.uBase, ...base); gl.uniform1f(u.uKeep, prevBase ? 1 : 0); gl.uniform1f(u.uEase, 1 - Math.exp(-(time - drawnAt) * 9)); drawnAt = time; gl.drawArrays(gl.TRIANGLES, 0, 3); prevBase = base; }
+  bind(3, null); bind(5, null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); bind(6, target.ink[on]); bind(7, target.glyph[on]); { const u = use(progs.screen); gl.uniform4f(u.uCell, cw, ch, fx, fy); gl.drawArrays(gl.TRIANGLES, 0, 3); }
   }
   // Tokoh
   const { header: H0 } = hero, clip = H0.clips[player.gait], look = Math.atan2(view.eye[0] - player.x, view.eye[2] - player.z), v = ((Math.round((look - player.face) / (TAU / 16)) % 16) + 16) % 16, frame = clip.start + v * clip.count + (Math.floor(reduced && player.gait !== 'jump' ? 0 : player.phase) % clip.count);
@@ -266,7 +270,7 @@ function render() {
     // Api yang dekat saja; urutannya tetap, supaya nyalanya tidak melompat. Cuaca menebal bersama bobot areanya, bisa dua sekaligus.
     const fires = [...pieces.values()].flatMap((q) => q.fires).map((f, i) => [Math.hypot(f[0] - player.x, f[2] - player.z), i, f]).filter((q) => q[0] < 260).sort((p, q) => p[0] - q[0]).slice(0, 32).sort((p, q) => p[1] - q[1]).map((q) => q[2]), all = new Float32Array(128); fires.forEach((f, i) => all.set(f, i * 4)); gl.uniform4fv(u.uAll, all); gl.uniform1f(u.uAmount, 1);
     if (fires.length) draw(0, fires.length, fires.length * (coarse ? 50 : 85)); if (Math.hypot(player.x, player.z) < 90) draw(2, 0, coarse ? 160 : 300);
-    if (!reduced && !bare) moods.forEach((w, i) => { const k = smooth(0.06, 1, w) ** 1.15; if (k > 0.004) { gl.uniform1f(u.uAmount, k); draw(3, i + 1 === 3 ? 4 : i + 1 === 4 ? 3 : i + 1, Math.ceil((coarse ? 800 : 1500) * pace.now.lush * [5, 2.4, 1.6, 1.4][i] * k)); } }); }
+    if (!reduced && !bare) moods.forEach((w, i) => { const k = smooth(0.06, 1, w) ** 1.15; if (k > 0.004) { gl.uniform1f(u.uAmount, k); draw(3, i + 1 === 3 ? 4 : i + 1 === 4 ? 3 : i + 1, Math.ceil((coarse ? 800 : 1500) * pace.now.lush * (calm ? 0.55 : 1) * [5, 2.4, 1.6, 1.4][i] * k)); } }); }
   if (moods[0] > 0.12 && !reduced) { const u = use(progs.splash); gl.uniform1f(u.uPx, (3.6 * dpr) / h); for (const c of target.seen) { gl.bindVertexArray(c.vao); gl.drawArraysInstanced(gl.TRIANGLE_STRIP, 0, 4, c.n); } gl.bindVertexArray(null); }
   { // papan arah di dekat tokoh
     let best = null; for (const p of pieces.values()) for (const g of p.map.signs ?? []) { const d = Math.hypot(g.x - player.x, g.z - player.z); if (d < g.r && (!best || d < best[0])) best = [d, g, p.map.signs.filter((o) => o.x === g.x && o.z === g.z).map((o) => o.text)]; }
@@ -290,7 +294,7 @@ function frame(now) { if (halted) return; requestAnimationFrame(frame); if (!cha
 
 // --- Masukan ---
 const KEYS = { arrowup: 'w', arrowdown: 's', arrowleft: 'a', arrowright: 'd', w: 'w', a: 'a', s: 's', d: 'd', q: 'q', e: 'e', shift: 'shift' }, zoomBy = (k) => { view.want = clamp(view.want * k, NEAR, FAR); $('in').disabled = view.want <= NEAR; $('out').disabled = view.want >= FAR; };
-addEventListener('keydown', (e) => { if (e.ctrlKey || e.metaKey) return; const k = KEYS[e.key.toLowerCase()]; if (k) { if (k !== 'shift') e.preventDefault(); keys.add(k); } if (e.key === ' ' && !e.target.closest?.('button, input, select') && !chart?.isOpen && !survey?.isOpen) { e.preventDefault(); if (!e.repeat) jump(player); } if (e.key === '+' || e.key === '=') zoomBy(0.8); if (e.key === '-') zoomBy(1.25); });
+addEventListener('keydown', (e) => { if (e.ctrlKey || e.metaKey) return; const k = KEYS[e.key.toLowerCase()]; if (k) { if (k !== 'shift') e.preventDefault(); keys.add(k); } if (e.key === ' ' && !e.target.closest?.('button, input, select') && !chart?.isOpen && !survey?.isOpen) { e.preventDefault(); if (!e.repeat) jump(player); } if (e.key === '+' || e.key === '=') zoomBy(0.8); if (e.key === '-') zoomBy(1.25); if (e.key.toLowerCase() === 'c' && !e.repeat && !/^(INPUT|SELECT)$/.test(e.target.tagName)) setCalm(!calm); });
 addEventListener('click', (e) => { if (e.detail) e.target.closest?.('button')?.blur(); }); // setelah klik mouse, spasi = lompat, bukan menekan tombol itu lagi
 addEventListener('keyup', (e) => keys.delete(KEYS[e.key.toLowerCase()])); addEventListener('blur', () => keys.clear()); stage.addEventListener('contextmenu', (e) => e.preventDefault());
 stage.addEventListener('wheel', (e) => { e.preventDefault(); zoomBy(1.15 ** clamp(e.deltaY / 100, -2, 2)); }, { passive: false }); $('in').onclick = () => zoomBy(0.7); $('out').onclick = () => zoomBy(1.43);
@@ -330,5 +334,5 @@ async function start() {
 }
 // Untuk pemeriksaan otomatis (check.mjs) dan gambar contoh.
 const wear = async (l) => { const was = hero; hero = await loadWorn(gl, l); was.dispose(); };
-window.__open = { get survey() { return survey; }, get hero() { return hero; }, wear, player, view, keys, pace, pieces, tiles, body, moods, air, AREAS, place, get whole() { return whole; }, land: worldLand, get here() { return here; }, get chart() { return chart; }, halt: () => (halted = true), get ready() { return $('loading').classList.contains('done'); }, set rush(v) { rush = v; }, go: (p) => (destination = p), step(n = 1, dt = 0.05) { size(); for (let i = 0; i < n; i++) { time += dt; update(dt); camera(dt); } mood(); pave(999); plant(999); render(); chart.update({ x: player.x, z: player.z, face: player.face, yaw: view.yaw }); return { x: player.x, y: player.y, z: player.z, gait: player.gait, error: gl.getError() }; }, draw: () => { size(); mood(); pave(999); plant(999); camera(0.001); render(); gl.finish(); }, get size() { return [canvas.width, canvas.height, target?.cols, target?.rows]; } };
+window.__open = { get survey() { return survey; }, get hero() { return hero; }, wear, player, view, keys, pace, pieces, tiles, body, moods, air, AREAS, place, get whole() { return whole; }, land: worldLand, get here() { return here; }, get chart() { return chart; }, halt: () => (halted = true), get ready() { return $('loading').classList.contains('done'); }, set rush(v) { rush = v; }, go: (p) => (destination = p), step(n = 1, dt = 0.05) { size(); for (let i = 0; i < n; i++) { time += dt; update(dt); camera(dt); } mood(); pave(999); plant(999); render(); chart.update({ x: player.x, z: player.z, face: player.face, yaw: view.yaw }); return { x: player.x, y: player.y, z: player.z, gait: player.gait, error: gl.getError() }; }, letters: () => { const { cols, rows, cells, flip } = target, a = new Uint8Array(cols * rows * 4), k = new Uint8Array(cols * rows * 4); gl.bindFramebuffer(gl.FRAMEBUFFER, cells[flip]); gl.readBuffer(gl.COLOR_ATTACHMENT1); gl.readPixels(0, 0, cols, rows, gl.RGBA, gl.UNSIGNED_BYTE, a); gl.readBuffer(gl.COLOR_ATTACHMENT0); gl.readPixels(0, 0, cols, rows, gl.RGBA, gl.UNSIGNED_BYTE, k); gl.bindFramebuffer(gl.FRAMEBUFFER, null); return { cols, rows, glyph: a, ink: k, base: prevBase }; }, set calm(v) { setCalm(v); }, draw: () => { size(); mood(); pave(999); plant(999); camera(0.001); render(); gl.finish(); }, get size() { return [canvas.width, canvas.height, target?.cols, target?.rows]; } };
 start().catch(fail);
