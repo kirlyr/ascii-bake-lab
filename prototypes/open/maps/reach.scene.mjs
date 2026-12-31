@@ -1,4 +1,4 @@
-// The Buried Reach: semua bangunan lengkap dari segala arah. Hanya untuk menyusun mesh.
+// The Buried Reach: patung ratu yang terkubur sampai dada, aula ingatan di dalamnya, dan para penjaga yang makin tenggelam. Hanya untuk menyusun mesh.
 import * as THREE from 'three';
 import { M } from '../materials.mjs';
 import { land, mix, smooth, DARK } from './reach.map.mjs';
@@ -30,11 +30,11 @@ function tower({ box, group }, x, y, z, w, h, rot, { n = 4, broken = 0, tone = 1
   return g;
 }
 
-/** Kepala patung lengkap: wajah di depan, rambut berombak di belakang. */
-function head(W, H, D) {
-  const n = 150, m = 130, g = new THREE.PlaneGeometry(1, 1, n, m), p = g.attributes.position, e = (v, c, s) => Math.exp(-(((v - c) / s) ** 2));
+/** Wajah patung sampai ke belakang telinga; sisanya tertutup kerudung. n, m = kerapatan titik. */
+function head(W, H, D, n = 150, m = 130) {
+  const g = new THREE.PlaneGeometry(1, 1, n, m), p = g.attributes.position, e = (v, c, s) => Math.exp(-(((v - c) / s) ** 2));
   for (let i = 0; i < p.count; i++) {
-    const u = p.getX(i) * 2, a = Math.sign(u) * (Math.abs(u) < 0.7 ? Math.abs(u) * 1.9 : mix(1.33, PI, (Math.abs(u) - 0.7) / 0.3)), b = p.getY(i) * PI; // titik lebih rapat di wajah
+    const u = p.getX(i) * 2, a = Math.sign(u) * mix(Math.abs(u) * 1.5, 1.95, smooth(0.7, 1, Math.abs(u))), b = p.getY(i) * PI;
     const x = Math.sin(a) * Math.cos(b), y = Math.sin(b), z = Math.cos(a) * Math.cos(b), q = Math.abs(x), front = smooth(0.1, 0.5, z), back = smooth(0.05, -0.35, z);
     const nose = e(x, 0, 0.075 + 0.075 * smooth(0.25, -0.15, y)) * smooth(0.34, 0.24, y) * smooth(-0.21, -0.14, y) * mix(0.35, 1, smooth(0.28, -0.12, y));
     const brow = e(y, 0.31 - 0.25 * (q - 0.3) ** 2, 0.05) * smooth(0.72, 0.5, q), socket = e(q, 0.31, 0.19) * e(y, 0.17, 0.095), lid = e(q, 0.31, 0.15) * e(y, 0.135, 0.055), slit = e(y, 0.085 + 0.5 * (q - 0.31) ** 2, 0.014) * smooth(0.19, 0.13, Math.abs(q - 0.31));
@@ -53,70 +53,102 @@ function pole({ box, add, group }, x, z, h, r = 0) {
   c.computeVertexNormals(); add(c, M.cloth, -1.5, h - 0.85, 0, { to: g, tone: 1.15, double: true });
 }
 
-const ring = (a, b, d) => { const s = new THREE.Shape(); s.absarc(0, 0, b, 0, PI * 2, false); const h = new THREE.Path(); h.absarc(0, 0, a, 0, PI * 2, true); s.holes.push(h); return new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false, curveSegments: 40 }); };
-const arch = (w, h, W, H, d) => { const s = new THREE.Shape(); s.moveTo(-W / 2, 0); s.lineTo(-w / 2, 0); s.lineTo(-w / 2, h - w / 2); s.absarc(0, h - w / 2, w / 2, PI, 0, true); s.lineTo(w / 2, 0); s.lineTo(W / 2, 0); s.lineTo(W / 2, H); s.lineTo(-W / 2, H); s.closePath(); const g = new THREE.ExtrudeGeometry(s, { depth: d, bevelEnabled: false, curveSegments: 14 }); g.translate(0, 0, -d / 2); return g; };
 
-/** Tembok jendela mawar yang sedang digali. Depan (selatan) berukir penuh, belakang bertopang tiang penyangga. */
-function rose(k) {
-  const { box, add, group } = k, g = group(-18, 2.6, -14, [-0.1, 0.08, 0.05]), R = 9.6, to = { to: g }, CY = 3;
-  box(M.wall, 0, 2.6, -0.6, 27, 24, 3, to); box(M.trim, -0.6, 15, -0.6, 28, 1.6, 4.4, to); for (const q of [-1, 1]) box(M.wall, q * 13, 3, -0.6, 2.4, 23, 5, to);
-  for (const [a, b, d, t] of [[R, R + 1.1, 1.2, 1.3], [7.2, 7.75, 0.8, 1.2], [4.7, 5.25, 0.8, 1.2], [2.3, 2.9, 0.9, 1.25]]) add(ring(a, b, d), M.trim, 0, CY, 0.9, { to: g, tone: t });
-  add(new THREE.CylinderGeometry(1.15, 1.15, 1, 16).rotateX(PI / 2), M.trim, 0, CY, 1.3, { to: g, tone: 1.35 });
-  for (const [n, a, b, o] of [[32, 7.75, R, 0], [16, 5.25, 7.2, 0], [16, 2.9, 4.7, 0.5], [8, 1.2, 2.3, 0]]) for (let i = 0; i < n; i++) { const t = ((i + o) / n) * PI * 2; box(M.trim, Math.cos(t) * (a + b) / 2, CY + Math.sin(t) * (a + b) / 2, 1.2, b - a, n > 16 ? 0.22 : 0.3, 0.6, { to: g, rot: [0, 0, t], tone: 1.2, solid: false }); }
-  for (const q of [-1, 1]) for (const s of [2, -3.2]) box(M.carved, q * 13, 4, s, 1.5, 17, 0.12, { to: g, solid: false });
-  // Sisi belakang: bingkai lingkaran polos, delapan jari-jari batu, dan penyangga miring.
-  add(ring(R, R + 1.3, 0.8), M.trim, 0, CY, -2.8, { to: g, tone: 1.1 }); add(ring(2, 3, 0.8), M.trim, 0, CY, -2.8, { to: g, tone: 1.1 });
-  for (let i = 0; i < 8; i++) { const t = (i / 8) * PI * 2; box(M.trim, Math.cos(t) * 6.3, CY + Math.sin(t) * 6.3, -2.4, 6.6, 0.6, 0.8, { to: g, rot: [0, 0, t], solid: false }); }
-  for (const x of [-11.6, 11.6]) { box(M.wall, x, 0, -5, 2, 18, 6, { to: g, rot: [0.24, 0, 0] }); box(M.trim, x, 9.3, -3.4, 2.5, 0.8, 4.6, { to: g, rot: [0.5, 0, 0] }); }
+/** Permukaan dari f(u, v) → [x, y, z]; u melingkar ke kanan, v ke atas. skip(x, y, z) = lubang. */
+function surf(nu, nv, f, skip) {
+  const P = [], I = []; for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) P.push(...f(i / nu, j / nv));
+  for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * (nu + 1) + i, b = a + 1, c = b + nu + 1, d = a + nu + 1, m = [0, 1, 2].map((q) => (P[a * 3 + q] + P[c * 3 + q]) / 2); if (!skip?.(...m)) I.push(a, b, c, a, c, d); }
+  const g = new THREE.BufferGeometry(); g.setAttribute('position', new THREE.Float32BufferAttribute(P, 3)); g.setIndex(I); g.computeVertexNormals(); return g;
 }
+/** Nilai di antara titik [y, nilai…] yang berurutan. */
+const curve = (pts, y) => { let i = 0; while (i < pts.length - 2 && y > pts[i + 1][0]) i++; const t = smooth(pts[i][0], pts[i + 1][0], y); return pts[i].slice(1).map((v, q) => mix(v, pts[i + 1][q + 1], t)); };
+/** Jubah batu berlipit: rx, rz menurut tinggi, lipatan melebar ke bawah. */
+const robe = (y0, y1, pts, folds, amp) => (u, v) => { const a = (u - 0.5) * PI * 2, y = mix(y0, y1, v), [rx, rz] = curve(pts, y), k = 1 + amp * Math.sin(a * folds + Math.sin(y * 0.05 + a * 2) * 1.6) * smooth(y1, y0, y) + amp * 0.5 * Math.sin(a * folds * 2.3 + y * 0.03); return [Math.sin(a) * rx * k, y, Math.cos(a) * rz * k]; };
 
-function scaffold({ box }) { // perancah di sisi kanan tembok
-  for (const x of [-12.5, -8.5, -4.5]) for (const z of [-9.6, -7.6]) box(M.wood, x, 5.4, z, 0.24, 13, 0.24);
-  for (const y of [3.4, 7, 10.6]) { box(M.wood, -8.5, y, -8.6, 9, 0.2, 2.3); box(M.wood, -8.5, y + 1.1, -7.5, 9, 0.12, 0.12); }
-  for (const z of [-7.5, -9.7]) box(M.wood, -10.5, 5.2, z, 0.16, 5, 0.16, { rot: [0, 0, 0.75] });
-  for (let i = 0; i < 7; i++) box(M.wood, -3.6 + i * 0.75, 3.1 - i * 0.44, -8.6, 0.77, 0.16, 1.7); for (const z of [-9.4, -7.8]) box(M.wood, -1.5, 1.6, z, 5.6, 0.14, 0.14, { rot: [0, 0, -0.53], solid: false }); // tangga naik dari timur
-}
+/** Patung kecil berkerudung untuk relung, tinggi 1. */
+const robeSmall = surf(7, 6, (u, v) => { const a = (u - 0.5) * PI * 2, r = curve([[0, 0.2], [0.45, 0.15], [0.66, 0.19], [0.75, 0.1], [0.8, 0.085], [0.9, 0.1], [1, 0.012]], v)[0]; return [Math.sin(a) * r, v, Math.cos(a) * r * 0.85]; });
+const HALL = { x: 45, half: 23, h: 46, z0: 31, z1: -98 }; // aula di dalam patung; z setempat = ke barat
 
 export function build() {
-  const scene = new THREE.Scene(), k = kit(scene, 47), { box, add, rnd, group, block, solids } = k;
-  tower(k, -5, 1, -42, 11, 31, [0, 0.12, 0.025], { broken: 1 }); tower(k, 16, 2, -50, 7.5, 18, [0.05, -0.3, -0.16]); tower(k, -24, 2, -56, 6, 21, [0, 0.2, 0.05], { n: 3 });
-  tower(k, 53, 1, -36, 8, 20, [0.06, -0.25, -0.2], { broken: 1 }); tower(k, -62, 1, -38, 8, 13, [0, 0.4, 0.26], { n: 3, broken: 1 });
-  // Kubah di atas tembok bundar, retak di sisi utara: orang bisa mengintip ke dalam
-  { const g = group(-44, 1.5, -50), a0 = 0.35 - PI / 2, open = 0.36, up = [1, 1.12, 1], phi = (p, r) => [-Math.cos(p) * r, Math.sin(p) * r];
-    add(new THREE.SphereGeometry(11, 40, 14, a0 + open, PI * 2 - open * 2, 0, PI / 2), M.wall, 0, 0, 0, { to: g, scale: up, double: true });
-    for (let i = 0; i < 16; i++) { const p = a0 + ((i + 0.5) / 16) * PI * 2, [x, z] = phi(p, 1), r = [0, Math.atan2(-z, x), 0]; add(new THREE.TorusGeometry(11.15, 0.42, 5, 14, PI / 2), M.trim, 0, 0, 0, { to: g, rot: r, scale: up }); }
-    for (let i = 1; i < 16; i++) { const p = a0 + (i / 16) * PI * 2, [x, z] = phi(p, 11), r = -Math.atan2(z, x) + PI / 2; block(g, x, 3, z, 4.4, 9, 0.9, r); box(M.trim, x, 0.6, z, 4.5, 1.4, 1.5, { to: g, rot: [0, r, 0] }); }
-    add(new THREE.CylinderGeometry(1.5, 1.9, 2.6, 8), M.trim, 0, 13, 0, { to: g }); }
-  // Sisa tembok kastil di antara menara: berlubang, jadi bisa dilewati dari utara maupun selatan
-  const curtain = (x0, z0, x1, z1, tops) => { const n = tops.length, L = Math.hypot(x1 - x0, z1 - z0) / n, r = -Math.atan2(z1 - z0, x1 - x0); tops.forEach((h, i) => { if (!h) return; const t = (i + 0.5) / n, x = mix(x0, x1, t), z = mix(z0, z1, t), y = land(x, z), g = group(x, y, z, [0, r, (rnd() - 0.5) * 0.04]); box(M.wall, 0, h / 2 - 2, 0, L + 0.1, h + 4, 3.4, { to: g, tone: 0.95 }); box(M.trim, 0, h, 0, L + 0.2, 0.7, 4.2, { to: g }); if (h > 5) for (const q of [-1, 1]) for (const s of [-0.3, 0.22]) box(M.wall, s * L, h + 1.1, q * 1.5, L * 0.28, 1.6, 0.9, { to: g }); }); };
-  curtain(-19, -56, -10, -45, [7, 5.5]); curtain(1, -43, 13, -48, [6, 3.5, 4.5]); curtain(20, -50, 49, -38, [6, 7, 0, 0, 4, 6]);
-  // Deretan lengkungan setengah terkubur di barat daya; tokoh bisa berjalan di bawahnya
-  for (let i = 0; i < 5; i++) { const x = -72 + i * 8.6, z = 26 + i * 1.5, s = [0, -0.6, 0.3, -1.6, 0.2][i], g = group(x, land(x, z) + s, z, [0, -0.17, (rnd() - 0.5) * 0.05]); if (i === 3) { for (const q of [-1, 1]) box(M.wall, q * 3.4, 1 + q, 0, 1.8, 6 + q * 2, 3, { to: g }); continue; } add(arch(5, 6.4, 8.6, 9, 3), M.wall, 0, -1, 0, { to: g }); for (const q of [-1, 1]) block(g, q * 3.4, 3, 0, 1.8, 10, 3); block(g, 0, 6.9, 0, 8.6, 2.4, 3); box(M.trim, 0, 8.2, 0, 8.9, 0.8, 3.8, { to: g }); for (const q of [-1, 1]) box(M.trim, q * 3.45, 2.8, 0, 2.1, 0.5, 3.6, { to: g, solid: false }); }
-  // Menara yang rebah di tenggara: rongganya menghadap barat
-  { const g = group(66, land(66, 26) + 2.6, 26, [0.12, 0.35, -PI / 2 + 0.1]); for (const q of [-1, 1]) { box(M.wall, q * 3.4, 0, 0, 1.2, 26, 8, { to: g }); box(M.wall, 0, 0, q * 3.4, 5.6, 26, 1.2, { to: g }); } for (const y of [-8, 2, 10]) for (const q of [-1, 1]) { box(M.trim, q * 4.1, y, 0, 0.5, 0.8, 8.8, { to: g }); box(M.trim, 0, y, q * 4.1, 8.6, 0.8, 0.5, { to: g }); } }
-  // Batu-batu bertulis, sisa Chronicle Road dari arah barat
-  [[-88, 4, 6, 0.1], [-70, 5, 4.6, -0.16], [-52, 9, 3.6, 0.2], [40, 20, 4.2, -0.22], [6, 40, 5, 0.12], [-26, 58, 3.4, -0.2], [34, 62, 4.4, 0.18], [84, -6, 5, -0.12], [4, -78, 4.4, 0.16]].forEach(([x, z, h, r]) => { const g = group(x, land(x, z), z, [r * 0.4, r * 5, r]); box(M.wall, 0, h / 2 - 1, 0, 3.1, h + 2, 1.1, { to: g, tone: 1.1 }); for (const q of [-1, 1]) box(M.carved, 0, h / 2 - 0.4, q * 0.58, 2.5, h + 0.2, 0.12, { to: g }); box(M.trim, 0, h + 0.15, 0, 3.6, 0.5, 1.5, { to: g }); });
-  { // kepala patung: mahkota melingkar penuh
-    const g = group(29, 10.3, -19, [-0.2, 0.2, -0.13]); add(head(8.6, 13, 8.4), M.wall, 0, 0, 0, { to: g, tone: 1.1 }); add(new THREE.CylinderGeometry(8.3, 8.5, 2, 24), M.trim, 0, 7.6, 0, { to: g });
-    for (const a of [0, PI / 4]) block(scene, 28, 9, -17.6, 12.4, 30, 12.4, 0.2 + a); // tegak: sisi yang miring bisa dipanjat
-    for (let i = 0; i < 12; i++) { const a = (i / 12) * PI * 2, h = [6.2, 4.6, 5, 2.2][i % 4] * (i === 5 ? 0.4 : 1); box(M.wall, Math.sin(a) * 7, 8.4 + h / 2, Math.cos(a) * 7, 2.4, h, 1.6, { to: g, rot: [0, a, 0] }); } }
-  rose(k); scaffold(k);
-  for (const [x, z, s, r] of [[-39, 1.5, 1.35, 0.2], [-33.6, 0.2, 1.1, -0.3], [-4.5, 2, 1.25, 0.5], [22, 5, 1.2, 0.1], [-40, 9, 1, 0.7]]) { const y = land(x, z); add(new THREE.ConeGeometry(2.1 * s, 2.7 * s, 4).rotateY(PI / 4 + r), M.cloth, x, y + 1.25 * s, z, { tone: 1.1 }); block(scene, x, y + 0.9 * s, z, 2.3 * s, 2.2 * s, 2.3 * s, r); box(M.wood, x, y + 2.8 * s, z, 0.1, 0.9, 0.1); }
-  for (let i = 0; i < 7; i++) { const a = (i / 7) * PI * 2; box(M.rock, -28 + Math.cos(a) * 0.95, land(-28, 4) + 0.12, 4 + Math.sin(a) * 0.95, 0.5, 0.4, 0.5, { rot: [0, a, 0] }); }
-  for (const [x, z] of TORCHES) box(M.wood, x, land(x, z) + 1.4, z, 0.16, 3, 0.16);
-  // Panji penunjuk jalan ke empat arah
-  for (const [x, z] of [[-137, 9], [-115, 16], [-92, 12], [-78, 13], [-60, 14], [-46, 13], [-8, 13], [12, 11], [38, 6], [62, 4], [90, 4], [-2, 28], [-8, 52], [-2, 78], [34, -62], [22, -80], [-3, -30]]) pole(k, x, z, 4.8, (rnd() - 0.5) * 0.2);
-  for (let i = 0; i < 90; i++) { const a = 0.3 + rnd() ** 2 * 1.5, q = rnd() * PI * 2, near = i % 3, r = near ? 14 + rnd() * 50 : rnd() * 95, x = Math.cos(q) * r + (near ? -4 : 0), z = Math.sin(q) * r - (near ? 20 : 0); if (Math.hypot(x + 28, z - 4) < 4) continue; box(i % 3 ? M.wall : M.trim, x, land(x, z) + a * 0.1, z, a * 1.3, a * 0.8, a, { rot: [rnd() - 0.5, rnd() * 3, rnd() - 0.5], solid: a > 0.9 }); }
-  // Tujuan kecil di tiap arah, jauh dari kastil
-  for (let i = 0; i < 7; i++) { const a = (i / 7) * PI * 2 + 0.3, x = -14 + Math.cos(a) * 10, z = 112 + Math.sin(a) * 10, h = 3 + rnd() * 4, g = group(x, land(x, z), z, [(rnd() - 0.5) * 0.3, -a, (rnd() - 0.5) * 0.3]); box(M.wall, 0, h / 2 - 1, 0, 1.2, h + 2, 2.8, { to: g, tone: 1.1 }); for (const q of [-1, 1]) box(M.carved, q * 0.62, h / 2, 0, 0.12, h - 0.8, 2.1, { to: g, solid: false }); } // lingkaran batu, selatan
-  { const g = group(112, land(112, 34) + 1, 34, [0, -PI / 2 + 0.3, 0.05]); add(arch(8, 13, 15, 17, 4.5), M.wall, 0, -3, 0, { to: g }); for (const q of [-1, 1]) { block(g, q * 5.75, 4, 0, 3.5, 16, 4.5); box(M.trim, q * 5.75, 6.2, 0, 4, 0.8, 5.2, { to: g, solid: false }); } block(g, 0, 12.3, 0, 15, 3.4, 4.5); box(M.trim, 0, 14.4, 0, 16, 1.2, 5.6, { to: g }); } // gapura, timur
-  tower(k, 14, land(14, -112) - 1, -112, 7, 12, [-0.12, 0.5, 0.18], { n: 3, broken: 1 }); curtain(-14, -116, 6, -112, [3, 0, 4.5]); // menara pos, utara
-  for (let i = 0; i < 6; i++) { const x = -124 + i * 9, z = -20 - i * 3, g = group(x, land(x, z), z, [(rnd() - 0.5) * 0.16, 0.3, (rnd() - 0.5) * 0.24]), h = [7, 3, 8, 5, 2, 6][i]; add(new THREE.CylinderGeometry(1, 1.15, h + 2, 12), M.wall, 0, h / 2 - 1, 0, { to: g }); add(new THREE.CylinderGeometry(1.5, 1.1, 0.8, 12), M.trim, 0, h + 0.3, 0, { to: g }); block(g, 0, h / 2, 0, 1.8, h + 2, 1.8); } // barisan tiang, barat
-  // Tepi wilayah: puncak menara yang hampir hilang, dan pecahan batu sampai ke gurun terbuka.
-  tower(k, 104, land(104, -74) - 1, -74, 7, 8, [0.14, 0.7, 0.2], { n: 3, broken: 1 }); tower(k, -92, land(-92, 92) - 1, 92, 6, 6, [-0.1, 0.3, -0.24], { n: 3 }); tower(k, 74, land(74, 104) - 2.6, 104, 8, 5, [0.08, 1.1, 0.1], { n: 4, broken: 1 });
-  curtain(112, -66, 128, -52, [2.4, 0, 3.2]); curtain(-84, 100, -66, 112, [3, 1.6, 0, 2.2]);
-  for (let i = 0; i < 46; i++) { const q = rnd() * PI * 2, r = 92 + rnd() * 54, x = Math.cos(q) * r, z = Math.sin(q) * r, a = 0.5 + rnd() ** 2 * 1.9; if (x < -100 && Math.abs(z - 13) < 6) continue; box(i % 3 ? M.wall : M.trim, x, land(x, z) + a * 0.05, z, a * 1.4, a * 0.9, a, { rot: [rnd() - 0.5, rnd() * 3, rnd() - 0.5], solid: a > 0.9 }); }
-  const fires = [[-28, land(-28, 4) + 0.5, 4, 1], ...TORCHES.map(([x, z]) => [x, land(x, z) + 3.1, z, 0.7])];
+  const scene = new THREE.Scene(), k = kit(scene, 47), { box, add, rnd, group, block, solids } = k, fires = [];
+  /** Bidang satu sisi yang menghadap +z (diputar r terhadap y). */
+  const pane = (mat, x, y, z, w, h, o = {}, r = 0, tilt = 0) => add(new THREE.PlaneGeometry(w, h), mat, x, y, z, { ...o, solid: false, rot: [tilt, r, 0] });
+  const flame = (g, x, y, z, s) => { const v = new THREE.Vector3(x, y, z); g.updateWorldMatrix(true, false); v.applyMatrix4(g.matrixWorld); fires.push([v.x, v.y, v.z, s]); };
+  const bowl = (g, x, y, z, s) => { const o = { to: g }; box(M.trim, x, y + 0.4 * s, z, 1.9 * s, 0.8 * s, 1.9 * s, o); box(M.iron, x, y + 1.15 * s, z, 1.5 * s, 0.7 * s, 1.5 * s, o); box(M.iron, x, y + 1.35 * s, z, 1.9 * s, 0.3 * s, 1.9 * s, o); flame(g, x, y + 1.6 * s, z, s); };
+  const Q = group(HALL.x, 0, 0, [0, -PI / 2, 0]), q = { to: Q }; // +z setempat = barat, +x = selatan
+
+  // --- Ratu: dada, bahu, leher, wajah, kerudung, mahkota ---
+  const body = [[-8, 70, 45], [30, 67, 43], [52, 62, 38], [63, 48, 31], [70, 27, 24], [76, 19, 19], [92, 17, 17]];
+  add(surf(84, 22, robe(-4, 92, body, 17, 0.04), (x, y, z) => (z > 0 && Math.abs(x) < 15 && y < 50) || (z < 0 && Math.abs(x) < 27 && y < 66)), M.wall, 0, 0, 0, { ...q, tone: 1.05 });
+  add(head(27, 38, 27, 62, 66), M.wall, 0, 114, 3, { ...q, tone: 0.98, rot: [0.06, 0, 0] });
+  add(surf(38, 19, (u, v) => { const a = mix(0.31, 1.69, u) * PI, y = mix(65, 146, v), r = curve([[65, 52, 39], [70, 47, 38], [96, 35, 34], [130, 31, 32], [146, 25, 26]], y), f = 1 + 0.03 * Math.sin(a * 11 + Math.sin(y * 0.06) * 2); return [Math.sin(a) * r[0] * f, y, Math.cos(a) * r[1] * f + 2]; }), M.trim, 0, 0, 0, { ...q, double: true, tone: 0.92 });
+  add(new THREE.CylinderGeometry(27.5, 28.5, 7, 40), M.trim, 0, 137, 2, { ...q, solid: false, tone: 1.1 });
+  for (let i = 0; i < 14; i++) { const a = (i / 14) * PI * 2, h = i % 2 ? 15 : i === 4 ? 13 : 34 - 6 * Math.abs(Math.sin(a)), c = Math.cos(a) * 25 + 2; add(new THREE.CylinderGeometry(i === 4 ? 4 : 0.9, 5, h, 4, 1).rotateY(PI / 4), M.wall, Math.sin(a) * 25, 140 + h / 2, c, { ...q, rot: [0, a, 0], scale: [1, 1, 0.6], tone: 1.15 }); box(M.trim, Math.sin(a) * 27, 139, Math.cos(a) * 27 + 2, 4, 4, 3, { ...q, rot: [0, a, 0], solid: false }); }
+  for (let i = 0; i < 19; i++) { const a = mix(-1.25, 1.25, i / 18), [rx, rz] = curve(body, 60 - Math.cos(a) * 5), y = 61 - Math.cos(a) * 8; box(i % 2 ? M.trim : M.gold, Math.sin(a) * rx * 1.02, y, Math.cos(a) * rz * 1.05 + 1, 6.4, i % 2 ? 8 : 11, 3, { ...q, rot: [-0.5, a, 0], solid: false, tone: i % 2 ? 1.1 : 0.6 }); } // kalung lempeng batu
+  // Pintu di dadanya: celah setinggi 46, sebesar gerbang kota
+  const arc = (mat, f, n, w, t, o) => { for (let i = 0; i < n; i++) { const a = f(i / n), b = f((i + 1) / n), l = Math.hypot(a[0] - b[0], a[1] - b[1]); box(mat, (a[0] + b[0]) / 2, (a[1] + b[1]) / 2, a[2], l * 1.12, t, w, { ...o, solid: false, rot: [0, 0, Math.atan2(b[1] - a[1], b[0] - a[0])] }); } };
+  for (const s of [-1, 1]) { box(M.trim, s * 13.4, 18, 38, 5, 44, 17, q); box(M.wall, s * 18, 20, 36, 6, 52, 16, q); box(M.trim, s * 18, 46.6, 36.4, 8, 2.4, 18, { ...q, solid: false }); box(M.cloth, s * 18, 27, 44.4, 4.6, 34, 0.3, { ...q, solid: false, tone: 1.2 }); bowl(Q, s * 16, 0.3, 53, 2.6); }
+  arc(M.trim, (t) => [-12 + 24 * t, 37 + 11 * Math.sin(t * PI) ** 0.75, 38], 12, 18, 3.4, q); for (const s of [-1, 1]) box(M.wall, s * 9.5, 47, 38, 11, 7, 16, { ...q, rot: [0, 0, -s * 0.72], solid: false }); box(M.wall, 0, 52.5, 37, 36, 6, 15, { ...q, solid: false });
+  for (let i = 0; i < 5; i++) box(M.trim, 0, 0.8 - i * 0.34 - 1, 47 + i * 1.6, 34 + i * 3, 2, 1.7, q); box(M.trim, 0, -0.2, 38, 24, 2, 17, q);
+
+  for (const s of [-1, 1]) { block(Q, s * 40, 26, 0, 22, 60, 70); block(Q, s * 58, 26, 0, 16, 60, 40); block(Q, s * 33, 26, 36, 32, 60, 8); }
+  block(Q, 0, 66, -4, 50, 2, 72); // langit-langit: pasir dan kamera tetap di luar
+
+  // --- Aula ingatan: relung berisi patung kecil di tiap tingkat, lorong leher sampai mahkota di tengahnya ---
+  const { half: W, h: H, z0, z1 } = HALL, L = z0 - z1, ZM = (z0 + z1) / 2, PZ = [31, 15, -15, -36, -57, -78, -98];
+  box(M.path, 0, -0.2, ZM, W * 2, 2, L, q); box(M.wall, 0, H / 2 + 6, z1 - 2, W * 2 + 8, H + 26, 4, q);
+  for (const s of [-1, 1]) { block(Q, s * (W + 4), H / 2, ZM, 4, H + 8, L); box(M.wall, s * 21, 20, z0 + 1.5, 12, 60, 3, q);
+    for (const z of PZ) { box(M.trim, s * 19, 2, z, 7.4, 5, 7.4, q); box(M.wall, s * 19, H / 2, z, 5, H, 5, q); for (const c of [-1, 1]) { if (c > 0) box(M.trim, s * 16.2, H / 2, z, 1.2, H, 2.2, { ...q, solid: false }); } box(M.trim, s * 19, H - 1, z, 7.4, 2, 7.4, { ...q, solid: false }); }
+    PZ.slice(1).forEach((b, i) => { const a = PZ[i], d = a - b - 5, z = (a + b) / 2, n = Math.round(d / 8.6), c = d / n;
+      for (let f = 0; f < 3; f++) { const y = 1 + f * 15; box(M.trim, s * (W - 0.8), y + 14.2, z, 6, 1.4, d, { ...q, solid: false }); pane(DARK, s * (W + 1.8), y + 7, z, d, 14, q, -s * PI / 2);
+        for (let e = 0; e <= n; e++) box(M.trim, s * (W + 0.6), y + 6.8, z - d / 2 + e * c, 3.1, 13.6, 1.3, { ...q, solid: false });
+        for (let e = 0; e < n; e++) { if (rnd() < 0.08) continue; const x = s * (W + 0.2), v = z - d / 2 + (e + 0.5) * c, h = 9.4 + rnd() * 1.8, o = { ...q, solid: false, tone: 1.1 + rnd() * 0.35 }; box(M.trim, x, y + 0.7, v, 3.4, 1.4, 4.4, o);
+          add(robeSmall, M.trim, x, y + 1.4, v, { ...o, scale: [h, h, h], rot: [0, -s * PI / 2, 0] }); if (rnd() < 0.34) flame(Q, x - s * 1.9, y + 1.9, v + 1.4, 0.55); } } }); }
+  for (const z of PZ) arc(M.trim, (t) => [-19 * Math.cos(t * PI), H + 15 * Math.sin(t * PI) ** 0.8, z], 14, 4, 3, q); // rusuk
+  PZ.slice(1).forEach((b, i) => { if (i !== 1) add(surf(16, Math.ceil((PZ[i] - b) / 5), (u, v) => [(W + 3) * Math.cos(u * PI), H + 17 * Math.sin(u * PI) ** 0.8, mix(b, PZ[i], v)]), M.wall, 0, 0, 0, { ...q, tone: 0.9 }); }); // langit-langit, hanya sisi dalam
+  for (let i = 0; i < 4; i++) { const S = group(0, 0, 0, [0, (i * PI) / 2, 0], Q), o = { to: S, solid: false }; box(M.wall, 0, 90, -13.5, 27, 84, 2, o); if (i % 2) box(M.wall, 0, 54, -19.5, 30, 18, 2, o); else box(M.wall, 0, 60, -14, 46, 14, 2, o); // lorong leher
+    for (let y = 62; y < 130; y += 14) { box(M.trim, 0, y, -12, 27, 1, 3, o); for (const x of [-8, 0, 8]) pane(DARK, x, y + 5, -12.3, 3.6, 7, o); } }
+  // Lempeng ingatan di ujung timur, setinggi rumah bertingkat sepuluh
+  box(M.trim, 0, 2, z1 + 7, 34, 5, 12, q); for (let i = 0; i < 4; i++) box(M.trim, 0, 3.2 - i * 0.65, z1 + 14 + i * 1.3, 34 + i * 2, 1.6, 1.4, q);
+  box(M.wall, 0, 26, z1 + 5, 25, 46, 4, q); pane(M.carved, 0, 26, z1 + 7.2, 21, 41, q); arc(M.trim, (t) => [-12.5 * Math.cos(t * PI), 48 + 8 * Math.sin(t * PI), z1 + 5], 10, 5, 2.4, q); for (const s of [-1, 1]) bowl(Q, s * 14, 4.5, z1 + 11, 2);
+  for (const [x, z, a] of [[-9, 6, 0.2], [9, -4, -0.3], [-8, -44, 0.1], [9, -52, 0.4]]) { const g = group(x, 0.8, z, [0, a, 0], Q), o = { to: g }; box(M.wood, 0, 1.5, 0, 5, 0.25, 2.2, o); for (const s of [-1, 1]) box(M.wood, s * 2, 0.7, 0, 0.3, 1.5, 1.8, o); box(M.trim, 0.6, 1.9, 0, 1.6, 0.6, 1.2, { ...o, solid: false }); flame(g, -1.4, 1.9, 0, 0.45); }
+  for (const s of [-1, 1]) for (const z of [15, -36]) { bowl(Q, s * 13, 0.8, z, 1.4); box(M.cloth, s * 16, 32, z, 0.3, 22, 4, { ...q, solid: false }); }
+
+  // Badan aula di luar, di belakang patung: atap pelana batu, penyangga, dan dua menara
+  for (const s of [-1, 1]) { box(M.wall, s * 29.5, 24, -70, 3, 62, 62, { ...q, solid: false }); box(M.roof, s * 17, 66, -70, 39, 2, 62, { ...q, rot: [0, 0, -s * 0.5], solid: false }); for (const z of [-48, -69, -90]) { box(M.wall, s * 35, 20, z, 12, 52, 5, q); box(M.trim, s * 35, 46.5, z, 13.5, 1.6, 6.5, { ...q, solid: false }); }
+    for (const z of [-58.5, -79.5]) pane(DARK, s * 31.1, 36, z, 6, 24, q, s * PI / 2); } box(M.wall, 0, 62, z1 - 2, 56, 16, 4, { ...q, solid: false });
+  tower(k, 104, -6, -58, 25, 128, [0, 0, 0.02], { deep: 8 }); tower(k, 112, -10, 60, 21, 84, [0.02, 0.1, -0.05], { broken: 2, deep: 8 });
+
+  // --- Delapan penjaga ingatan, makin jauh makin tenggelam ---
+  const keeper = (x, z, yaw, sink, lean, seed) => { const g = group(x, -sink, z, [lean, yaw, seed % 2 ? 0.02 : -0.02]), o = { to: g };
+    const shape = [[0, 24, 20], [60, 20, 17], [84, 19.5, 14], [95, 12, 11], [102, 8.5, 9]];
+    add(surf(33, Math.ceil((105 - sink) / 4.4), robe(sink - 3, 102, shape, 8, 0.07)), M.wall, 0, 0, 0, { ...o, tone: 1.02 });
+    add(surf(20, 9, (u, v) => { const a = mix(0.24, 1.76, u) * PI, t = v * 1.55, r = Math.cos(t), y = 96 + 34 * Math.sin(t); return [Math.sin(a) * 15.5 * (0.18 + 0.82 * r), y, Math.cos(a) * 14 * (0.2 + 0.8 * r) + 2 + 5 * v]; }), M.trim, 0, 0, 0, { ...o, double: true, tone: 0.95 });
+    add(head(9.6, 14, 9.6, sink > 50 ? 20 : 26, sink > 50 ? 22 : 28), M.wall, 0, 110, 3, { ...o, tone: 1.1, rot: [0.2, 0, 0] });
+    for (const s of [-1, 1]) { add(new THREE.CylinderGeometry(4.6, 6, 30, 7, 1, true), M.wall, s * 15, 70, 11, { ...o, rot: [-0.5, 0, s * 0.1], solid: false }); box(M.trim, s * 10, 57, 21, 12, 8, 8, { ...o, rot: [0, s * 0.5, 0], solid: false }); }
+    box(M.wall, 0, 70, 23, 19, 31, 3.4, { ...o, rot: [-0.12, 0, 0], solid: false }); pane(M.carved, 0, 70, 24.9, 15.6, 27, o, 0, -0.12);
+    if (sink < 100) block(scene, x, 30, z, 33, 90, 30, yaw); };
+  const C = [-45, 0], R = 98, SINK = [12, 38, 62, 88];
+  for (const s of [-1, 1]) SINK.forEach((sink, i) => { const a = s * (47 + i * 20.5) * PI / 180, x = C[0] + Math.cos(a) * R, z = C[1] + Math.sin(a) * R; keeper(x, z, Math.atan2(C[0] - x, C[1] - z), sink + (s > 0 ? 5 : 0), i === 2 && s > 0 ? 0.12 : 0.02, i + (s > 0 ? 1 : 0));
+    // tembok yang menyatukan semuanya
+    for (let e = 0; e < 3; e++) { const b = s * (38 + i * 20.5 + e * 6.9) * PI / 180, r = R + 17, h = 100 - i * 23 - e * 6, X = C[0] + Math.cos(b) * r, Z = C[1] + Math.sin(b) * r, g = group(X, 0, Z, [0, Math.atan2(C[0] - X, C[1] - Z), 0]), o = { to: g }; box(M.wall, 0, h / 2 - 2, 0, 14.6, h + 4, 9, o); box(M.trim, 0, h, 0, 15.6, 2.4, 11, o); box(M.trim, 7.2, h / 2 - 2, 3, 2.4, h + 4, 7, { ...o, solid: false }); if (h > 30) pane(DARK, 0, h * 0.8, 4.6, 3.4, h * 0.2, o); for (const c of [-1, 0, 1]) box(M.wall, c * 5, h + 2.6, 0, 2.8, 3.4, 9, { ...o, solid: false }); } });
+
+  // --- Orang yang tinggal di kakinya ---
+  // Perancah kayu di sisi utara pintu: sepuluh tanjakan berbelok sampai ke bahu ratu
+  { const g = group(-9, 0, -34), o = { to: g }, f = { ...o, solid: false }, y0 = land(-9, -34) + 0.2, T = 9;
+    for (const x of [-3.4, 0, 3.4]) for (const z of [-10, 10]) box(M.wood, x, 32, z, 0.45, 66, 0.45, f);
+    for (let i = 0; i < T; i++) { const y = y0 + i * 6.6, s = i % 2 ? 1 : -1, L = Math.hypot(15, 6.6); box(M.wood, s * 1.7, y + 3.3 - 0.2, 0, 3.1, 0.35, L + 0.3, { ...o, rot: [i % 2 ? Math.atan2(6.6, 15) : -Math.atan2(6.6, 15), 0, 0] }); box(M.wood, s * 3.3, y + 4.7, 0, 0.15, 0.15, L, { ...f, rot: [i % 2 ? Math.atan2(6.6, 15) : -Math.atan2(6.6, 15), 0, 0] });
+      box(M.wood, 0, y + 6.6 - 0.2, -s * 8.9, 7, 0.35, 3.2, o); box(M.wood, 0, y + 7.8, -s * 10.4, 7, 0.15, 0.15, f); if (i % 3 === 1) flame(g, 3, y + 8, -s * 10, 0.8); }
+    const top = y0 + T * 6.6; box(M.wood, 14, top - 0.2, 8.9, 24, 0.4, 5, o); for (const z of [6.6, 11.2]) box(M.wood, 14.5, top + 1.3, z, 22, 0.15, 0.15, f); for (const x of [6, 12, 18]) for (const z of [6.6, 11.2]) box(M.wood, x, top + 0.5, z, 0.2, 1.8, 0.2, f);
+    box(M.trim, 28, top - 1.4, 8.9, 12, 3, 13, o); bowl(g, 31, top, 13, 1.1); }
+  const tent = (x, z, a, s = 1, mat = M.cloth) => { const y = land(x, z), g = group(x, y, z, [0, a, 0]); for (const c of [-1, 1]) box(mat, c * 1.5 * s, 1.7 * s, 0, 0.16, 4.8 * s, 6 * s, { to: g, rot: [0, 0, c * 0.72], solid: false }); block(g, 0, 1.4 * s, 0, 3.4 * s, 3 * s, 5.4 * s); };
+  const hut = (x, z, a, w, h) => { const g = group(x, land(x, z) - 0.6, z, [0, a, 0]), o = { to: g }; box(M.wall, 0, h / 2, 0, w, h, w * 0.8, o); box(M.trim, 0, h, 0, w + 0.7, 0.5, w * 0.8 + 0.7, o); box(DARK, 0, 2, w * 0.4 + 0.02, 1.7, 3.4, 0.1, o); box(M.cloth, 0, 4.4, w * 0.4 + 1.3, w * 0.8, 0.14, 2.8, { ...o, rot: [0.25, 0, 0], solid: false }); for (const c of [-1, 1]) box(M.wood, c * w * 0.38, 2.2, w * 0.4 + 2.6, 0.16, 4, 0.16, { ...o, solid: false }); flame(g, w * 0.36, 3.4, w * 0.4 + 0.5, 0.5); };
+  for (const [x, z, a, w, h] of [[-20, -26, 1.2, 7, 6], [-24, -38, 0.9, 8, 8], [-34, -47, 0.5, 6.5, 6], [-18, 30, 2, 8, 7], [-26, 41, 2.3, 7, 9], [-38, 49, 2.7, 7, 6], [-52, -53, 0.3, 7, 7], [-54, 54, 2.9, 8, 7]]) hut(x, z, a - 0.2, w, h);
+  for (const [x, z, a, s] of [[-38, -22, 0.4, 1], [-46, -30, 1.1, 1.2], [-40, 24, -0.5, 1.1], [-52, 33, 0.3, 1], [-66, -34, 0.8, 1], [-70, 36, -0.2, 1.2]]) tent(x, z, a, s);
+  for (const [x, z] of [[-96, 6], [-96, 20], [-72, 3], [-72, 21], [-46, 2], [-46, 16], [-24, -9], [-24, 13]]) { const y = land(x, z); box(M.wood, x, y + 2.4, z, 0.3, 5.4, 0.3); flame(scene, x, y + 5.2, z, 0.7); }
+  for (const [x, z, h] of [[-104, -8, 13], [-108, 28, 12], [-60, -16, 10], [-62, 26, 11], [-30, -17, 12], [-30, 20, 12]]) pole(k, x, z, h);
+  for (let i = 0; i < 60; i++) { const a = rnd() * PI * 2, r = 50 + rnd() * 96, x = Math.cos(a) * r, z = Math.sin(a) * r, s = 0.5 + rnd() ** 3 * 4; if (Math.abs(z - 8) < 16 || x > 8) continue; box(i % 3 ? M.wall : M.trim, x, land(x, z) + s * 0.05, z, s * 1.4, s * 0.9, s, { rot: [rnd() - 0.5, rnd() * 3, rnd() - 0.5] }); }
+  // Di luar tembok: puncak kota yang sudah lama hilang di pasir
+  tower(k, 128, land(128, -52) - 4, -92, 11, 26, [0.12, 0.7, 0.14], { broken: 1 }); tower(k, 20, land(20, 126) - 3, 126, 9, 15, [0.08, 1.1, -0.16], { n: 3, broken: 1 }); tower(k, 14, land(14, -128) - 3, -128, 9, 19, [-0.1, 0.5, 0.12], { n: 3 }); tower(k, -118, land(-118, -70) - 2, -70, 8, 11, [0.1, 0.4, 0.2], { n: 3, broken: 1 });
   scene.updateMatrixWorld(true); return { scene, fires, solids: solids() };
 }
-const TORCHES = [[-20, -5], [-7, -5], [21, -8]];

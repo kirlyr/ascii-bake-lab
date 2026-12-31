@@ -11,25 +11,21 @@ function ridge(x, z, kx, kz, w, o) {
   const p = x * kx + z * kz + w * noise(x * 0.018 + o, z * 0.022 + o), t = p - Math.floor(p);
   return (t < 0.64 ? smooth(0, 0.64, t) : 1 - smooth(0.64, 1, t)) * smooth(0.18, 0.75, noise(x * 0.026 + o + 9, z * 0.026));
 }
-/** Tempat yang digali atau dipijak orang: pasirnya hampir rata. [x, z, jari-jari x, jari-jari z] */
-const FLAT = [[-14, 4, 34, 15], [27, -6, 17, 12], [-4, -29, 26, 10]];
 export function land(x, z) {
-  const r = Math.hypot(x, z), out = smooth(80, 150, r);
-  let calm = 1; for (const [cx, cz, rx, rz] of FLAT) calm = Math.min(calm, mix(0.06, 1, smooth(0.65, 1.5, Math.hypot((x - cx) / rx, (z - cz) / rz))));
-  const dune = 4.7 * ridge(x, z, 0.03, 0.012, 1.3, 3) + 1.5 * ridge(x, z, 0.022, -0.055, 0.9, 40) + out * 5.5 * ridge(x, z, 0.014, 0.007, 0.7, 17); // makin ke luar makin besar
-  // Pasir menumpuk di sisi bangunan besar; lekukan = parit galian di depan jendela dan di depan wajah.
-  const pile = 2.9 * bump(x, z, 9, -36, 9, 9) + 3 * bump(x, z, -30, -30, 12, 7) + 2.6 * bump(x, z, 44, -28, 11, 9) + 4.2 * bump(x, z, -60, -36, 12, 12) + 1.9 * bump(x, z, 36, -31, 9, 8) + 2.6 * bump(x, z, 70, 27, 11, 8);
-  const pit = 1.5 * bump(x, z, -18, -6, 12, 4.5) + 1.1 * bump(x, z, 27, -7, 7, 4);
-  return 0.5 + dune * calm + pile - pit + 0.35 * noise(x * 0.12, z * 0.12);
+  const r = Math.hypot(x, z), out = smooth(90, 150, r), hall = smooth(62, 40, Math.abs(z)) * smooth(-22, 2, x) * smooth(150, 146, x), court = smooth(78, 50, Math.abs(z - 4)) * smooth(-150, -120, x);
+  const dune = (4.7 * ridge(x, z, 0.03, 0.012, 1.3, 3) + 1.5 * ridge(x, z, 0.022, -0.055, 0.9, 40)) * mix(1, 0.16, court) + out * 5.5 * ridge(x, z, 0.014, 0.007, 0.7, 17);
+  // Pasir menumpuk ke arah para penjaga terluar dan di samping badan aula.
+  const pile = 9 * smooth(60, 118, Math.abs(z)) * smooth(60, -70, x) * smooth(150, 120, r) + 13 * bump(x, z, 92, 0, 46, 58);
+  return (0.4 + dune + pile + 0.35 * noise(x * 0.12, z * 0.12)) * (1 - hall);
 }
 export const DARK = M.own0; // rongga gelap: jendela dan isi menara
 export default {
-  title: 'The Buried Reach', edge: 150, land, cover: () => [M.sand, 1], start: { x: -140, z: 14, yaw: 90 }, drop: 3,
+  title: 'The Buried Reach', edge: 150, grid: 2.9, land, cover: () => [M.sand, 1], start: { x: -140, z: 14, yaw: 90, pitch: -8 }, drop: 3,
   // Matahari rendah dari timur menembus debu; badai berdiri di ujung timur.
-  moon: [0.8, 0.4, 0.34], moonlight: [1.45, 1.22, 0.88], ambient: [0.235, 0.2, 0.175], fog: 0.9, weather: 'sand', stars: 0, zenith: [0.3, 0.225, 0.145], clouds: [0.42, 0.32, 0.2],
-  places: [['mawar', -18, -4], ['belakang mawar', -18, -28], ['wajah', 28, -3], ['belakang kepala', 30, -32], ['kubah', -44, -50], ['menara utama utara', -5, -54], ['lengkungan', -72, 26], ['menara rebah', 66, 26], ['celah tembok', 33, -44], ['selatan', -14, 112], ['gapura', 112, 34], ['utara', 4, -104]],
+  moon: [-0.36, 0.52, 0.78], moonlight: [1.3, 1.06, 0.74], ambient: [0.2, 0.17, 0.155], fog: 0.36, weather: 'sand', stars: 0, zenith: [0.17, 0.135, 0.115], clouds: [0.36, 0.26, 0.16],
+  places: [['pintu', -8, 0], ['tengah aula', 45, 0], ['lempeng', 120, 0], ['bahu ratu', 14, -25], ['tenda', -46, 20], ['belakang tembok utara', -20, -128], ['belakang tembok selatan', -20, 130], ['belakang aula', 136, 48]],
   base: { [M.wall]: [0.7, 0.61, 0.5], [M.trim]: [1.12, 1, 0.82], [M.carved]: [0.42, 0.32, 0.24], [M.rock]: [0.62, 0.54, 0.45], [M.sand]: [0.8, 0.65, 0.47], [M.wood]: [0.44, 0.34, 0.25], [M.cloth]: [0.52, 0.2, 0.14], [DARK]: [0.05, 0.045, 0.05] },
-  surface: `if(m==17){float w=vn(p.xz*vec2(.08,.13)),r=sin(p.x*.8+p.z*2.3+6.*vn(p.xz*vec2(.14,.24)))*.5+.5;d=.34+.5*fbm(p.xz*vec2(.05,.1))+.34*r*smoothstep(.3,.75,w)*smoothstep(.35,.05,px);hue=mix(vec3(1.),vec3(.86,.8,.78),smoothstep(.45,.7,w));}`, // riak pasir, sebagian tertiup rata
+  surface: `if(m==3&&p.x<45.&&p.x>5.&&abs(p.z)<27.&&p.y>78.&&p.y<140.){vec2 f=vec2(abs(p.z)/27.,(p.y-114.)/38.);float e=exp(-pow((f.x-.31)/.17,2.)-pow((f.y-.19)/.085,2.)),l=smoothstep(.17,.12,abs(f.x-.31))*exp(-pow((f.y-.07-.5*(f.x-.31)*(f.x-.31))/.022,2.)),b=smoothstep(.3,.2,f.x)*exp(-pow((f.y+.375)/.018,2.)),u=smoothstep(.2,.1,f.x)*exp(-pow((f.y+.23)/.035,2.)),s=exp(-pow((f.x-.2)/.05,2.))*smoothstep(.3,.1,f.y)*smoothstep(-.22,-.1,f.y);d=mix(d,1.,.5);hue*=.84*(1.-.6*e)*(1.-.75*l)*(1.-.85*b)*(1.-.5*u)*(1.-.45*s)*(1.-.5*smoothstep(.6,.95,f.x))*mix(.35,1.,smoothstep(-.86,-.66,f.y));}else if(m==3&&p.y>60.&&p.y<=78.&&abs(p.z)<40.&&p.x<45.)hue*=mix(.8,.35,smoothstep(60.,78.,p.y));if(p.x>14.&&p.x<145.&&abs(p.z)<28.&&p.y>-1.&&m!=6&&m!=24&&(p.y<61.||max(abs(p.x-45.),abs(p.z))<15.)){if(m==3)d=mix(d,.8,.6);float o=smoothstep(40.,125.,p.y),c=length(p.xz-vec2(45.,0.)),q=smoothstep(18.,21.,abs(p.z))*step(p.y,46.);vec3 s=normalize(vec3(45.,96.,0.)-p);float k=max(0.,dot(n,s));glow+=d*(vec3(1.,.82,.55)*(.16+1.5*o+1.5*k*exp(-c*c*.0035)+.55*k*exp(-c*.022))+vec3(1.,.5,.18)*q*(.12+.75*exp(-fract((p.y-1.)/15.)*3.2))*(.55+.45*sin(p.x*.8+floor(p.y/15.)*2.)));if(p.x>124.){glow+=d*vec3(1.,.74,.36)*(m==15?1.5*smoothstep(.25,.05,abs(fract(p.y*.4)-.5))*step(.28,h21(floor(vec2(p.z*.9,p.y*.4+.5))))+.12:.5*max(0.,.3-n.x)*exp(-length(vec2(p.z,p.y-22.))*.03));}}if(m==17){float w=vn(p.xz*vec2(.08,.13)),r=sin(p.x*.8+p.z*2.3+6.*vn(p.xz*vec2(.14,.24)))*.5+.5;d=.34+.5*fbm(p.xz*vec2(.05,.1))+.34*r*smoothstep(.3,.75,w)*smoothstep(.35,.05,px);hue=mix(vec3(1.),vec3(.86,.8,.78),smoothstep(.45,.7,w));}`, // riak pasir, sebagian tertiup rata
   // Barat: fasad The Glass Nave. Timur: tidak ada apa-apa selain badai.
-  haze: `float e=smoothstep(.1,1.,d.x),w=smoothstep(.2,1.,-d.x);vec3 c=vec3(.62,.49,.32);c=mix(c,vec3(.85,.66,.40),e);c=mix(c,vec3(.33,.28,.23),w);float a=atan(d.z,d.x),s=smoothstep(.75,.3,abs(a))*smoothstep(.62,.1,d.y-.12*vn(vec2(a*7.,3.)));return mix(c,vec3(.27,.15,.075)*(.6+.8*vn(vec2(a*9.,d.y*12.))),s*.85);`,
+  haze: `float e=smoothstep(.1,1.,d.x),w=smoothstep(.2,1.,-d.x);vec3 c=vec3(.46,.34,.21);c=mix(c,vec3(.50,.35,.20),e);c=mix(c,vec3(.33,.28,.23),w);float a=atan(d.z,d.x),s=smoothstep(.75,.3,abs(a))*smoothstep(.62,.1,d.y-.12*vn(vec2(a*7.,3.)));return mix(c,vec3(.27,.15,.075)*(.6+.8*vn(vec2(a*9.,d.y*12.))),s*.85);`,
 };
