@@ -2,7 +2,7 @@
 // (3) huruf ditempel ke layar. Grid huruf ikut bergeser saat kamera berputar, jadi hurufnya tidak berenang di atas benda.
 export const SX = 2, SY = 3; // titik contoh per sel huruf
 const HAZE = `float n=smoothstep(.2,1.,-d.z),e=smoothstep(.2,1.,d.x),s=smoothstep(.2,1.,d.z),w=smoothstep(.2,1.,-d.x);
-  return vec3(.085,.095,.12)+n*vec3(.09,.12,.17)+e*vec3(.19,.135,.065)+s*vec3(.21,.075,.03)+w*vec3(.08,.10,.12);`;
+  return vec3(.085,.095,.12)+n*vec3(.09,.12,.17)+e*vec3(.19,.135,.065)+s*vec3(.14,.06,.035)+w*vec3(.08,.10,.12);`;
 const SKYLINE = ` // a = azimut (0 = utara, + ke timur); hasil = tinggi siluet
   float r=.018+.035*vn(vec2(a*5.,1.))+.012*vn(vec2(a*23.,4.));
   float n=max(0.,.17-abs(a)*.34)+.02*vn(vec2(a*40.,8.))*step(abs(a),.5);r=max(r,n);r=max(r,max(tower(a,-.022,.010,.255),tower(a,.012,.008,.235)));
@@ -98,7 +98,7 @@ void main(){
   if(m==9&&inRose(p.xy))discard;
   if(m==10){if(!inRose(p.xy))discard;vec4 g=glass(p.xy,smoothstep(30.,75.,dist));if(g.a<.5)discard;bool inside=uEye.z>-16.7;vec3 c=g.rgb*(inside?.86:.30)+.008;if(!inside)c+=vec3(.05,.06,.08);c=mix(c,fog(c,p),.8)+shaft(p)*.6;o0=vec4(sqrt(clamp(c,0.,1.8)/1.8),10./255.);o1=vec4(.5,.5,enc(packD(dist)));return;}
   if(m==8){vec2 w=p.xz;vec3 q=normalize(vec3((vn(w*vec2(.5,1.1)+uTime*.35)-.5)*.13+(vn(w*1.7-uTime*.4)-.5)*.05,1.,(vn(w*vec2(.6,1.3)+9.-uTime*.3)-.5)*.13)),r=reflect(-v,q);r.y=abs(r.y);float f=.18+.82*pow(1.-max(0.,dot(v,q)),3.);
-    vec3 c=sky(r,true)*f*1.15+vec3(.012,.016,.024);c=fog(c,p);o0=vec4(sqrt(clamp(c,0.,1.8)/1.8),8./255.);o1=vec4(.5,1.,enc(packD(dist)));return;}
+    vec3 c=sky(r,true)*f*1.9+vec3(.03,.045,.07);c=fog(c,p);o0=vec4(sqrt(clamp(c,0.,1.8)/1.8),8./255.);o1=vec4(.5,1.,enc(packD(dist)));return;}
   if(m==1){ // tanah: batu halus, rumput kering, dan sisa lantai batu di sekitar bangunan
     float a=fbm(p.xz*.11),b=fbm(p.xz*.9+20.),g=smoothstep(.44,.64,a+(vn(p.xz*3.1)-.5)*.16+(h21(floor(p.xz*6.))-.5)*.07)*smoothstep(.6,.9,n.y),near=${nave ? 'smoothstep(26.,4.,length(vec2(max(0.,abs(p.x)-48.),max(0.,max(-20.-p.z,p.z-58.)))))' : '0.'};
     d=.42+.85*b*mix(vn(p.xz*4.3),.5,smoothstep(.05,.3,px));if(near>.02&&n.y>.93){vec2 q=p.xz/vec2(2.6,2.);q.x+=mod(floor(q.y),2.)*.5;vec2 id=floor(q),f=fract(q);float keep=step(h21(id+2.),near*1.15-.1),e=min(min(f.x,1.-f.x)*2.6,min(f.y,1.-f.y)*2.),j=mix(smoothstep(.03,.16,e),.85,smoothstep(.05,.25,px));d=mix(d,(.65+.5*h21(id))*mix(.3,1.,j),keep);if(keep>.5){m=2;g=0.;}}
@@ -183,7 +183,7 @@ void main(){
 const MOTE_VERT = `${COMMON}uniform vec2 uKind;/* jenis, jumlah api atau cuaca */ uniform float uPx;uniform vec3 uTip;uniform vec4 uAll[32];out vec2 vUv;out vec3 vC;flat out vec2 vG;out float vD;
 float h11(float p){p=fract(p*.1031);p*=p+33.33;p*=p+p;return fract(p);}
 void main(){float id=float(gl_InstanceID),t=uTime;vec2 c=vec2(float(gl_VertexID&1),float(gl_VertexID>>1));vUv=c;vec3 p;float z;
-  if(uKind.x<.5){vec4 F=uAll[int(mod(id,uKind.y))];float a=h11(id*1.7),k=fract(h11(id)+t*(.75+.6*h11(id*3.))),s=F.w,g=a*6.283;p=F.xyz+vec3(cos(g),0.,sin(g))*(.62*sqrt(h11(id*5.))*(1.-k*.85))*s+vec3(sin(t*3.+id)*.1*k,k*k*2.3+.05,0.)*s;z=.15*s*(1.2-k*.7);vC=mix(vec3(1.5,1.1,.5),mix(vec3(1.35,.5,.12),vec3(.6,.08,.03),smoothstep(.45,1.,k)),smoothstep(0.,.4,k));vG=vec2(28.-floor(k*7.)*4.+floor(h11(id*9.)*4.),1.);}
+  if(uKind.x<.5){vec4 F=uAll[int(mod(id,uKind.y))];float a=h11(id*1.7),k=fract(h11(id)+t*(.75+.6*h11(id*3.))),s=F.w,g=a*6.283;p=F.xyz+vec3(cos(g),0.,sin(g))*(.62*sqrt(h11(id*5.))*(1.-k*.85))*s+vec3(sin(t*3.+id)*.1*k,k*k*2.3+.05,0.)*s;z=.11*s*(1.2-k*.6);vC=mix(vec3(1.5,1.1,.5),mix(vec3(1.35,.5,.12),vec3(.6,.08,.03),smoothstep(.45,1.,k)),smoothstep(0.,.4,k));vG=vec2(28.-floor(k*7.)*4.+floor(h11(id*9.)*4.),1.);}
   else if(uKind.x<1.5){float k=fract(h11(id)+t*.9),g=h11(id*7.)*6.283;p=uTip+vec3(cos(g),0.,sin(g))*.17*h11(id*2.)+vec3(0.,k*.75,0.);z=.055*(1.2-k*.7);vC=mix(vec3(1.4,.9,.4),vec3(1.,.22,.06),k)*(1.-k*.5);vG=vec2(20.-floor(k*5.)*4.+floor(h11(id*9.)*4.),1.);}
   else if(uKind.x>2.5){ // cuaca di sekitar kamera: 1 hujan, 2 salju, 3 abu, 4 pasir
     vec3 fall=uKind.y<1.5?vec3(1.5,-17.,0.):uKind.y<2.5?vec3(1.1,-1.5,.5):uKind.y<3.5?vec3(.7,-.6,.3):vec3(-15.,-.4,2.),B=vec3(44.,22.,44.),o=vec3(h11(id*1.3),h11(id*2.7),h11(id*4.1))*B+fall*t+vec3(sin(t*.7+id),0.,cos(t*.6+id*2.))*(uKind.y<1.5?0.:.7);

@@ -14,8 +14,8 @@ export function solids(list, map) {
   const ground = (x, z, y) => { let g = map.land(x, z); for (const b of near(x, z)) { if (b.open) continue; const k = cut(b, [x, 0, z], UP, 0.02); if (k && k[1] - 0.02 > g && k[1] - 0.02 <= y + STEP) g = k[1] - 0.02; } return g; };
   const wall = (x, z, y) => near(x, z).some((b) => { if (b.open) return Math.abs(z - b.c[2]) < b.h[2] + RAD && Math.abs(x) < b.h[0] && y < 60; const k = cut(b, [x, 0, z], UP, RAD); return k && k[0] < y + BODY && k[1] - RAD > y + STEP && k[1] - k[0] > 0.05; });
   const free = (x, z, y, from) => {
-    if (Math.hypot(x, z) > map.edge && Math.hypot(x, z) > Math.hypot(from.x, from.z)) return false; if (wall(x, z, y) && !wall(from.x, from.z, y)) return false;
-    const g = ground(x, z, y), d = Math.hypot(x - from.x, z - from.z), was = ground(from.x, from.z, y); return y - g < (map.drop ?? 3) && (Math.abs(g - map.land(x, z)) + Math.abs(was - map.land(from.x, from.z)) < 0.01 ? Math.abs(g - was) <= d * 1.15 + 1e-4 : g - was < STEP + 0.05) && !(g < (map.water ?? -1e9) - 0.75 && g < was);
+    if (Math.hypot(x, z) > map.edge && Math.hypot(x, z) > Math.hypot(from.x, from.z)) return false; const g = ground(x, z, y); if ((wall(x, z, y) || wall(x, z, g)) && !wall(from.x, from.z, y)) return false; // diperiksa juga di tinggi pijakan baru
+    const d = Math.hypot(x - from.x, z - from.z), was = ground(from.x, from.z, y); return y - g < (map.drop ?? 3) && (Math.abs(g - map.land(x, z)) + Math.abs(was - map.land(from.x, from.z)) < 0.01 ? Math.abs(g - was) <= d * 1.15 + 1e-4 : g - was < STEP + 0.05) && !(g < (map.water ?? -1e9) - 0.75 && g < was);
   };
   /** Geser sejauh (dx, dz); kalau terhalang, menyusuri dinding. */
   const move = (p, dx, dz) => { for (const a of [0, 0.35, -0.35, 0.75, -0.75, 1.15, -1.15, 1.45, -1.45]) { const c = Math.cos(a), s = Math.sin(a), k = Math.max(c, 0.12), x = p.x + (dx * c - dz * s) * k, z = p.z + (dx * s + dz * c) * k; if (free(x, z, p.y, p)) return { x, z }; } return { x: p.x, z: p.z }; };
