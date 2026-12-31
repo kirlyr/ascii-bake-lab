@@ -5,6 +5,8 @@ dan berlari ke mana saja. Renderer, kamera, gerakan, dan tokoh ada di sini dan d
 
 - Buka: `npm run dev` lalu `/prototypes/open/?map=nave`
 - Susun mesh: `node prototypes/open/build.mjs <nama>` (beberapa detik)
+- Gambar periksa: `node prototypes/open/shot.cjs <nama> /tmp/a '[{"at":[0,120],"yaw":0,"dist":12,"pitch":4}]'` (yaw kamera: 0 = melihat ke utara, 90 = timur)
+- Periksa: `node prototypes/open/check.mjs <nama>`
 - Bake tokoh: `node prototypes/open/roam-cli.mjs` → `roam.hero`
 
 ## Menambah peta: tiga file di `maps/`, file inti tidak diubah
@@ -19,7 +21,8 @@ export default {
   land: (x, z) => 0,                     // tinggi tanah, fungsi murni (tanpa acak), dipakai bake dan runtime
   cover: (x, z) => [M.snow, 1],          // opsional: bahan + terang tanah (M dari ../materials.mjs)
   grid: 2.2,                             // opsional: jarak titik tanah
-  start: { x: 0, z: 120, yaw: 180 },     // yaw 0 = menghadap selatan, 90 = timur, 180 = utara
+  start: { x: 0, z: 120, yaw: 180, pitch: 6 },  // pitch = kamera menunduk (derajat); yaw 0 = menghadap selatan, 90 = timur, 180 = utara
+  places: [['gerbang', 0, 10]],          // opsional: tempat yang harus bisa dicapai, diperiksa check.mjs
   moon: [0.13, 0.66, -0.74],             // arah KE bulan
   moonlight: [0.8, 0.86, 1.02], ambient: [0.15, 0.165, 0.205],
   fog: 1,                                // 2 = dua kali lebih tebal

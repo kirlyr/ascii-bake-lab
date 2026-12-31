@@ -198,7 +198,7 @@ async function start() {
   map = (await MAPS[file]()).default; $('place').textContent = map.title; document.title = map.title;
   [world, hero] = await Promise.all([MESH[`./maps/${name}.mesh`]().then(loadMesh), loadHero(), document.fonts.load('700 40px "JetBrains Mono"')]);
   const S = shaders(map); progs = { mesh: program(S.MESH_VERT, S.MESH_FRAG), depth: program(S.DEPTH_VERT, S.DEPTH_FRAG), sky: program(S.FULL_VERT, S.SKY_FRAG), cell: program(S.FULL_VERT, S.CELL_FRAG), screen: program(S.FULL_VERT, S.SCREEN_FRAG), hero: program(S.HERO_VERT, S.HERO_FRAG), mote: program(S.MOTE_VERT, S.MOTE_FRAG) };
-  buildAtlas(); drawShadow(); place(map.start); size(); camera(1);
+  buildAtlas(); drawShadow(); place(map.start); view.pitch = (map.start.pitch ?? 6) * RAD; size(); camera(1);
   requestAnimationFrame((t) => { last = t; frame(t); $('loading').classList.add('done'); });
 }
 // Untuk pemeriksaan otomatis (check.mjs) dan gambar contoh.
