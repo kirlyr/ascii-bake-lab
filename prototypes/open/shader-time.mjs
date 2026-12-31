@@ -1,10 +1,10 @@
 // Ukur lama kompilasi tiap shader di kartu grafis sungguhan (buka shader-time.html di profil Chrome baru). Hasil: teks di halaman dan window.__times.
 import { shaders, SX, SY } from './shaders.mjs';
-import { AREAS, FADE, LINKS } from './world.mjs';
+import { AREAS, FADE, KIN, LINKS, MAIN } from './world.mjs';
 import { effectShaders } from './wardrobe.mjs';
 const MAPS = import.meta.glob('./maps/*.map.mjs'), out = document.getElementById('out'), gl = document.createElement('canvas').getContext('webgl2');
 const links = await Promise.all(Object.entries(LINKS).map(async ([name, l]) => ({ ...l, to: AREAS[l.to].id, map: MAPS[`./maps/${name}.map.mjs`] ? (await MAPS[`./maps/${name}.map.mjs`]()).default : null })));
-const S = shaders({ areas: Object.values(AREAS), fade: FADE, links }), ext = gl.getExtension('KHR_parallel_shader_compile'), dbg = gl.getExtension('WEBGL_debug_renderer_info');
+const S = shaders({ areas: [...MAIN, ...KIN], fade: FADE, links }), ext = gl.getExtension('KHR_parallel_shader_compile'), dbg = gl.getExtension('WEBGL_debug_renderer_info');
 const lines = [`${gl.getParameter(dbg ? dbg.UNMASKED_RENDERER_WEBGL : gl.RENDERER)}, parallel: ${!!ext}, cores: ${navigator.hardwareConcurrency}`], times = (window.__times = {}), say = (t) => { lines.push(t); out.textContent = lines.join('\n'); };
 let salt = Math.floor(Math.random() * 1e6); const fresh = (s) => s.replace('precision highp float;', `precision highp float;const float SALT${++salt}=${salt}.;`); // nama baru: hasil lama di cache tidak terpakai
 const start = (vs, fs) => { const p = gl.createProgram(); for (const [t, src] of [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]]) { const s = gl.createShader(t); gl.shaderSource(s, fresh(src)); gl.compileShader(s); gl.attachShader(p, s); } gl.linkProgram(p); return p; };

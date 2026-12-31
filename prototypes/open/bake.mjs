@@ -2,7 +2,7 @@
 import { ROSE } from './maps/nave.map.mjs';
 import { gzipSync } from 'node:zlib';
 import { M } from './materials.mjs';
-import { road, worldLand } from './world.mjs';
+import { AREAS, road, worldLand } from './world.mjs';
 export { M };
 const mul = (a, b) => { const r = []; for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) r.push(a[i * 3] * b[j] + a[i * 3 + 1] * b[3 + j] + a[i * 3 + 2] * b[6 + j]); return r; };
 const euler = ([x = 0, y = 0, z = 0]) => { const [a, b, c, d, e, f] = [Math.cos(x), Math.sin(x), Math.cos(y), Math.sin(y), Math.cos(z), Math.sin(z)]; return mul(mul([1, 0, 0, 0, a, -b, 0, b, a], [c, 0, d, 0, 1, 0, -d, 0, c]), [e, -f, 0, f, e, 0, 0, 0, 1]); };
@@ -62,6 +62,8 @@ const RAYS = Array.from({ length: 44 }, (_, i) => { const y = 0.06 + 0.94 * ((i 
 
 /** at = titik asal di dunia, ground = false untuk penghubung (tanahnya digambar mesin). map = maps/<nama>.map.mjs, made = hasil build() dari maps/<nama>.scene.mjs. */
 export function bake(map, { boxes = [], quads = [], fires = [], solids = [], scene = null }, { at: [ox, oz] = [0, 0], ground = true } = {}) {
+  /** Titik di tanah milik area lain yang bersentuhan: digambar area itu saja. */
+  const taken = ([i, j], G) => Object.values(AREAS).some((a) => a.map !== map && Math.hypot(i * G + ox - a.at[0], j * G + oz - a.at[1]) - a.map.edge < Math.min(6, Math.hypot(i * G, j * G) - map.edge));
   const landAt = (x, z) => worldLand(x + ox, z + oz);
   const tris = []; boxes = [...boxes]; if (scene) fromScene(scene, boxes, tris);
   const shown = boxes.filter((b) => !b.hidden);
@@ -91,8 +93,8 @@ export function bake(map, { boxes = [], quads = [], fires = [], solids = [], sce
     for (const t of tris) cut(t.p, t.n, t.mat, t.tone, 0); }
   const soil = [I.length, 0]; // potongan indeks milik tanah, supaya blueprint bisa memotong benda tanpa memotong bukit
   if (ground) { const G = map.grid ?? 2.2, N = Math.ceil((map.edge + 6) / G), id = new Map(), land = landAt; // tanah area, sampai sedikit di luar tepinya
-    for (let j = -N; j <= N; j++) for (let i = -N; i <= N; i++) { const x = i * G, z = j * G; if (Math.hypot(x, z) > map.edge + 6) continue; const e = 0.7, nx = land(x - e, z) - land(x + e, z), nz = land(x, z - e) - land(x, z + e), l = Math.hypot(nx, 2 * e, nz), [mat, tone] = map.cover?.(x, z) ?? [M.ground, 1]; id.set(`${i},${j}`, vertex([x, land(x, z), z], [nx / l, (2 * e) / l, nz / l], mat, tone, true, road(x + ox, z + oz))); }
-    for (let j = -N; j < N; j++) for (let i = -N; i < N; i++) { const k = [[0, 0], [0, 1], [1, 1], [1, 0]].map(([a, b]) => id.get(`${i + a},${j + b}`)); if (k.every((v) => v !== undefined)) quad(...k); } }
+    for (let j = -N; j <= N; j++) for (let i = -N; i <= N; i++) { const x = i * G, z = j * G; if (Math.hypot(x, z) > map.edge + 6) continue; const e = 0.7, nx = land(x - e, z) - land(x + e, z), nz = land(x, z - e) - land(x, z + e), l = Math.hypot(nx, 2 * e, nz), [mat, tone] = map.cover?.(...[x, z].map((v) => v * Math.min(1, map.edge / (Math.hypot(x, z) || 1)))) ?? [M.ground, 1]; id.set(`${i},${j}`, vertex([x, land(x, z), z], [nx / l, (2 * e) / l, nz / l], mat, tone, true, road(x + ox, z + oz))); }
+    for (let j = -N; j < N; j++) for (let i = -N; i < N; i++) { const c = [[0, 0], [0, 1], [1, 1], [1, 0]]; if (c.every(([a, b]) => taken([i + a, j + b], G))) continue; const k = c.map(([a, b]) => id.get(`${i + a},${j + b}`)); if (k.every((v) => v !== undefined)) quad(...k); } }
   soil[1] = I.length - soil[0];
   for (const { mat, n, p, tone = 1 } of quads) { const k = p.map((q) => vertex(q, n, mat, tone, false)); quad(...k); quad(...[...k].reverse()); } // bidang datar besar: air, kaca
 

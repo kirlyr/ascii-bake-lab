@@ -5,12 +5,16 @@ import rainhold from './maps/rainhold.map.mjs';
 import span from './maps/span.map.mjs';
 import reach from './maps/reach.map.mjs';
 import ember from './maps/ember.map.mjs';
+import still from './maps/still.map.mjs';
 
 /** Area utama. id = nomor di shader, at = titik tengah di dunia, map.edge = jari-jarinya. */
 export const AREAS = {
   nave: { id: 0, at: [0, 0], map: nave }, rainhold: { id: 1, at: [-430, 0], map: rainhold }, span: { id: 2, at: [0, -450], map: span },
   reach: { id: 3, at: [450, 0], map: reach }, ember: { id: 4, at: [0, 430], map: ember },
+  still: { id: 2, at: [100, -775], map: still, kin: true },
 };
+/** Area dengan nomor shader sendiri. Yang `kin` meminjam nomor, suasana, dan shader wilayah lain. */
+export const MAIN = Object.values(AREAS).filter((a) => !a.kin);
 /** Daerah penghubung: hanya benda (maps/<nama>.scene.mjs), tanahnya digambar mesin. at = titik asal koordinat lokalnya. */
 export const LINKS = { westway: { at: [-225, 20], name: 'The Drowned Road', to: 'rainhold' }, northway: { at: [10, -230], name: 'The Frost Steps', to: 'span' }, eastway: { at: [230, 10], name: 'The Chronicle Road', to: 'reach' }, southway: { at: [0, 230], name: 'The Slag Road', to: 'ember' } };
 /** Jalan di dunia: w = setengah lebar, line = [x, z] dari The Glass Nave ke area tujuan. */
@@ -20,16 +24,22 @@ export const ROADS = [
   { to: 'span', w: 1.9, line: [[122, 44], [126, 0], [112, -64], [84, -122], [54, -164], [30, -214], [-8, -262], [-46, -300], [-50, -322]] },
   { to: 'ember', w: 1.9, line: [[0, 144], [6, 184], [-8, 232], [4, 276], [0, 312]] },
 ];
-export const LIMIT = 625; // jari-jari dunia yang bisa dijelajahi
+export const LIMIT = 625, OUTPOST = 186; // jari-jari dunia yang bisa dijelajahi, dan jari-jari lembah Stillbell Peak
+/** Jarak ke pusat dunia, dibandingkan dengan LIMIT. Lembah Stillbell Peak menonjol ke luar lingkaran itu di utara. */
+export const rim = (x, z) => Math.min(Math.hypot(x, z), Math.hypot(x - AREAS.still.at[0], z - AREAS.still.at[1]) + LIMIT - OUTPOST);
+/** Tengah dan setengah tinggi seluruh dunia yang bisa dijelajahi, untuk peta. */
+export const WHOLE = { z: -169, half: 794 };
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
 const h2 = (x, y) => { let n = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263); n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967295; };
 const vn = (x, y) => { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v); return (h2(i, j) * (1 - a) + h2(i + 1, j) * a) * (1 - b) + (h2(i, j + 1) * (1 - a) + h2(i + 1, j + 1) * a) * b; };
-const OUTER = Object.values(AREAS).filter((a) => a.id), ALL = Object.values(AREAS);
+const OUTER = MAIN.filter((a) => a.id), ALL = Object.values(AREAS);
 /** Mulai berubah di jarak FADE[id][0] dari pusat area, penuh di FADE[id][1] (= tepi area). */
 export const FADE = Object.fromEntries(OUTER.map((a) => [a.id, [Math.hypot(...a.at) - 130, a.map.edge]]));
+/** Wilayah yang meminjam suasana: penuh sampai pegunungan di luar tepinya. */
+export const KIN = ALL.filter((a) => a.kin).map((a) => ({ ...a, fade: [a.map.edge + 190, a.map.edge + 110] }));
 /** Bobot suasana [rainhold, span, reach, ember], 0..1. Sama dengan `areas(p)` di shader. Sisanya milik The Glass Nave. */
-export const weights = (x, z) => OUTER.map((a) => smooth(...FADE[a.id], Math.hypot(x - a.at[0], z - a.at[1])));
+export const weights = (x, z) => OUTER.map((a) => Math.max(smooth(...FADE[a.id], Math.hypot(x - a.at[0], z - a.at[1])), ...KIN.filter((k) => k.id === a.id).map((k) => smooth(...k.fade, Math.hypot(x - k.at[0], z - k.at[1])))));
 const segs = ROADS.flatMap((r) => r.line.slice(1).map((b, i) => [...r.line[i], ...b, r.w]));
 /** Jarak ke tepi jalan terdekat (negatif = di atas jalan), paling jauh 40. */
 export function road(x, z) {
@@ -38,13 +48,14 @@ export function road(x, z) {
 }
 /** Tanah liar di antara area: bergelombang, tenang di sekitar jalan, gunung di batas dunia. */
 function wild(x, z) {
-  const calm = smooth(2, 24, road(x, z)), r = Math.hypot(x, z);
+  const calm = smooth(2, 24, road(x, z)), r = rim(x, z);
   return -1.2 + (vn(x * 0.011 + 3, z * 0.011 + 8) - 0.5) * 6 * (0.35 + 0.65 * calm) + ((vn(x * 0.03 + 9, z * 0.03) - 0.42) * 9 + (vn(x * 0.09, z * 0.09 + 5) - 0.5) * 1.6) * calm + smooth(590, 720, r) * (40 + 60 * vn(x * 0.013, z * 0.013 + 2));
 }
 /** Tinggi tanah di seluruh dunia. Di dalam area = land area itu; melewati tepinya menyatu dengan tanah liar dalam 36 unit. */
 export function worldLand(x, z) {
-  for (const { at: [ax, az], map } of ALL) { const r = Math.hypot(x - ax, z - az); if (r <= map.edge) return map.land(x - ax, z - az); if (r < map.edge + 36) { const k = smooth(map.edge, map.edge + 36, r); return map.land(x - ax, z - az) * (1 - k) + wild(x, z) * k; } }
-  return wild(x, z);
+  let sum = 1, y = 0; // dua area yang bersentuhan dicampur menurut dekatnya ke tepi masing-masing
+  for (const { at: [ax, az], map } of ALL) { const r = Math.hypot(x - ax, z - az); if (r <= map.edge) return map.land(x - ax, z - az); if (r < map.edge + 36) { const k = 1 / Math.max(1e-6, smooth(map.edge, map.edge + 36, r)) - 1; y += map.land(x - ax, z - az) * k; sum += k; } }
+  return (y + wild(x, z)) / sum;
 }
 /** Area atau penghubung tempat titik ini berada, untuk judul dan peta. */
 export function placeAt(x, z) {

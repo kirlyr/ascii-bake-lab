@@ -94,3 +94,7 @@ sound.update({ x, y, z, yaw, moods, gait, phase, fires }); // tiap gambar; moods
 - **V** = dunia tanpa huruf (cahaya siang rata), **B** = blueprint tiap area dari atas. Bentuknya mesh yang sama dengan dunia huruf.
 - Blueprint: "Cut height" memotong benda pada ketinggian itu; isi krem = kotak tabrakan yang terpotong. "Mark ground the hero cannot reach" menandai merah petak yang tidak bisa didatangi dengan berjalan dari titik mulai area. Klik = pin + koordinat lokal area (sama dengan angka di `maps/*.scene.mjs`), "Put hero here" memindahkan tokoh.
 - Header mesh punya `soil: [awal, jumlah]` = indeks tanah, supaya potongan tidak menghapus bukit.
+
+## Area yang meminjam shader (`kin`)
+
+Stillbell Peak (`still`) memakai nomor, suasana, dan program The Broken Span (`kin: true` di `world.mjs`), karena shader hanya menampung empat wilayah luar. Permukaannya dipasang dari `span.map.mjs`, dan bahannya memakai nomor 24, 26, 27 supaya tidak bertabrakan. Batas dunia bukan lingkaran lagi: pakai `rim(x, z)` terhadap `LIMIT`, bukan jarak ke pusat.
