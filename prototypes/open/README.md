@@ -19,6 +19,10 @@ Tanah di antara area dibuat saat bermain (`makeTile` di main.mjs). Peta dunia (t
 item yang dipakai (±3,5–4 MB), menumpuknya di Web Worker, dan menggambar rune + aura. Kalau item Tavern bertambah atau berubah, bake ulang.
 `hero-picker.mjs` hanya alat uji di demo.
 
+## Gerakan
+`moves.mjs` = tenaga (`LAST` detik lari, `REST` detik pulih), lompat (Space), dan pilihan clip; periksa dengan `node prototypes/open/moves.check.mjs`. Clip `run`, `jump`, dan `tired` dibuat di
+`run-clip.mjs` lalu ikut di-bake ke tiap item. Lompat belum bisa menaikkan tokoh ke lantai yang lebih tinggi dari satu langkah (0,7), karena aturan `free` di `solid.mjs`. "Walk ×6" tidak memakai tenaga.
+
 ## Menambah peta: tiga file di `maps/`, file inti tidak diubah
 
 Tiap peta punya koordinat sendiri: titik tengah (0, 0), x ke timur, z ke selatan, y ke atas. Tokoh 2,75 unit. Letaknya di
