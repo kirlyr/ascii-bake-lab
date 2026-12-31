@@ -67,10 +67,10 @@ vec3 sky(vec3 d,bool land){
 // --- Cahaya ---
 float moonlit(vec3 p,vec3 n){vec3 q=(uSun*vec4(p+n*.16,1.)).xyz*.5+.5;if(min(q.x,q.y)<0.||max(q.x,q.y)>1.)return 1.;float s=0.;for(int i=0;i<4;i++)s+=texture(uShadow,vec3(q.xy+(vec2(float(i&1),float(i>>1))-.5)*.0007,q.z-.0006));return s*.25;}
 vec3 tint(vec3 p){ // warna cahaya bulan setelah melewati kaca
-  ${nave ? '' : 'return vec3(1.);'}  if(p.z<-16.2)return vec3(1.);float t=(-16.7-p.z)/uMoon.z;vec2 q=(p+uMoon*t).xy;if(!inRose(q))return vec3(1.);vec4 g=glass(q,.75);return g.a>0.?g.rgb*3.4:vec3(1.15);}
+  ${nave ? '' : 'return vec3(1.);'}  if(p.z<-16.2)return vec3(1.);float t=(-16.7-p.z)/uMoon.z;vec2 q=(p+uMoon*t).xy;if(!inRose(q))return vec3(1.);vec4 g=glass(q,.75);return g.a>0.?g.rgb*2.7:vec3(1.);}
 vec3 light(vec3 p,vec3 n,float skyv,float moon,float vis,float soft){
-  vec3 c=${v3(ambient)}*(.10+.90*skyv)*(.62+.38*n.y)+haze(vec3(n.x,0.,n.z))*(.25+.75*skyv)*(1.-abs(n.y))*.75;
-  float l=max(0.,mix(dot(n,uMoon),.6,soft));if(moon>0.)c+=${v3(moonlight)}*tint(p)*moon*l*.78;
+  vec3 c=${v3(ambient)}*(.14+1.05*skyv)*(.72+.28*n.y)+mix(vec3(dot(haze(vec3(n.x,0.,n.z)),vec3(.33))),haze(vec3(n.x,0.,n.z)),.55)*(.25+.75*skyv)*(1.-abs(n.y))*.8;
+  float l=max(0.,mix(dot(n,uMoon),.6,soft));if(moon>0.)c+=${v3(moonlight)}*tint(p)*moon*l*.70;
   for(int i=0;i<4;i++){vec3 q=uFire[i].xyz-p;float r2=dot(q,q),k=uFire[i].w;if(k>0.&&r2<900.)c+=vec3(1.9,.84,.25)*k*vis*max(0.,mix(dot(n,q)/sqrt(r2),.55,soft))*2.1/(1.+r2*.11)*smoothstep(30.,12.,sqrt(r2));}
   return c;
 }
@@ -100,14 +100,14 @@ void main(){
   if(m==8){vec2 w=p.xz;vec3 q=normalize(vec3((vn(w*vec2(.5,1.1)+uTime*.35)-.5)*.13+(vn(w*1.7-uTime*.4)-.5)*.05,1.,(vn(w*vec2(.6,1.3)+9.-uTime*.3)-.5)*.13)),r=reflect(-v,q);r.y=abs(r.y);float f=.18+.82*pow(1.-max(0.,dot(v,q)),3.);
     vec3 c=sky(r,true)*f*1.15+vec3(.012,.016,.024);c=fog(c,p);o0=vec4(sqrt(clamp(c,0.,1.8)/1.8),8./255.);o1=vec4(.5,1.,enc(packD(dist)));return;}
   if(m==1){ // tanah: batu halus, rumput kering, dan sisa lantai batu di sekitar bangunan
-    float a=fbm(p.xz*.11),b=fbm(p.xz*.9+20.),g=smoothstep(.46,.62,a)*smoothstep(.6,.9,n.y),near=${nave ? 'smoothstep(26.,4.,length(vec2(max(0.,abs(p.x)-48.),max(0.,max(-20.-p.z,p.z-58.)))))' : '0.'};
+    float a=fbm(p.xz*.11),b=fbm(p.xz*.9+20.),g=smoothstep(.44,.64,a+(vn(p.xz*3.1)-.5)*.16+(h21(floor(p.xz*6.))-.5)*.07)*smoothstep(.6,.9,n.y),near=${nave ? 'smoothstep(26.,4.,length(vec2(max(0.,abs(p.x)-48.),max(0.,max(-20.-p.z,p.z-58.)))))' : '0.'};
     d=.42+.85*b*mix(vn(p.xz*4.3),.5,smoothstep(.05,.3,px));if(near>.02&&n.y>.93){vec2 q=p.xz/vec2(2.6,2.);q.x+=mod(floor(q.y),2.)*.5;vec2 id=floor(q),f=fract(q);float keep=step(h21(id+2.),near*1.15-.1),e=min(min(f.x,1.-f.x)*2.6,min(f.y,1.-f.y)*2.),j=mix(smoothstep(.03,.16,e),.85,smoothstep(.05,.25,px));d=mix(d,(.65+.5*h21(id))*mix(.3,1.,j),keep);if(keep>.5){m=2;g=0.;}}
     if(g>.3){m=11;d*=.9;}
   }else if(m==2){vec2 q=p.xz/vec2(2.4,1.9);q.x+=mod(floor(q.y),2.)*.5;vec2 id=floor(q),f=fract(q);float e=min(min(f.x,1.-f.x)*2.4,min(f.y,1.-f.y)*1.9);d=(.75+.4*h21(id))*mix(mix(.3,1.,smoothstep(.03,.12,e)),.9,smoothstep(.04,.2,px));}
   else if(m==3||m==4||m==9){
-    vec2 q=abs(n.y)>.6?p.xz:vec2(dot(p.xz,normalize(vec2(n.z,-n.x)+1e-5)),p.y),s=m==4?vec2(3.2,1.6):vec2(9.,5.2);float row=floor(q.y/s.y);q.x+=mod(row,2.)*s.x*.5+h21(vec2(row,3.))*.3;
+    vec2 q=abs(n.y)>.6?p.xz:vec2(dot(p.xz,normalize(vec2(n.z,-n.x)+1e-5)),p.y),s=m==4?vec2(3.2,1.6):vec2(5.6,2.9);float row=floor(q.y/s.y);q.x+=mod(row,2.)*s.x*.5+h21(vec2(row,3.))*.3;
     vec2 id=vec2(floor(q.x/s.x),row),r=fract(vec2(q.x/s.x,row*0.+q.y/s.y));float e=min(min(r.x,1.-r.x)*s.x,min(r.y,1.-r.y)*s.y),w=max(.06,px*1.6);
-    d=(.74+.3*h21(id))*mix(.22,1.,smoothstep(w*.5,w*1.4,e))*(.62+.62*fbm(q*.45+id));if(abs(n.y)<.6)d*=.74+.32*vn(vec2(q.x*2.2,p.y*.22)); // sambungan batu dan bekas aliran air
+    d=(.74+.3*h21(id))*mix(mix(.34,.75,smoothstep(.15,.9,px)),1.,smoothstep(w*.4,w*1.2,e))*(.62+.62*fbm(q*.45+id))*(.62+.7*fbm(q*.055+3.));if(abs(n.y)<.6)d*=.74+.32*vn(vec2(q.x*2.2,p.y*.22)); // sambungan batu dan bekas aliran air
     d*=1.-.5*smoothstep(3.,-1.,p.y)*vn(p.xz*.8+p.y)*step(abs(n.y),.6);n=normalize(n+(vec3(h21(id),h21(id+4.),h21(id+8.))-.5)*.16);
   }else if(m==13){vec2 q=vec2(dot(p.xz,normalize(vec2(n.z,-n.x)+1e-5)),length(vec2(p.y,dot(p.xz,normalize(n.xz+1e-5)))))/vec2(.9,.7);q.x+=mod(floor(q.y),2.)*.5;vec2 f=fract(q);d=(.6+.5*h21(floor(q)))*mix(mix(.3,1.,smoothstep(0.,.25,f.y)*smoothstep(0.,.12,min(f.x,1.-f.x))),.85,smoothstep(.06,.3,px));}
   else if(m==14){float a=vn3(p*vec3(.35,.7,.35)),b=vn3(p*1.7);d=.4+.75*a+.45*(b-.5)*smoothstep(.5,.08,px);}
@@ -149,7 +149,7 @@ void main(){
   ivec2 w=t+uCells.zw;if(uKeep>.5&&w.x>=0&&w.y>=0&&w.x<uCells.x&&w.y<uCells.y){vec4 b=texelFetch(uPrev,w,0);if(int(b.g*255.+.5)==int(row)&&e<0){float was=floor(b.r*255./4.);if(want>was-.38&&want<was+1.38)level=was;}}
   float var=floor(h21(vec2(cell)+3.7)*4.),col=level*4.+var;if(m==8)col=min(level,4.)*4.+floor(h21(vec2(cell)*vec2(.34,1.)+1.7)*4.);
   if(e>=0){row=15.;col=float(e);c=fc*1.35+vec3(.016,.02,.028);lum=dot(c,vec3(.3,.55,.15));lv=clamp(pow(lum*1.55,.5),0.,1.);}
-  vec3 ink=c/(lum+.05)*mix(.05,1.,lv)*(.55+.45*lv)*1.12;ink/=max(1.,max(ink.r,max(ink.g,ink.b)));o0=vec4(ink,1.);o1=vec4(col/255.,row/255.,m==10?.30:m==0?.10:.12,1.);
+  vec3 ink=c/(lum+.05)*mix(.05,1.,lv)*(.55+.45*lv)*1.12;ink/=max(1.,max(ink.r,max(ink.g,ink.b)));o0=vec4(ink,1.);o1=vec4(col/255.,row/255.,m==10?.30:m==0?.12:.17,1.);
 }`;
 // Huruf di layar. uCell: lebar + tinggi huruf (piksel) dan geser grid.
 const SCREEN_FRAG = `#version 300 es
@@ -172,7 +172,7 @@ void main(){
   // Tertutup benda di depannya?
   ivec2 g=ivec2((gl_FragCoord.xy+uView.xy)/uView.zw*vec2(${SX}.,${SY}.));if(dec(texelFetch(uG,g,0).ba)<length(uHero+uRight*vQ.x+uUp*vQ.y-uEye)-1.1)discard;
   vec3 n=normalize(uRight*s.n.x+uUp*s.n.y+back*s.n.z);int row=int(uRow[s.part]);
-  vec3 l=light(p,n,max(uEnv.x,.35),uEnv.y,uEnv.z,.15)*1.5+vec3(.30,.31,.35)*(.55+.45*s.n.y)+vec3(.12,.15,.21)*pow(1.-s.n.z,2.5);
+  vec3 l=light(p,n,max(uEnv.x,.35),uEnv.y,uEnv.z,.15)*1.7+vec3(.46,.47,.52)*(.6+.4*s.n.y)+vec3(.34,.38,.48)*pow(1.-s.n.z,2.);
   vec3 c=uTint[s.part]*l*mix(.2,1.,s.ao*s.ao);if(row==5)for(int i=0;i<2;i++){vec3 q=uFire[i].xyz-p;float r2=dot(q,q);c+=vec3(1.9,.84,.25)*uFire[i].w*uEnv.z*pow(max(0.,dot(n,normalize(q/sqrt(r2)+back))),18.)*.8/(1.+r2*.1);}
   float inner=0.;for(int i=0;i<8;i++){float a=float(i)*.785;if(fig(mid+vec2(cos(a),sin(a))*cs*vec2(1.7,1.3)).on)inner+=.125;}inner=smoothstep(.35,1.,inner)*float(cov)/12.;
   float lum=dot(c,vec3(.3,.55,.15)),lv=clamp(pow(lum*1.5,.5),0.,1.)*mix(.6,1.,inner);c*=mix(.85,1.,inner);lum=dot(c,vec3(.3,.55,.15));
