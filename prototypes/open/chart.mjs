@@ -1,6 +1,6 @@
 // Peta dunia dari huruf (tombol M, atau tombol Map). Peta mulai kosong dan terbuka di sekitar jejak tokoh; sisanya bekas tinta peta lama yang
 // luntur. Bisa di-zoom out sampai seluruh dunia terlihat. Letak area, jalan, dan nama dibaca dari world.mjs, jejak dari explored.mjs.
-import { AREAS, LIMIT, LINKS, ROADS, placeAt } from './world.mjs';
+import { AREAS, LIMIT, LINKS, ROADS, WHOLE, placeAt, rim } from './world.mjs';
 import { HINTS, MARKS } from './chart-marks.mjs';
 import { createCompass } from './compass.mjs';
 import { SIGHT, openJournal } from './explored.mjs';
@@ -12,14 +12,14 @@ const fbm = (x, y) => vn(x, y) * 0.53 + vn(x * 2, y * 2) * 0.29 + vn(x * 4, y * 
 /** Corak tanah tiap area: warna, huruf dari jarang ke rapat, dan warna tandanya di kompas. */
 const LOOK = {
   nave: { color: [120, 108, 92], ramp: ' .,:;-=+', tint: '#d8c7a4' }, rainhold: { color: [66, 104, 97], ramp: '.,"\';:v"', tint: '#8fc0c4' }, reach: { color: [176, 138, 78], ramp: ' .-~=~=~', tint: '#e6bd78' },
-  ember: { color: [124, 70, 54], ramp: ' .:,x*%#', tint: '#f08a4a' }, span: { color: [150, 168, 192], ramp: " .'^,:*^", tint: '#c9d8ee' },
+  ember: { color: [124, 70, 54], ramp: ' .:,x*%#', tint: '#f08a4a' }, span: { color: [150, 168, 192], ramp: " .'^,:*^", tint: '#c9d8ee' }, still: { color: [140, 154, 186], ramp: " .'^,:*^", tint: '#d9b45c' },
 };
 const WINDS = ['north', 'north-east', 'east', 'south-east', 'south', 'south-west', 'west', 'north-west'];
 const list = Object.entries(AREAS).map(([key, a]) => ({ key, title: a.map.title, x: a.at[0], z: a.at[1], r: a.map.edge, ...(LOOK[key] ?? LOOK.nave) }));
 /** Dunia yang digambar di luar Vastholm: tengah dan setengah lebar/tingginya. Belum bisa didatangi. */
 const WORLD = { x: 2600, z: -300, w: 20000, h: 12000 };
 /** Petunjuk di peta lama: [gambar, x, z, lebar di dunia]. Hanya untuk tempat yang memang direncanakan, dan letaknya kira-kira. */
-const RUMOURS = [['dragon', 10300, -3300, 2300], ['henge', 7900, 5300, 2900], ['bell', -500, -3700, 2500], ['chimneys', 1900, 3500, 2500]];
+const RUMOURS = [['dragon', 10300, -3300, 2300], ['henge', 7900, 5300, 2900], ['chimneys', 1900, 3500, 2500]];
 const CW = 4, CH = 7, SPARE = 16; // ukuran satu huruf, dan sel cadangan di tiap sisi untuk menggeser
 
 const CSS = `
@@ -66,7 +66,7 @@ export function mountChart() {
     v.k = clamp(v.k, least(), base * 2.6); const hw = root.clientWidth / 2 / v.k, hh = root.clientHeight / 2 / v.k;
     v.x = clamp(v.x, WORLD.x - WORLD.w + hw, WORLD.x + WORLD.w - hw); v.z = clamp(v.z, WORLD.z - WORLD.h + hh, WORLD.z + WORLD.h - hh); return v;
   }
-  function measure() { const w = root.clientWidth, h = root.clientHeight; base = Math.min((w - (slim() ? 8 : 80)) / 2, (h - (slim() ? 190 : 32)) / 2) / (LIMIT + 58); $('.less').disabled = want.k <= least() * 1.001; $('.more').disabled = want.k >= base * 2.599; }
+  function measure() { const w = root.clientWidth, h = root.clientHeight; base = Math.min((w - (slim() ? 8 : 80)) / 2, (h - (slim() ? 190 : 32)) / 2) / (WHOLE.half + 58); $('.less').disabled = want.k <= least() * 1.001; $('.more').disabled = want.k >= base * 2.599; }
 
   /** Menggambar semua huruf untuk satu sudut pandang. Sel menempel pada dunia, jadi huruf tidak bergetar saat peta digeser. */
   function letter() {
@@ -112,7 +112,7 @@ export function mountChart() {
       let r = 0, g = 0, b = 0, n = 0, all = 0; for (let v = 1; v < CH; v += 2) for (let u = 0; u < CW; u += 2) { all++; const p = ((j * CH + v) * w + i * CW + u) * 4; if (pic[p + 3] > 128) { r += pic[p]; g += pic[p + 1]; b += pic[p + 2]; n++; } }
       if (n > all * 0.4) { r /= n; g /= n; b /= n; const lum = (r * 0.3 + g * 0.55 + b * 0.15) / 255; c.fillStyle = `rgb(${(r * 0.2) | 0},${(g * 0.2) | 0},${(b * 0.2) | 0})`; c.fillRect(i * CW, j * CH, CW, CH); put('.:-=+xo%8#@'[Math.min(10, Math.floor(lum ** 0.85 * 11.5 + q * 0.6))], i, j, [r, g, b], 1.4); continue; }
       if (steps.has(id)) { put('•', i, j, [255, 240, 196]); continue; }
-      const out = Math.hypot(x, z) - LIMIT; if (out > 90 || hash(a + 91, b0 + 17) > seen(x, z) * 1.15 - 0.08) { washed(i, j, q); continue; }
+      const out = rim(x, z) - LIMIT; if (out > 90 || hash(a + 91, b0 + 17) > seen(x, z) * 1.15 - 0.08) { washed(i, j, q); continue; }
       if (path.has(id)) { put('#8%@'[(q * 4) | 0], i, j, [226, 184, 96], 0.85 + q * 0.3); continue; }
       const { key: kind, color, ramp } = soil(x, z), u = x * 0.6, v = z * 0.6, li = clamp(0.62 + (fbm((u - 8) / 60, (v - 7) / 42) - fbm(u / 60, v / 42)) * 3 + (q - 0.5) * 0.2, 0.26, 1.3) * 0.72;
       let ch = ramp[clamp(Math.floor(li * 5.4 + (q - 0.5) * 2), 0, 7)], ground = color, m = li;
@@ -120,7 +120,7 @@ export function mountChart() {
       else if (kind === 'rainhold' && vn(u / 20, v / 15) > 0.7) { ch = q > 0.5 ? 'Y' : '^'; ground = [52, 104, 84]; m = 0.9; }
       else if (kind === 'reach' && Math.sin(v / 8 + fbm(u / 95, v / 95) * 16) > 0.75) { ch = '~'; ground = [220, 174, 102]; m = 0.75; }
       else if (kind === 'ember' && Math.abs(fbm(u / 52 + 50, v / 40) - 0.5) < 0.014) { ch = '*'; ground = [255, 110, 36]; m = 0.95; }
-      else if (kind === 'span' && vn(u / 40 + 4, v / 20) > 0.66) { ch = '^'; ground = [214, 226, 242]; m = 0.75; }
+      else if ((kind === 'span' || kind === 'still') && vn(u / 40 + 4, v / 20) > 0.66) { ch = '^'; ground = [214, 226, 242]; m = 0.75; }
       if (ch !== ' ') put(ch, i, j, ground, m * 1.5);
     }
     if (o < 0.5) { const R = Math.max(70, LIMIT * k * 2.3), glow = c.createRadialGradient(X(0), Y(0), 4, X(0), Y(0), R); c.globalCompositeOperation = 'lighter'; c.globalAlpha = distant; glow.addColorStop(0, 'rgba(255,190,100,.38)'); glow.addColorStop(1, 'rgba(0,0,0,0)'); c.fillStyle = glow; c.fillRect(X(0) - R, Y(0) - R, R * 2, R * 2); }
@@ -140,9 +140,9 @@ export function mountChart() {
     me.style.transform = `translate(${X(x)}px,${Y(z)}px) rotate(${180 - (face * 180) / Math.PI}deg) scale(${0.42 + 0.58 * smooth(0.07, 0.5, o)})`;
     // Nama di atas gambar, kecuali di selatan, supaya jalan masuk tiap area tidak tertutup.
     const size = view.k * 300, at = (p, on, x, y) => { p.hidden = !on; if (on) p.style.transform = `translate(${x}px,${y}px)`; };
-    for (const [a, p] of plates) { const on = o > 0.62 && journal.found.has(a.key); p.hidden = !on; p.classList.toggle('here', a.key === place.key); if (on) at(p, on, X(a.x) - p.offsetWidth / 2, a.z > 0 ? Y(a.z) + size * 0.32 : Y(a.z) - size * (a.key === 'nave' || a.key === 'reach' ? 0.55 : a.key === 'span' ? 0.32 : 0.42) - p.offsetHeight); }
+    for (const [a, p] of plates) { const on = o > 0.62 && journal.found.has(a.key); p.hidden = !on; p.classList.toggle('here', a.key === place.key); if (on) at(p, on, X(a.x) - p.offsetWidth / 2, a.z > 0 ? Y(a.z) + size * 0.32 : Y(a.z) - size * (a.key === 'nave' || a.key === 'reach' ? 0.55 : a.key === 'span' ? 0.32 : a.key === 'still' ? 0.62 : 0.42) - p.offsetHeight); }
     for (const [{ at: [u, v] }, p] of ways) { const on = o > 0.62 && p.known; p.hidden = !on; if (on) Math.abs(u) > Math.abs(v) ? at(p, on, X(u) - p.offsetWidth / 2, Y(v) + size * 0.14 + 22) : at(p, on, X(u) + 26, Y(v) - 8); }
-    whole.hidden = o > 0.5; if (!whole.hidden) at(whole, true, X(0) - whole.offsetWidth / 2, Y(-LIMIT) - 14 - whole.offsetHeight);
+    whole.hidden = o > 0.5; if (!whole.hidden) at(whole, true, X(0) - whole.offsetWidth / 2, Y(WHOLE.z - WHOLE.half) - 14 - whole.offsetHeight);
     const title = o > 0.35 ? 'Vastholm' : 'The Unmapped World'; if ($('h2').textContent !== title) $('h2').textContent = title;
   }
 
@@ -163,7 +163,7 @@ export function mountChart() {
   // --- Buka, tutup, ulang ---
   // Saat dibuka, tombol yang masih tertahan dilepas (blur) supaya tokoh berhenti.
   const calm = () => { $('.wipe').classList.remove('sure'); $('.wipe').textContent = 'Start over'; };
-  const open = () => { if (!root.hidden) return; root.hidden = false; back = document.activeElement; dispatchEvent(new Event('blur')); measure(); want = { x: 0, z: 0, k: base }; view = { ...want }; shown = null; toast.classList.remove('on'); calm(); show(); root.focus({ preventScroll: true }); };
+  const open = () => { if (!root.hidden) return; root.hidden = false; back = document.activeElement; dispatchEvent(new Event('blur')); measure(); want = { x: 0, z: WHOLE.z, k: base }; view = { ...want }; shown = null; toast.classList.remove('on'); calm(); show(); root.focus({ preventScroll: true }); };
   const close = () => { if (root.hidden) return; root.hidden = true; touches.clear(); journal.save(); if (back && back !== document.body) back.focus({ preventScroll: true }); else root.blur(); };
   button.onclick = open; $('.shut').onclick = close;
   $('.wipe').onclick = () => { if ($('.wipe').classList.contains('sure')) { journal.clear(); here = ''; calm(); visit(); return; } $('.wipe').classList.add('sure'); $('.wipe').textContent = 'Erase your map?'; setTimeout(calm, 4000); };

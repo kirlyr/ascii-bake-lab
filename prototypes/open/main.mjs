@@ -11,7 +11,7 @@ import { mountSound } from './sound.mjs';
 import { mountPicker } from './hero-picker.mjs';
 import { breathe, drop, jump, leap } from './moves.mjs';
 import { effectShaders, loadWorn, mountEffects } from './wardrobe.mjs';
-import { AREAS, FADE, LIMIT, LINKS, placeAt, road, weights, worldLand } from './world.mjs';
+import { AREAS, FADE, KIN, LIMIT, LINKS, MAIN, placeAt, rim, road, weights, worldLand } from './world.mjs';
 
 const $ = (id) => document.getElementById(id), stage = $('stage'), canvas = $('view'), reduced = matchMedia('(prefers-reduced-motion: reduce)').matches, coarse = matchMedia('(pointer: coarse)').matches;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t, smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -23,7 +23,7 @@ const fail = (e) => { console.error(e); $('loading').className = 'failed'; $('ne
 
 const player = { x: 0, y: 0, z: 0, face: 0, gait: 'idle', speed: 0, phase: 0, fall: 0, breath: 1, tired: false, air: false, land: 0 }, keys = new Set(), stick = { on: false, id: -1, x0: 0, y0: 0, x: 0, y: 0, at: 0 };
 const view = { yaw: 0, pitch: 11 * RAD, dist: 12, want: 12, now: 12, focus: [0, 0, 0], idle: 9, eye: [0, 0, 0] }; // yaw 0 = melihat ke utara, + ke timur
-const areaAt = (x, z) => Object.values(AREAS).find((a) => Math.hypot(x - a.at[0], z - a.at[1]) < a.map.edge), body = solids(worldLand, (x, z) => areaAt(x, z)?.map ?? {}, LIMIT);
+const areaAt = (x, z) => Object.values(AREAS).find((a) => Math.hypot(x - a.at[0], z - a.at[1]) < a.map.edge), body = solids(worldLand, (x, z) => areaAt(x, z)?.map ?? {}, (x, z) => rim(x, z) - LIMIT);
 /** Potongan dunia yang sudah dimuat: lima area dan penghubungnya. */
 const pieces = new Map(), moods = [0, 0, 0, 0]; let progs, hero, effects, creatures, chart, survey, here = '', target = null, time = 0, destination = null, rush = 1, lit = [], prevBase = null;
 
@@ -97,7 +97,7 @@ function paint({ p, u }, t, w, h) { const f = gl.createFramebuffer(); gl.bindFra
 let hazeMap; const HAZE_W = 256, HAZE_H = 64;
 const paintHaze = () => { const key = moods.map((v) => v.toFixed(3)).join(); if (key === hazeOf) return; hazeOf = key; bind(12, null); paint(progs.haze, hazeMap, HAZE_W, HAZE_H); bind(12, hazeMap); };
 async function buildPrograms(first) {
-  const links = await Promise.all(Object.entries(LINKS).map(async ([name, l]) => ({ ...l, to: AREAS[l.to].id, map: MAPS[`./maps/${name}.map.mjs`] ? (await MAPS[`./maps/${name}.map.mjs`]()).default : null }))); S = shaders({ areas: Object.values(AREAS), fade: FADE, links });
+  const links = await Promise.all(Object.entries(LINKS).map(async ([name, l]) => ({ ...l, to: AREAS[l.to].id, map: MAPS[`./maps/${name}.map.mjs`] ? (await MAPS[`./maps/${name}.map.mjs`]()).default : null }))); S = shaders({ areas: [...MAIN, ...KIN], fade: FADE, links });
   { const t = texture(11, gl.R8, 256, 256, gl.LINEAR); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 256, gl.RED, gl.UNSIGNED_BYTE, noise()); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.REPEAT); bind(11, t); hazeMap = texture(12, gl.RGBA8, HAZE_W, HAZE_H, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); }
   const basic = brew(0), local = brew(first);
   progs = Object.fromEntries(await Promise.all(Object.entries({ glass: [S.MESH_VERT, S.GLASS_FRAG], depth: [S.DEPTH_VERT, S.DEPTH_FRAG], sky: [S.FULL_VERT, S.SKY_FRAG], haze: [S.FULL_VERT, S.HAZE_FRAG], cell: [S.FULL_VERT, S.CELL_FRAG], screen: [S.FULL_VERT, S.SCREEN_FRAG], plain: [S.FULL_VERT, S.PLAIN_FRAG], hero: [S.HERO_VERT, S.HERO_FRAG], mote: [S.MOTE_VERT, S.MOTE_FRAG], splash: [S.SPLASH_VERT, S.MOTE_FRAG], rose: [S.FULL_VERT, S.ROSE_FRAG], effect: effectShaders(SX, SY), creature: creatureShaders(S) }).map(async ([k, l]) => [k, await step(program(...l))])));
@@ -149,7 +149,7 @@ function pave(most) {
   if (tiles.size > 110) for (const [k, t] of tiles) if (!t.empty && Math.hypot(t.mid[0] - player.x, t.mid[2] - player.z) > SEE + 200) { gl.deleteVertexArray(t.vao); gl.deleteBuffer(t.vb); gl.deleteBuffer(t.ib); tiles.delete(k); casters.delete(k); }
 }
 // --- Rumpun rumput dan titik percikan hujan: kisi kecil di sekitar tokoh, disebar acak tetapi selalu sama ---
-const CELL = 24, NEARBY = 62, cells = new Map(), AT = new Float32Array(21); Object.values(AREAS).forEach((a) => AT.set([a.at[0], 0, a.at[1]], a.id * 3));
+const CELL = 24, NEARBY = 62, cells = new Map(), AT = new Float32Array(21); MAIN.forEach((a) => AT.set([a.at[0], 0, a.at[1]], a.id * 3));
 function sow(i, j) {
   let seed = ((i * 73856093) ^ (j * 19349663)) & 0x7fffffff || 7; const rnd = () => (seed = (seed * 48271) % 2147483647) / 2147483647, T = [], n = 17, step = CELL / n; for (let q = 0; q < 6; q++) rnd();
   for (let b = 0; b < n; b++) for (let a = 0; a < n; a++) {
@@ -170,7 +170,7 @@ function plant(most) {
 /** Suasana di tempat tokoh berdiri: campuran area di sekitarnya. */
 const air = {};
 function mood() {
-  weights(player.x, player.z).forEach((v, i) => (moods[i] = v)); const all = Object.values(AREAS), w = [Math.max(0, 1 - moods.reduce((a, b) => a + b)), ...moods], blend = (k) => (Array.isArray(MOOD[k]) ? MOOD[k].map((_, c) => all.reduce((s, a) => s + w[a.id] * (a.map[k] ?? MOOD[k])[c], 0)) : all.reduce((s, a) => s + w[a.id] * (a.map[k] ?? MOOD[k]), 0));
+  weights(player.x, player.z).forEach((v, i) => (moods[i] = v)); const all = MAIN, w = [Math.max(0, 1 - moods.reduce((a, b) => a + b)), ...moods], blend = (k) => (Array.isArray(MOOD[k]) ? MOOD[k].map((_, c) => all.reduce((s, a) => s + w[a.id] * (a.map[k] ?? MOOD[k])[c], 0)) : all.reduce((s, a) => s + w[a.id] * (a.map[k] ?? MOOD[k]), 0));
   const r = moods[2], night = all.filter((a) => a.id !== 3), sum = Math.max(0.3, 1 - r); Object.assign(air, { zenith: blend('zenith'), clouds: blend('clouds'), stars: blend('stars'), fog: blend('fog'), a: 1 - smooth(0.12, 0.5, r), b: smooth(0.5, 0.85, r) });
   air.moon = [0, 1, 2].map((c) => (air.a * night.reduce((s, a) => s + w[a.id] * (a.map.moonlight ?? MOOD.moonlight)[c], 0)) / sum); air.sun = AREAS.reach.map.moonlight.map((v) => v * air.b);
   const { name } = placeAt(player.x, player.z); if (name !== here) { here = name; $('place').textContent = name; document.title = name; }

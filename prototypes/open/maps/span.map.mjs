@@ -1,6 +1,7 @@
 // The Broken Span: jurang memanjang utara-selatan yang landai di kedua ujungnya, jembatan dua tingkat buatan raksasa di z 0. Tanpa Three.js.
 // Tiga cara menyeberang: titian tali, dasar jurang di bawah jembatan, atau memutari ujung jurang.
 import { M } from '../materials.mjs';
+import { surface as still } from './still.map.mjs';
 const smooth = (a, b, v) => { const t = Math.max(0, Math.min(1, (v - a) / (b - a))); return t * t * (3 - 2 * t); };
 const h2 = (x, y) => { let n = Math.imul(x | 0, 374761393) + Math.imul(y | 0, 668265263); n = Math.imul(n ^ (n >>> 13), 1274126177); return ((n ^ (n >>> 16)) >>> 0) / 4294967295; };
 const vn = (x, y) => { const i = Math.floor(x), j = Math.floor(y), u = x - i, v = y - j, a = u * u * (3 - 2 * u), b = v * v * (3 - 2 * v); return (h2(i, j) * (1 - a) + h2(i + 1, j) * a) * (1 - b) + (h2(i, j + 1) * (1 - a) + h2(i + 1, j + 1) * a) * b; };
@@ -38,7 +39,8 @@ export default {
   surface: `if(m==16){${SNOW}if(uArea==2){float k=vK;vec2 w=p.xz;${TRAILS}${TRAIL}}}
     else if(m==14){float b=vn(vec2(p.y*.85+fbm(p.xz*.12)*4.,(p.x+p.z)*.09)),c=vn(vec2((p.x-p.z)*.7,p.y*.16));d=.42+.55*b+.4*c;hue=vec3(1.02,1.05,1.12);if(n.y>.45&&b>.62){d=1.05;hue=vec3(1.15,1.22,1.32);}}
     else if(m>=2&&m<=4&&n.y>.6){float s=smoothstep(.34,.62,fbm(p.xz*.5+p.y*.3)+(m==2?-.16:.06));if(m==2)hue*=.72;d=mix(d,m==2?.45+.4*d:1.,s);hue=mix(hue,m==2?vec3(.80,.84,.90):vec3(1.14,1.22,1.34),s);}
-    if(m==25){d=.6;glow=vec3(1.5,.74,.24)*(.55+.45*h21(floor(p.xz*1.3)+floor(p.y*.9)));}
+    ${still(SNOW, TRAIL)}
+    else if(m==25){d=.6;glow=vec3(1.5,.74,.24)*(.55+.45*h21(floor(p.xz*1.3)+floor(p.y*.9)));}
     else if((m==3||m==4)&&p.y>-70.){vec2 q=abs(n.y)>.6?p.xz:vec2(dot(p.xz,vec2(n.z,-n.x)),p.y);float a=abs(fract(q.y/14.)-.5)*14.,s=smoothstep(.0,.5+px,7.-a);d*=mix(.45,1.,s)*(.7+.6*fbm(q*vec2(.11,.02)))*(1.+.9*max(0.,n.z)+.35*abs(n.x));
       if(abs(p.z)<34.&&abs(p.x)<116.&&p.y>-1.&&n.y<.6){float k=smoothstep(34.,18.,abs(p.z));glow+=d*k*(vec3(.30,.155,.055)*exp(-p.y*.045)+vec3(.045,.06,.085)*smoothstep(8.,60.,p.y));} // lampu kota memantul ke kaki pilar, cahaya langit ke atasnya
       float c=smoothstep(112.,182.,p.y+26.*(fbm(p.xz*.03+vec2(uTime*.01,p.y*.03))-.5));if(c>0.){vec3 v=normalize(p-uEye);glow+=sky(v,false)*c;hue*=1.-c;if(c>.62)m=0;}}`,

@@ -1,8 +1,8 @@
 // Lantai, tabrakan, dan sinar terhadap kotak yang boleh miring ke segala arah (header mesh: `solid`).
 import { ROSE } from './maps/nave.map.mjs';
 const BIN = 8, BODY = 2.1, RAD = 0.32; export const STEP = 0.7;
-/** Tabrakan seluruh dunia. at(x, z) = data area di titik itu ({ drop, water }). add() menambah benda satu area, titik asalnya di (ox, oz). */
-export function solids(land, at, limit) {
+/** Tabrakan seluruh dunia. past(x, z) > 0 = di luar batas dunia. at(x, z) = data area di titik itu ({ drop, water }). add() menambah benda satu area, titik asalnya di (ox, oz). */
+export function solids(land, at, past) {
   const all = [], bins = new Map();
   const add = (list, [ox, oz]) => { const fresh = list.map((v) => { v = [...v]; v[0] += ox; v[2] += oz; const h = v.slice(3, 6), r = v.slice(6, 15), e = [0, 1, 2].map((i) => Math.abs(r[i * 3]) * h[0] + Math.abs(r[i * 3 + 1]) * h[1] + Math.abs(r[i * 3 + 2]) * h[2]); return { c: v.slice(0, 3), h, r, e, open: v[15] === 1, ghost: v[15] === 2, far: e[0] + e[1] + e[2] }; });
   for (const b of fresh) all.push(b);
@@ -21,7 +21,7 @@ export function solids(land, at, limit) {
   /** Ada atap di atas titik ini? */
   const covered = (x, z, y) => near(x, z).some((b) => { if (b.open || b.ghost) return false; const k = cut(b, [x, 0, z], UP, 0); return k && k[1] > y + 0.4; });
   const free = (x, z, y, from) => {
-    const map = at(x, z); if (Math.hypot(x, z) > limit && Math.hypot(x, z) > Math.hypot(from.x, from.z)) return false; const g = ground(x, z, y); if ((wall(x, z, y) || wall(x, z, g)) && !wall(from.x, from.z, y)) return false; // diperiksa juga di tinggi pijakan baru
+    const map = at(x, z); if (past(x, z) > 0 && past(x, z) > past(from.x, from.z)) return false; const g = ground(x, z, y); if ((wall(x, z, y) || wall(x, z, g)) && !wall(from.x, from.z, y)) return false; // diperiksa juga di tinggi pijakan baru
     const d = Math.hypot(x - from.x, z - from.z), was = ground(from.x, from.z, y); return y - g < (map.drop ?? 3) && (Math.abs(g - land(x, z)) + Math.abs(was - land(from.x, from.z)) < 0.01 ? Math.abs(g - was) <= d * 1.15 + 1e-4 : g - was < STEP + 0.05) && !(g < (map.water ?? -1e9) - 0.75 && g < was);
   };
   /** Geser sejauh (dx, dz); kalau terhalang, menyusuri dinding. */
