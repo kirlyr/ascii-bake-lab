@@ -1,4 +1,4 @@
-// Suara dunia Vastholm: cuaca, api, langkah kaki, dan musik, semua dibuat browser (Web Audio), tanpa berkas unduhan. Bawaannya MATI.
+// Suara dunia Vastholm: cuaca, api, langkah kaki, dan musik, dibuat browser (Web Audio). Hanya langkah di batu memakai rekaman CC0. Bawaannya MATI.
 // Pasang: const sound = mountSound(); lalu tiap gambar sound.update({ x, y, z, yaw, moods, gait, phase, fires }).
 import { makeBuffers } from './sound/buffers.mjs';
 import { createScore } from './sound/score.mjs';
