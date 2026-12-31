@@ -1,4 +1,5 @@
 // Peta → mesh. Benda = kotak (kit) dan/atau THREE.Scene. Dihitung di sini: keterbukaan ke langit dan ke api tiap titik. Hanya untuk dev.
+import { ROSE } from './maps/nave.map.mjs';
 import { gzipSync } from 'node:zlib';
 import { M } from './materials.mjs';
 import { road, worldLand } from './world.mjs';
@@ -44,7 +45,7 @@ function fromScene(scene, boxes, tris) {
 }
 
 // --- Sinar: BVH berisi kotak dan segitiga ---
-const TAB = [4.7, 6.2, 5.8, 7.3, 6.7, 8.0, 6.8, 6.3, 4.7].map((v) => v * 4.2553), inRose = (x, y) => { const a = Math.atan2(y - 21.4, x), t = ((a - 0.4) / 0.9) * 8, r = Math.hypot(x, y - 21.4); if (t <= 0 || t >= 8) return r < 20; const i = Math.floor(t); return r < TAB[i] + (TAB[i + 1] - TAB[i]) * (t - i); };
+const TAB = [4.7, 6.2, 5.8, 7.3, 6.7, 8.0, 6.8, 6.3, 4.7].map((v) => v * ROSE.k), inRose = (x, y) => { const a = Math.atan2(y - ROSE.cy, x), t = ((a - 0.4) / 0.9) * 8, r = Math.hypot(x, y - ROSE.cy); if (t <= 0 || t >= 8) return r < ROSE.k * 4.7; const i = Math.floor(t); return r < TAB[i] + (TAB[i + 1] - TAB[i]) * (t - i); };
 const tree = (list) => { const B = [1e9, 1e9, 1e9, -1e9, -1e9, -1e9]; for (const b of list) for (let i = 0; i < 6; i++) B[i] = i < 3 ? Math.min(B[i], b.b[i]) : Math.max(B[i], b.b[i]); if (list.length < 5) return { B, list }; const s = [0, 1, 2].map((i) => B[i + 3] - B[i]), k = s.indexOf(Math.max(...s)); list.sort((a, b) => a.b[k] + a.b[k + 3] - b.b[k] - b.b[k + 3]); const m = list.length >> 1; return { B, l: tree(list.slice(0, m)), r: tree(list.slice(m)) }; };
 function hit(q, o, d, max) {
   if (q.p) { // segitiga
@@ -75,7 +76,7 @@ export function bake(map, { boxes = [], quads = [], fires = [], solids = [], sce
   }
   const quad = (a, b, c, d) => I.push(a, b, c, a, c, d);
   for (const { mat, c, h, r, tone } of shown) for (let ax = 0; ax < 3; ax++) for (const s of [-1, 1]) {
-    const u = (ax + 1) % 3, v = (ax + 2) % 3, step = Math.max(...h) > 3 ? 3.2 : 99, nu = Math.ceil((h[u] * 2) / step), nv = Math.ceil((h[v] * 2) / step), n = [r[ax] * s, r[3 + ax] * s, r[6 + ax] * s], id = [];
+    const u = (ax + 1) % 3, v = (ax + 2) % 3, step = Math.max(...h) > 26 ? 6 : Math.max(...h) > 3 ? 3.2 : 99, nu = Math.ceil((h[u] * 2) / step), nv = Math.ceil((h[v] * 2) / step), n = [r[ax] * s, r[3 + ax] * s, r[6 + ax] * s], id = [];
     if (n[1] < -0.9 && c[1] - h[1] < landAt(c[0], c[2])) continue; // sisi bawah yang tertanam
     for (let j = 0; j <= nv; j++) for (let i = 0; i <= nu; i++) { const q = [0, 0, 0]; q[ax] = h[ax] * s; q[u] = -h[u] + (2 * h[u] * i) / nu; q[v] = -h[v] + (2 * h[v] * j) / nv; id.push(vertex([0, 1, 2].map((k) => c[k] + r[k * 3] * q[0] + r[k * 3 + 1] * q[1] + r[k * 3 + 2] * q[2]), n, mat, tone)); }
     for (let j = 0; j < nv; j++) for (let i = 0; i < nu; i++) { const a = j * (nu + 1) + i, k = [id[a], id[a + 1], id[a + nu + 2], id[a + nu + 1]]; if (s > 0) quad(...k); else quad(k[0], k[3], k[2], k[1]); }

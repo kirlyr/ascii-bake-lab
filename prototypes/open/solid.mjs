@@ -1,4 +1,5 @@
 // Lantai, tabrakan, dan sinar terhadap kotak yang boleh miring ke segala arah (header mesh: `solid`).
+import { ROSE } from './maps/nave.map.mjs';
 const BIN = 8, BODY = 2.1, RAD = 0.32; export const STEP = 0.7;
 /** Tabrakan seluruh dunia. at(x, z) = data area di titik itu ({ drop, water }). add() menambah benda satu area, titik asalnya di (ox, oz). */
 export function solids(land, at, limit) {
@@ -26,6 +27,6 @@ export function solids(land, at, limit) {
   /** Geser sejauh (dx, dz); kalau terhalang, menyusuri dinding. */
   const move = (p, dx, dz) => { for (const a of [0, 0.35, -0.35, 0.75, -0.75, 1.15, -1.15, 1.45, -1.45]) { const c = Math.cos(a), s = Math.sin(a), k = Math.max(c, 0.12), x = p.x + (dx * c - dz * s) * k, z = p.z + (dx * s + dz * c) * k; if (free(x, z, p.y, p)) return { x, z }; } return { x: p.x, z: p.z }; };
   /** Jarak bebas kamera dari o ke arah d. */
-  const reach = (o, d, max) => { let t = max; for (const b of all) { if (b.ghost || (b.open && Math.hypot(o[0], o[1] - 21.4) < 19)) continue; if (Math.hypot(b.c[0] - o[0], b.c[1] - o[1], b.c[2] - o[2]) > t + b.far) continue; let k = cut(b, o, d, 0.25, 0, t); if (k && k[0] <= 0) k = cut(b, o, d, 0.02, 0, t); /* bidikan menempel di benda */ if (k && k[0] > 0) t = Math.max(0.02, k[0] - 0.1); } return t; };
+  const reach = (o, d, max) => { let t = max; for (const b of all) { if (b.ghost || (b.open && Math.hypot(o[0], o[1] - ROSE.cy) < ROSE.k * 4.5)) continue; if (Math.hypot(b.c[0] - o[0], b.c[1] - o[1], b.c[2] - o[2]) > t + b.far) continue; let k = cut(b, o, d, 0.25, 0, t); if (k && k[0] <= 0) k = cut(b, o, d, 0.02, 0, t); /* bidikan menempel di benda */ if (k && k[0] > 0) t = Math.max(0.02, k[0] - 0.1); } return t; };
   return { add, covered, ground, wall, move, reach, all };
 }
