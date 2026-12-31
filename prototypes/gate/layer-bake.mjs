@@ -1,17 +1,17 @@
 // Bake karakter world per item (dev only): tiap layer Tavern jadi satu file .layer berisi part, normal, dan depth 12 bit,
-// 8 arah (`?open` = versi dunia 3D: 16 arah + lari, kamera lebih rendah). Runtime (layers.mjs) menumpuk layer yang dipakai, jadi susunan bisa diganti tanpa bake ulang.
+// 8 arah (`?open` = versi dunia 3D: 16 arah + lari, lompat, dan lelah, kamera lebih rendah). Runtime (layers.mjs) menumpuk layer yang dipakai, jadi susunan bisa diganti tanpa bake ulang.
 import * as THREE from 'three';
 import { PRESETS } from '/src/bake/presets.ts';
 import { loadModel, poseAt, setVisible } from '/src/bake/bake.ts';
 import { b64encode } from '/src/shared/format.ts';
 import { packLayer } from './layers.mjs';
 import { SETS } from './sets.mjs';
-import { addRun, windy } from '../open/run-clip.mjs';
+import { addMoves, windy } from '../open/run-clip.mjs';
 
 const status = document.getElementById('status'), query = new URLSearchParams(location.search), OPEN = query.has('open');
 const SCALE = 1.3, PPM = OPEN ? 58 : 84, PITCH = OPEN ? 0.25 : Math.atan2(15, 22), RANGE = 1.5; // unit dunia per meter, piksel per meter, rentang depth (m)
 const RECT = { l: -1.8, r: 1.8, b: OPEN ? -0.6 : -0.8, t: 2.6 }, W = Math.round((RECT.r - RECT.l) * PPM), H = Math.round((RECT.t - RECT.b) * PPM);
-const CLIPS = OPEN ? { idle: 4, walk: 8, run: 8 } : { idle: 6, walk: 8 }, VIEWS = Array.from({ length: OPEN ? 16 : 8 }, (_, i, n = OPEN ? 22.5 : 45) => i * n);
+const CLIPS = OPEN ? { idle: 4, walk: 8, run: 8, jump: 4, tired: 2 } : { idle: 6, walk: 8 }, VIEWS = Array.from({ length: OPEN ? 16 : 8 }, (_, i, n = OPEN ? 22.5 : 45) => i * n);
 
 const VERT = `#include <common>
 #include <skinning_pars_vertex>
@@ -44,7 +44,7 @@ async function run() {
   const params = { ...preset, layers: Object.fromEntries(wanted.map((k) => [k, all[k]])), attachments: preset.attachments.filter((a) => owners.has(a.name)), cloth: air(preset.cloth.filter((c) => used.has(c.mesh))), flails: air(preset.flails.filter((f) => owners.has(f.name))), copies: preset.copies.filter((c) => used.has(c.name)) };
   const renderer = new THREE.WebGLRenderer({ antialias: false });
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.setClearColor(0, 0);
-  const ctx = await loadModel(params, renderer); if (OPEN) addRun(ctx);
+  const ctx = await loadModel(params, renderer); if (OPEN) addMoves(ctx);
   // Nomor part sama untuk semua item, supaya layer bisa ditumpuk tanpa menerjemahkan.
   const parts = [...new Set(Object.values(all).flatMap((l) => [...Object.keys(l.parts), l.blade?.below, l.blade?.above]).filter(Boolean))];
   if (parts.length > 16) throw new Error('part maksimal 16: ' + parts.join(' '));
