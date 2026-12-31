@@ -24,7 +24,8 @@ const OWN = 24; // bahan milik area: 24..27 di file peta, menjadi 24 + 4 x area 
  */
 /** Kisi angka acak untuk vn() di shader: 256 x 256, berulang. */
 export const noise = () => Uint8Array.from({ length: 65536 }, (_, i) => { const f = (v) => v - Math.floor(v), a = f((i & 255) * 0.1031), b = f((i >> 8) * 0.1031), d = a * (b + 33.33) + b * (a + 33.33) + a * (a + 33.33); return f((a + d + b + d) * (a + d)) * 255; });
-export function shaders({ areas, fade, links }) {
+export function shaders({ areas: every, fade, links }) {
+const areas = every.filter((a) => !a.kin), kin = every.filter((a) => a.kin);
 const of = (id) => areas.find((a) => a.id === id), each = (k) => areas.map((a) => v3(a.map[k] ?? MOOD[k])), W = ['x', 'y', 'z', 'w'], f1 = (v) => (+v).toFixed(2);
 const COMMON = `#version 300 es
 precision highp float;precision highp int;precision highp sampler2D;precision highp sampler2DShadow;
@@ -74,7 +75,7 @@ vec4 tall(vec2 w,float side,float far){
 }
 // --- Langit: bulan di utara, awan bertingkat, dan siluet empat wilayah di cakrawala menurut arah mata angin. ---
 /** Bobot area luar di titik ini: Rainhold, Broken Span, Buried Reach, Ember Flats. Sama dengan weights() di world.mjs. */
-vec4 areas(vec2 p){return vec4(${[1, 2, 3, 4].map((i) => `smoothstep(${f1(-fade[i][0])},${f1(-fade[i][1])},-length(p-vec2(${of(i).at.map(f1)})))`)});}
+vec4 areas(vec2 p){return vec4(${[1, 2, 3, 4].map((i) => [{ ...of(i), fade: fade[i] }, ...kin.filter((a) => a.id === i)].map((a) => `smoothstep(${f1(-a.fade[0])},${f1(-a.fade[1])},-length(p-vec2(${a.at.map(f1)})))`).reduce((a, b) => `max(${a},${b})`))});}
 float rest(vec4 w){return max(0.,1.-w.x-w.y-w.z-w.w);}
 /** Matahari The Buried Reach menggantikan bulan: bulan padam dulu, lalu matahari menyala. */
 vec2 lamps(float r){return vec2(1.-smoothstep(.12,.5,r),smoothstep(.5,.85,r));}

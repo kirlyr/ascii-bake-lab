@@ -1,13 +1,14 @@
 // Catatan perjalanan: petak yang sudah dipijak tokoh dan area yang sudah ditemukan, disimpan di browser pengunjung (±3 KB).
-import { LIMIT } from './world.mjs';
-const KEY = 'vastholm-map', CELL = 10, N = Math.ceil((LIMIT + 90) / CELL) * 2 + 1, HALF = (N - 1) / 2;
+import { LIMIT, WHOLE } from './world.mjs';
+const KEY = 'vastholm-map', CELL = 10, side = (r) => Math.ceil((r + 90) / CELL) * 2 + 1, N = side(WHOLE.half - WHOLE.z), HALF = (N - 1) / 2;
 export const SIGHT = 69; // peta terbuka sejauh ini di sekitar jejak (±45 m)
 
 export function openJournal() {
   let steps = new Uint8Array(Math.ceil((N * N) / 8)), found = new Set(), far = null, dirty = false, timer = 0, version = 0;
   try {
     const raw = JSON.parse(localStorage.getItem(KEY)), bytes = raw && Uint8Array.from(atob(raw.steps), (c) => c.charCodeAt(0));
-    if (raw?.v === 1 && bytes.length === steps.length && Array.isArray(raw.found)) { steps = bytes; found = new Set(raw.found); }
+    const old = side(LIMIT), gap = (N - old) / 2; if (raw?.v !== 1 || !Array.isArray(raw.found)) throw 0; if (bytes.length === steps.length) steps = bytes; else if (bytes.length === Math.ceil((old * old) / 8)) for (let k = 0; k < old * old; k++) if ((bytes[k >> 3] >> (k & 7)) & 1) { const q = (k % old) + gap + (Math.floor(k / old) + gap) * N; steps[q >> 3] |= 1 << (q & 7); } // peta sebelum Stillbell Peak lebih kecil
+    found = new Set(raw.found);
   } catch { /* penyimpanan diblokir atau rusak: mulai dari peta kosong */ }
   const save = () => { clearTimeout(timer); timer = 0; if (!dirty) return; dirty = false; try { localStorage.setItem(KEY, JSON.stringify({ v: 1, steps: btoa(String.fromCharCode(...steps)), found: [...found] })); } catch { /* berlaku sampai halaman ditutup */ } };
   const later = () => { dirty = true; version++; timer ||= setTimeout(save, 1500); };
