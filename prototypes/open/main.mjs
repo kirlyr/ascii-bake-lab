@@ -7,6 +7,7 @@ import { solids } from './solid.mjs';
 import { mountSurvey } from './survey.mjs';
 import { mountSound } from './sound.mjs';
 import { mountPicker } from './hero-picker.mjs';
+import { breathe, drop, jump, leap } from './moves.mjs';
 import { effectShaders, loadWorn, mountEffects } from './wardrobe.mjs';
 import { AREAS, FADE, LIMIT, LINKS, placeAt, road, weights, worldLand } from './world.mjs';
 
@@ -18,7 +19,7 @@ const WALK = 3.4, RUN = 7.6, NEAR = 3, FAR = 46, LENS = 25 * RAD, EYE = 1.75; //
 const gl = canvas.getContext('webgl2', { antialias: false, alpha: false, powerPreference: 'high-performance' });
 const fail = (e) => { console.error(e); $('loading').classList.remove('done'); $('loading').textContent = 'The world could not be drawn here. Try a newer browser.'; };
 
-const player = { x: 0, y: 0, z: 0, face: 0, gait: 'idle', speed: 0, phase: 0, fall: 0 }, keys = new Set(), stick = { on: false, id: -1, x0: 0, y0: 0, x: 0, y: 0, at: 0 };
+const player = { x: 0, y: 0, z: 0, face: 0, gait: 'idle', speed: 0, phase: 0, fall: 0, breath: 1, tired: false, air: false, land: 0 }, keys = new Set(), stick = { on: false, id: -1, x0: 0, y0: 0, x: 0, y: 0, at: 0 };
 const view = { yaw: 0, pitch: 11 * RAD, dist: 12, want: 12, now: 12, focus: [0, 0, 0], idle: 9, eye: [0, 0, 0] }; // yaw 0 = melihat ke utara, + ke timur
 const areaAt = (x, z) => Object.values(AREAS).find((a) => Math.hypot(x - a.at[0], z - a.at[1]) < a.map.edge), body = solids(worldLand, (x, z) => areaAt(x, z)?.map ?? {}, LIMIT);
 /** Potongan dunia yang sudah dimuat: lima area dan penghubungnya. */
@@ -150,20 +151,21 @@ function update(dt) {
   let dx = 0, dz = 0; const l = Math.hypot(sx, sz), s = Math.sin(view.yaw), c = Math.cos(view.yaw);
   if (l) { destination = null; dx = (sx * c + sz * s) / l; dz = (sx * s - sz * c) / l; }
   else if (destination) { dx = destination.x - player.x; dz = destination.z - player.z; const d = Math.hypot(dx, dz); if (d < 0.25) { destination = null; dx = dz = 0; } else { dx /= d; dz /= d; run = d > 9 || (player.gait === 'run' && d > 3); } }
-  const on = !!(dx || dz), want = on ? (run ? RUN : WALK * push) : 0; player.speed += (want - player.speed) * (1 - Math.exp(-dt * 10)); if (!on && player.speed < 0.3) player.speed = 0;
+  const on = !!(dx || dz); if (rush === 1) run = breathe(player, run && on, dt); $('breath').hidden = player.breath === 1; $('level').style.width = `${player.breath * 100}%`; $('breath').classList.toggle('tired', player.tired);
+  const want = on ? (run ? RUN : WALK * push) : 0; player.speed += (want - player.speed) * (1 - Math.exp(-dt * 10)); if (!on && player.speed < 0.3) player.speed = 0;
   let went = 0;
   if (on) {
     const goal = Math.atan2(dx, dz); player.face += wrap(goal - player.face) * (1 - Math.exp(-dt * 13));
     const total = player.speed * rush * dt, n = Math.max(1, Math.ceil(total / 0.28));
-    for (let i = 0; i < n; i++) { const p = body.move(player, (dx * total) / n, (dz * total) / n); went += Math.hypot(p.x - player.x, p.z - player.z); player.x = p.x; player.z = p.z; const g = body.ground(p.x, p.z, player.y); if (g > player.y) player.y = Math.min(g, player.y + Math.max(0.12, total)); else if (rush > 1 || player.y - g < 0.7) player.y = Math.max(g, player.y - Math.max(0.1, total * 1.4)); }
+    for (let i = 0; i < n; i++) { const p = body.move(player, (dx * total) / n, (dz * total) / n); went += Math.hypot(p.x - player.x, p.z - player.z); player.x = p.x; player.z = p.z; if (player.air) continue; const g = body.ground(p.x, p.z, player.y); if (g > player.y) player.y = Math.min(g, player.y + Math.max(0.12, total)); else if (rush > 1 || player.y - g < 0.7) player.y = Math.max(g, player.y - Math.max(0.1, total * 1.4)); }
     if (went < total * 0.1) { player.stuck = (player.stuck ?? 0) + dt; if (player.stuck > 0.5) destination = null; } else player.stuck = 0;
     if (went > 0.01) $('help').style.opacity = 0;
     // Kamera perlahan ikut ke belakang tokoh, kecuali pemain baru saja memutarnya atau tokoh berjalan ke arah kamera.
     view.idle += dt; const off = wrap(Math.atan2(dx, -dz) - view.yaw); if (view.idle > 1.4 && Math.abs(off) < 2) view.yaw += off * dt * (run ? 0.85 : 0.5) * smooth(1.4, 3, view.idle);
   }
-  const g = body.ground(player.x, player.z, player.y); if (player.y > g + 0.02) { player.fall += dt * 22; player.y = Math.max(g, player.y - player.fall * dt); } else { player.fall = 0; player.y = g; }
-  const gait = !on || went / dt < 0.4 ? 'idle' : player.speed > 5 ? 'run' : 'walk'; if (gait !== player.gait) { player.gait = gait; player.phase = 0; }
-  player.phase += dt * hero.header.clips[gait].fps * (gait === 'walk' ? clamp(player.speed / WALK, 0.5, 1.1) : 1);
+  drop(player, body.ground(player.x, player.z, player.y), dt, (y) => body.wall(player.x, player.z, y));
+  const k = leap(player, on), gait = k >= 0 ? 'jump' : (!on || went / dt < 0.4) && player.tired ? 'tired' : !on || went / dt < 0.4 ? 'idle' : player.speed > 5 ? 'run' : 'walk'; if (gait !== player.gait) { player.gait = gait; player.phase = 0; }
+  if (k >= 0) player.phase = k; else player.phase += dt * hero.header.clips[gait].fps * (gait === 'walk' ? clamp(player.speed / WALK, 0.5, 1.1) : 1);
 }
 function camera(dt) {
   const at = (k) => (reduced ? 1 : 1 - Math.exp(-dt * k)), w = canvas.width, h = canvas.height; view.dist += (view.want - view.dist) * at(7);
@@ -225,7 +227,7 @@ function render() {
   bind(5, null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); bind(6, target.ink[on]); bind(7, target.glyph[on]); { const u = use(progs.screen); gl.uniform4f(u.uCell, cw, ch, fx, fy); gl.drawArrays(gl.TRIANGLES, 0, 3); }
   }
   // Tokoh
-  const { header: H0 } = hero, clip = H0.clips[player.gait], look = Math.atan2(view.eye[0] - player.x, view.eye[2] - player.z), v = ((Math.round((player.face - look) / (TAU / 16)) % 16) + 16) % 16, frame = clip.start + v * clip.count + (Math.floor(reduced ? 0 : player.phase) % clip.count);
+  const { header: H0 } = hero, clip = H0.clips[player.gait], look = Math.atan2(view.eye[0] - player.x, view.eye[2] - player.z), v = ((Math.round((player.face - look) / (TAU / 16)) % 16) + 16) % 16, frame = clip.start + v * clip.count + (Math.floor(reduced && player.gait !== 'jump' ? 0 : player.phase) % clip.count);
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); const ppu = fl / Math.max(1, view.now); let letter = 0.024; while (letter * ppu < 4.6 * Math.min(dpr, 1.5)) letter *= 1.25;
   const top = [player.x, player.y + 1.8, player.z], clear = (d) => (body.reach(top, d, 120) > 119 ? 1 : 0), open = air.a > 0 ? clear(MOON) : 0, day = air.b > 0 ? clear(SUN) : 0, roof = body.reach(top, [0, 1, 0], 90) > 89 ? 1 : 0.4; hero.moon = mix(hero.moon ?? open, open, 0.08); hero.sun = mix(hero.sun ?? day, day, 0.08); hero.sky = mix(hero.sky ?? roof, roof, 0.08);
   { const u = use(progs.hero); gl.uniform4fv(u.uBox, H0.box); gl.uniform4f(u.uEnv, hero.sky, hero.moon, hero.sun, ppu); gl.uniform1f(u.uFrame, frame); gl.uniform1f(u.uRange, H0.range); gl.uniform1f(u.uLetter, letter); gl.uniform3fv(u.uTint, hero.tint); gl.uniform1fv(u.uRow, hero.row); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
@@ -254,11 +256,12 @@ function tune(ms) {
 const size = () => { const dpr = Math.min(devicePixelRatio || 1, SHARP[pace.level]), w = Math.round(stage.clientWidth * dpr), h = Math.round(stage.clientHeight * dpr); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } };
 let last = 0, halted = false;
 const sound = mountSound();
-function frame(now) { if (halted) return; requestAnimationFrame(frame); if (!chart.isOpen) tune(now - last); const dt = Math.min(0.05, (now - last) / 1000); last = now; time += dt; chart.update({ x: player.x, z: player.z, face: player.face, yaw: view.yaw }); if (chart.isOpen) { if (stick.on) dropStick(); destination = null; return; } size(); if (survey.isOpen) { if (stick.on) dropStick(); destination = null; const n = tiles.size; pave(4); if (tiles.size !== n) survey.touch(); if (survey.stale) { above(); render(); survey.draw(); } return; } update(dt); mood(); pave(1); plant(1); camera(dt); sound.update({ x: player.x, y: player.y, z: player.z, yaw: view.yaw, moods, gait: player.gait, phase: player.phase, fires: lit.map((q) => q.f) }); render(); }
+function frame(now) { if (halted) return; requestAnimationFrame(frame); if (!chart.isOpen) tune(now - last); const dt = Math.min(0.05, (now - last) / 1000); last = now; time += dt; chart.update({ x: player.x, z: player.z, face: player.face, yaw: view.yaw }); if (chart.isOpen) { if (stick.on) dropStick(); destination = null; return; } size(); if (survey.isOpen) { if (stick.on) dropStick(); destination = null; const n = tiles.size; pave(4); if (tiles.size !== n) survey.touch(); if (survey.stale) { above(); render(); survey.draw(); } return; } update(dt); mood(); pave(1); plant(1); camera(dt); sound.update({ x: player.x, y: player.y, z: player.z, yaw: view.yaw, moods, gait: player.air || player.gait === 'tired' ? 'idle' : player.land > 0 ? 'run' : player.gait, phase: player.land > 0 ? 2 : player.phase /* 2 = kaki menyentuh tanah */, fires: lit.map((q) => q.f) }); render(); }
 
 // --- Masukan ---
 const KEYS = { arrowup: 'w', arrowdown: 's', arrowleft: 'a', arrowright: 'd', w: 'w', a: 'a', s: 's', d: 'd', q: 'q', e: 'e', shift: 'shift' }, zoomBy = (k) => { view.want = clamp(view.want * k, NEAR, FAR); $('in').disabled = view.want <= NEAR; $('out').disabled = view.want >= FAR; };
-addEventListener('keydown', (e) => { if (e.ctrlKey || e.metaKey) return; const k = KEYS[e.key.toLowerCase()]; if (k) { if (k !== 'shift') e.preventDefault(); keys.add(k); } if (e.key === '+' || e.key === '=') zoomBy(0.8); if (e.key === '-') zoomBy(1.25); });
+addEventListener('keydown', (e) => { if (e.ctrlKey || e.metaKey) return; const k = KEYS[e.key.toLowerCase()]; if (k) { if (k !== 'shift') e.preventDefault(); keys.add(k); } if (e.key === ' ' && !e.target.closest?.('button, input, select') && !chart?.isOpen && !survey?.isOpen) { e.preventDefault(); if (!e.repeat) jump(player); } if (e.key === '+' || e.key === '=') zoomBy(0.8); if (e.key === '-') zoomBy(1.25); });
+addEventListener('click', (e) => { if (e.detail) e.target.closest?.('button')?.blur(); }); // setelah klik mouse, spasi = lompat, bukan menekan tombol itu lagi
 addEventListener('keyup', (e) => keys.delete(KEYS[e.key.toLowerCase()])); addEventListener('blur', () => keys.clear()); stage.addEventListener('contextmenu', (e) => e.preventDefault());
 stage.addEventListener('wheel', (e) => { e.preventDefault(); zoomBy(1.15 ** clamp(e.deltaY / 100, -2, 2)); }, { passive: false }); $('in').onclick = () => zoomBy(0.7); $('out').onclick = () => zoomBy(1.43);
 $('pace').onclick = () => { rush = rush > 1 ? 1 : 6; $('pace').setAttribute('aria-pressed', rush > 1); };
@@ -283,7 +286,7 @@ const letGo = (e) => {
 stage.addEventListener('pointerup', letGo); stage.addEventListener('pointercancel', letGo);
 canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); fail('context lost'); });
 
-const place = ({ x, z, y, yaw }) => { Object.assign(player, { x, z }); player.y = body.ground(x, z, y ?? worldLand(x, z) + 0.6); if (yaw !== undefined) { player.face = yaw * RAD; view.yaw = Math.PI - yaw * RAD; } view.focus = [x, player.y + EYE, z]; view.now = view.dist; };
+const place = ({ x, z, y, yaw }) => { Object.assign(player, { x, z, air: false, fall: 0, land: 0 }); player.y = body.ground(x, z, y ?? worldLand(x, z) + 0.6); if (yaw !== undefined) { player.face = yaw * RAD; view.yaw = Math.PI - yaw * RAD; } view.focus = [x, player.y + EYE, z]; view.now = view.dist; };
 let whole = null; // selesai saat seluruh dunia sudah dimuat
 async function start() {
   if (!gl) throw new Error('WebGL 2 is not available.');
