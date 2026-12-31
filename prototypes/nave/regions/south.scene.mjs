@@ -8,7 +8,7 @@ export const kit = (scene, s0 = 11) => {
   let seed = s0; const rnd = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
   const box = (mat, x, y, z, w, h, d, o = {}) => add(cube, mat, x, y, z, { ...o, scale: [w, h, d] });
   const flat = (g) => { const f = g.toNonIndexed(); f.computeVertexNormals(); return f; };
-  return { add, rnd, box, flat };
+  return { scene, add, rnd, box, flat };
 };
 /** Roda gigi: gigi persegi, jari-jari, lubang poros. skip = jari-jari yang patah, cut = gigi yang hilang. */
 export function gear(R, teeth, spokes, thick, { skip = [], cut = [], rim = 0.2, hub = 0.24 } = {}) {
