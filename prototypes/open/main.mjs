@@ -30,14 +30,18 @@ const areaAt = (x, z) => Object.values(AREAS).find((a) => Math.hypot(x - a.at[0]
 /** Potongan dunia yang sudah dimuat: lima area dan penghubungnya. */
 const pieces = new Map(), moods = [0, 0, 0, 0]; let progs, hero, act = null, effects, creatures, chart, survey, here = '', target = null, time = 0, destination = null, rush = 1, lit = [], prevBase = null;
 
-/** Semua program dikirim ke driver sekaligus, lalu ditunggu bersama: di Windows (D3D11) satu program besar bisa makan waktu belasan detik. */
+/** Di Windows (D3D11) satu program besar bisa disusun belasan detik. Hanya beberapa yang dikirim bersamaan: Chrome memakai antrean yang sama untuk programnya sendiri,
+ * jadi kalau semua inti prosesor terisi, seluruh halaman (juga hujan di layar memuat) diduga berhenti digambar. window.__lanes = ubah jumlahnya untuk mengukur. */
+let lanes = window.__lanes ?? Math.max(2, (navigator.hardwareConcurrency || 4) - 2); const queue = [];
 const quick = gl?.getExtension('KHR_parallel_shader_compile');
 function submit(vs, fs) {
   const p = gl.createProgram(), parts = [[gl.VERTEX_SHADER, vs], [gl.FRAGMENT_SHADER, fs]].map(([type, src]) => { const s = gl.createShader(type); gl.shaderSource(s, src); gl.compileShader(s); gl.attachShader(p, s); return s; });
   gl.linkProgram(p); return { p, parts };
 }
 async function program(vs, fs) {
+  if (lanes > 0) lanes--; else await new Promise((go) => queue.push(go));
   const { p, parts } = submit(vs, fs); while (quick && !gl.isContextLost() && !gl.getProgramParameter(p, quick.COMPLETION_STATUS_KHR)) await pause(16);
+  if (queue.length) queue.shift()(); else lanes++;
   if (!gl.getProgramParameter(p, gl.LINK_STATUS)) throw new Error(parts.map((s) => gl.getShaderInfoLog(s) ?? '').join('') + gl.getProgramInfoLog(p));
   const u = {}; for (let i = 0, n = gl.getProgramParameter(p, gl.ACTIVE_UNIFORMS); i < n; i++) { const { name } = gl.getActiveUniform(p, i); u[name.replace('[0]', '')] = gl.getUniformLocation(p, name); }
   return { p, u };
@@ -107,7 +111,7 @@ const paintHaze = () => { const key = [...moods.map((v) => v.toFixed(3)), sky.ow
 async function buildPrograms(first) {
   const links = await Promise.all(Object.entries(LINKS).map(async ([name, l]) => ({ ...l, to: AREAS[l.to].id, map: MAPS[`./maps/${name}.map.mjs`] ? (await MAPS[`./maps/${name}.map.mjs`]()).default : null }))); S = shaders({ areas: [...MAIN, ...KIN], fade: FADE, links });
   { const t = texture(11, gl.R8, 256, 256, gl.LINEAR); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 256, gl.RED, gl.UNSIGNED_BYTE, noise()); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.REPEAT); bind(11, t); hazeMap = texture(12, gl.RGBA8, HAZE_W, HAZE_H, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); }
-  const basic = step(brew(0)); brew(first);
+  brew(first); const basic = step(brew(0)); // yang terbesar dulu
   progs = Object.fromEntries(await Promise.all(Object.entries({ glass: [S.MESH_VERT, S.GLASS_FRAG], depth: [S.DEPTH_VERT, S.DEPTH_FRAG], sky: [S.FULL_VERT, S.SKY_FRAG], haze: [S.FULL_VERT, S.HAZE_FRAG], cell: [S.FULL_VERT, S.CELL_FRAG], screen: [S.FULL_VERT, S.SCREEN_FRAG], plain: [S.FULL_VERT, S.PLAIN_FRAG], hero: [S.HERO_VERT, S.HERO_FRAG], mote: [S.MOTE_VERT, S.MOTE_FRAG], splash: [S.SPLASH_VERT, S.MOTE_FRAG], rose: [S.FULL_VERT, S.ROSE_FRAG], effect: effectShaders(SX, SY), creature: creatureShaders(S) }).map(async ([k, l]) => [k, await step(program(...l))])));
   const rose = texture(10, gl.RGBA8, 256, 256, gl.LINEAR); bind(10, null); paint(progs.rose, rose, 256, 256); bind(10, rose);
   effects = mountEffects(gl); await basic;
@@ -357,11 +361,12 @@ async function start() {
   const name = window.__map ?? new URLSearchParams(location.search).get('map') ?? 'rainhold', first = AREAS[name]; if (!first) throw new Error(`Unknown map: ${name}`);
   noShadow = texture(2, gl.DEPTH_COMPONENT16, 1, 1, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_COMPARE_MODE, gl.COMPARE_REF_TO_TEXTURE);
   watch((k) => { $('level0').style.width = `${Math.round(k * 100)}%`; $('news').textContent = `${first.map.title} is coming into view… ${Math.round(k * 100)}%`; });
-  const now = clock.fixed ?? (clock.local ? localTime() : worldTime()); let still; playScene(now, $('still'), $('rain'), { coarse, reduced }).then((stop) => (still = stop), (e) => console.warn(`No opening scene: ${e.message}`));
+  const now = clock.fixed ?? (clock.local ? localTime() : worldTime()); let still; const moving = playScene(now, $('still'), $('rain'), { coarse, reduced }).then((stop) => (still = stop), (e) => console.warn(`No opening scene: ${e.message}`));
   // Semuanya disiapkan bersamaan: peta, tokoh, tanah, dan program. Pekerjaan di halaman dicicil, supaya persentasenya terus bergerak.
   const s = first.map.start, at = { x: s.x + first.at[0], z: s.z + first.at[1] }; Object.assign(player, at); mark('start');
   const little = async (work, list) => { for (let n = -1; n !== list.size;) { n = list.size; work(1); await pause(0); } };
-  built = buildPrograms(first.id).then(() => mark('programs')); built.catch(() => {});
+  // Program dunia dikirim setelah adegan memuat sempat digambar, supaya Chrome sudah menyiapkan miliknya lebih dulu.
+  built = Promise.race([moving, pause(3000)]).then(() => buildPrograms(first.id)).then(() => mark('programs')); built.catch(() => {});
   const opens = !reduced && !new URLSearchParams(location.search).has('map') && !window.__map; // ?map=: langsung bermain
   const dressed = loadWorn(gl, undefined, opens).then((h) => { hero = h; mark('hero'); }), landed = load(name).then(() => mark('map')), font = document.fonts.load('700 40px "JetBrains Mono"');
   const soil = little(pave, tiles).then(() => mark('ground')), sown = Promise.all([landed, soil]).then(() => { place({ ...s, ...at }); return little(plant, cells); }).then(() => mark('grass')), own = built.then(() => Promise.race([brew(first.id).then(() => mark('own program')), pause(4000)]));

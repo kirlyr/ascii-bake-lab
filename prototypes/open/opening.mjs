@@ -20,10 +20,10 @@ function paintCells(canvas, { cols, rows, w: W, h: H, at: [fx, fy], cell: [bw, b
     x.fillStyle = rgb(ink.map((v) => v * fill)); x.fillRect(c * cw, top(r), cw, ch); if (g && g !== ' ') { x.fillStyle = rgb(ink.map((v) => v * px[6 * n] * 1.25)); x.fillText(g, (c + 0.5) * cw, top(r) + ch / 2 + 1); }
   }
 }
-/** Mulai adegan memuat. Mengembalikan fungsi untuk menghentikannya. */
+/** Mulai adegan memuat. Selesai setelah beberapa gambar pertama tampil, dengan fungsi untuk menghentikannya. */
 export async function playScene(u, still, rain, { coarse, reduced }) {
   const raw = await grab(await SCENES[`./opening/${sceneAt(u)}.mesh`]()), b = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), len = new DataView(b.buffer).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(b.subarray(4, 4 + len))), n = head.cols * head.rows, px = new Float32Array(6 * n + 1);
-  await document.fonts.load(`700 40px ${FONT}`); px.set(b.subarray(4 + len, 4 + len + 6 * n)); px[6 * n] = head.pen; let gone = false, size = '';
+  await document.fonts.load(`700 40px ${FONT}`); px.set(b.subarray(4 + len, 4 + len + 6 * n)); px[6 * n] = head.pen; let gone = false, size = '', drawn = 0, shown; const first = new Promise((k) => (shown = k));
   // Dasar terang (siang): pena lebih tipis dan tingkat huruf dibalik, sama dengan SCREEN_FRAG.
   for (let i = 0; i < n; i++) if (head.pen < px[2 * n + i] / 255 && px[n + i] < 12) px[i] = (7 - (px[i] >> 2)) * 4 + (px[i] & 3);
   const flames = Array.from({ length: 28 }, (_, i) => { const k = (7 - (i >> 2) - 0.5) / 7, t = clamp(k / 0.4), s = smooth(0.45, 1, k); return stamp(RAMPS[1][1 + (i >> 2)][i & 3], rgb([1.5, 1.1, 0.5].map((v, c) => mix(v, mix([1.35, 0.5, 0.12][c], [0.6, 0.08, 0.03][c], s), t)))); }), drop = stamp('|', rgb([0.58, 0.69, 0.86]));
@@ -32,10 +32,13 @@ export async function playScene(u, still, rain, { coarse, reduced }) {
     if (gone) return; requestAnimationFrame(frame); const dpr = Math.min(devicePixelRatio || 1, 2), w = Math.round(innerWidth * dpr), h = Math.round(innerHeight * dpr), key = `${w},${h}`;
     if (size !== key) { size = key; for (const c of [still, rain]) { c.width = w; c.height = h; } const cw = Math.max(5, Math.round((coarse ? 5.5 : 6) * dpr)); paintCells(still, head, px, cw, Math.round(cw * 1.62)); still.parentElement.classList.add('on'); }
     const t = reduced ? 3 : now / 1000, fl = h / 2 / (tan * (h > w ? 1.25 : 1)); ctx.clearRect(0, 0, w, h); ctx.globalCompositeOperation = 'lighter';
-    if (!reduced) for (let i = 0; i < DROPS; i++) { const o = i * 3, p = [2.4, -19, 0].map((v, c) => { const B = c === 1 ? 22 : 44, e = eye[c] + f[c] * 14; return e + wrap(seeds[o + c] + v * t - e, B) - B / 2 - eye[c]; }), d = p[0] * f[0] + p[1] * f[1] + p[2] * f[2]; if (d < 3.5 || d > 26) continue; const a = smooth(26, 10, d) * head.rain, s = (0.18 * fl) / d, X = w / 2 + ((p[0] * r[0] + p[2] * r[2]) * fl) / d, Y = h / 2 - ((p[0] * up[0] + p[1] * up[1] + p[2] * up[2]) * fl) / d; if (a < 0.03 || X < 0 || X > w || Y < 0 || Y > h) continue; ctx.globalAlpha = a; ctx.drawImage(drop, X - s / 2, Y - s * 0.8, s, s * 1.6); }
-    head.fires.forEach(([x, y, unit, s], n) => { for (let i = 0; i < (coarse ? 30 : 60); i++) { const id = i * 32 + n, a = h11(id * 1.7), k = (h11(id) + t * (0.75 + 0.6 * h11(id * 3))) % 1, g = a * 6.283, z = Math.max(4.5 * dpr, 0.11 * s * (1.2 - k * 0.6) * unit * h), X = w / 2 + x * h + (Math.cos(g) * 0.62 * Math.sqrt(h11(id * 5)) * (1 - k * 0.85) + Math.sin(t * 3 + id) * 0.1 * k) * s * unit * h, Y = h / 2 - y * h - (k * k * 2.3 + 0.05) * s * unit * h; ctx.globalAlpha = 0.9; ctx.drawImage(flames[(6 - Math.min(6, Math.floor(k * 7))) * 4 + (i & 3)], X - z / 2, Y - z * 0.8, z, z * 1.6); } }); ctx.globalAlpha = 1;
+    if (!reduced) for (let i = 0; i < DROPS; i++) {
+      const o = i * 3, x = f[0] * 14 - 22 + wrap(seeds[o] + 2.4 * t - eye[0] - f[0] * 14, 44), y = f[1] * 14 - 11 + wrap(seeds[o + 1] - 19 * t - eye[1] - f[1] * 14, 22), z = f[2] * 14 - 22 + wrap(seeds[o + 2] - eye[2] - f[2] * 14, 44), d = x * f[0] + y * f[1] + z * f[2]; if (d < 3.5 || d > 26) continue;
+      const a = smooth(26, 10, d) * head.rain, s = (0.18 * fl) / d, X = w / 2 + ((x * r[0] + z * r[2]) * fl) / d, Y = h / 2 - ((x * up[0] + y * up[1] + z * up[2]) * fl) / d; if (a < 0.03 || X < 0 || X > w || Y < 0 || Y > h) continue; ctx.globalAlpha = a; ctx.drawImage(drop, X - s / 2, Y - s * 0.8, s, s * 1.6);
+    }
+    head.fires.forEach(([x, y, unit, s], n) => { for (let i = 0; i < (coarse ? 30 : 60); i++) { const id = i * 32 + n, a = h11(id * 1.7), k = (h11(id) + t * (0.75 + 0.6 * h11(id * 3))) % 1, g = a * 6.283, z = Math.max(4.5 * dpr, 0.11 * s * (1.2 - k * 0.6) * unit * h), X = w / 2 + x * h + (Math.cos(g) * 0.62 * Math.sqrt(h11(id * 5)) * (1 - k * 0.85) + Math.sin(t * 3 + id) * 0.1 * k) * s * unit * h, Y = h / 2 - y * h - (k * k * 2.3 + 0.05) * s * unit * h; ctx.globalAlpha = 0.9; ctx.drawImage(flames[(6 - Math.min(6, Math.floor(k * 7))) * 4 + (i & 3)], X - z / 2, Y - z * 0.8, z, z * 1.6); } }); ctx.globalAlpha = 1; if (++drawn === 8) shown();
   })(performance.now());
-  return () => { gone = true; };
+  await first; return () => { gone = true; };
 }
 
 /** Tokoh masuk dari belakang kamera, berhenti di titik awal, lalu kamera mundur ke posisi bermain. skip() = kendali langsung ke pemain. */
