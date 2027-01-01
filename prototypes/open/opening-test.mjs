@@ -21,8 +21,14 @@ const ways = {
   'two at a time': async (L) => { const q = [...L]; await Promise.all([0, 1].map(async () => { for (let x; (x = q.shift());) { await done(send(x[1]), x[0]); await wait(40); } })); },
 };
 let worst = [];
-for (const name of ['all at once', 'one by one', 'two at a time', 'all at once', 'one by one', 'two at a time']) {
-  await wait(1500); worst = []; const t0 = performance.now(); await ways[name](Object.entries(all)); await wait(200); const t1 = performance.now(), mine = gaps.filter(([t]) => t > t0 && t <= t1).map((g) => g[1]), long = mine.filter((g) => g > 100).sort((a, b) => b - a);
+// Yang dikerjakan halaman dunia di context yang sama selama shader disusun. Salah satunya diduga membuat layar berhenti.
+const busy = { buffers: false, textures: false }, junk = new Uint8Array(150 * 186 * 4 * 24); gl.bindTexture(gl.TEXTURE_2D_ARRAY, gl.createTexture()); gl.texStorage3D(gl.TEXTURE_2D_ARRAY, 1, gl.RGBA8, 150, 186, 24); gl.bindBuffer(gl.ARRAY_BUFFER, gl.createBuffer());
+setInterval(() => { if (busy.buffers) gl.bufferData(gl.ARRAY_BUFFER, junk.subarray(0, 400000), gl.STATIC_DRAW); if (busy.textures) gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, 0, 150, 186, 24, gl.RGBA, gl.UNSIGNED_BYTE, junk); }, 50);
+gl.canvas.style.cssText = 'position:fixed;right:0;bottom:0;width:480px;visibility:hidden'; const attach = () => { document.body.append(gl.canvas); gl.canvas.style.visibility = 'visible'; };
+const company = { alone: () => {}, 'uploading buffers': () => { busy.buffers = true; }, 'uploading textures': () => { busy.buffers = false; busy.textures = true; }, 'canvas on the page': () => { busy.textures = false; attach(); }, 'all three': () => { busy.buffers = busy.textures = true; } };
+const compare = new URLSearchParams(location.search).has('ways'); // ?ways = bandingkan cara mengirim
+for (const name of compare ? ['all at once', 'one by one', 'two at a time', 'all at once', 'one by one', 'two at a time'] : Object.keys(company)) {
+  await wait(1500); if (!compare) company[name](); worst = []; const t0 = performance.now(); await ways[compare ? name : 'all at once'](Object.entries(all)); await wait(200); const t1 = performance.now(), mine = gaps.filter(([t]) => t > t0 && t <= t1).map((g) => g[1]), long = mine.filter((g) => g > 100).sort((a, b) => b - a);
   say(`${name}: total ${Math.round(t1 - t0 - 200)} ms, frames ${mine.length}, longest stop ${Math.round(Math.max(...mine))} ms, stopped in all ${Math.round(long.reduce((a, b) => a + b, 0))} ms, stops over 100 ms: ${long.slice(0, 8).map(Math.round).join(' ')}${worst.length ? '\n    ' + worst.map((w) => w.join(' ')).join(', ') : ''}`);
 }
 say('done'); watching = false; window.__done = true;
