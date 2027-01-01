@@ -2,7 +2,7 @@
 // (3) huruf ditempel ke layar. Grid huruf ikut bergeser saat kamera berputar, jadi hurufnya tidak berenang di atas benda.
 import { ROSE } from './maps/nave.map.mjs';
 import { along, smoothLine } from './maps/ways.mjs';
-import { AREAS, ROADS as ways } from './world.mjs';
+import { AREAS, ICE, ROADS as ways } from './world.mjs';
 export const SX = 2, SY = 3; // titik contoh per sel huruf
 const HAZE = `float n=smoothstep(.2,1.,-d.z),e=smoothstep(.2,1.,d.x),s=smoothstep(.2,1.,d.z),w=smoothstep(.2,1.,-d.x);
   return vec3(.085,.095,.12)+n*vec3(.09,.12,.17)+e*vec3(.19,.135,.065)+s*vec3(.14,.06,.035)+w*vec3(.08,.10,.12);`;
@@ -159,6 +159,12 @@ void roads(SURF,float k){
 }
 ${areas.filter((a) => a.id === own && a.map.way).map((a) => { const r = ways.find((w) => AREAS[w.to].id === own), at = a.at; return `/** Jalan khas area ini. k = jarak ke tepi, s = panjang sepanjang jalan, u = jarak dari tengah, on = seberapa jauh ia sudah menggantikan jalan kaca. */
 void way(SURF,int where,vec2 w){float k=9.,s=0.;${along([[a.map.way.w, ...smoothLine([...r.line, ...a.map.way.to.map(([x, z]) => [x + at[0], z + at[1]])])]])}if(k>1.5)return;float u=k+${f1(a.map.way.w)},on=where==5?smoothstep(.12,.34,gW.${W[own - 1]}+(vn(w*.45)-.5)*.2):1.;if(on<=0.)return;${a.map.way.draw}}`; }).join('')}
+${own === 2 ? `/** Kolam beku (ICE di world.mjs): biru tua, rata, beretak pucat, dan bertepi salju, supaya jelas berbeda dari salju yang terang dan kasar. */
+float frozen(vec2 w){const vec3 I[${ICE.length}]=vec3[](${ICE.map((v) => `vec3(${v.map(f1)})`).join()});float e=99.;for(int i=0;i<MANY(${ICE.length});i++){vec2 q=w-I[i].xy;float l=length(q);if(l>I[i].z+2.)continue;float a=atan(q.y,q.x);e=min(e,l-I[i].z*(.86+.09*sin(3.*a+I[i].x)+.05*sin(5.*a+I[i].y)));}return e;}
+void ice(SURF){float e=frozen(p.xz);if(e>1.2)return;if(e>0.){d+=.22*smoothstep(1.2,.3,e);return;}
+  float w=.05+px*.9,f=smoothstep(.56,.8,fbm(p.xz*.5+9.))*.5+smoothstep(-.9,0.,e)*.6,a=abs(vn(p.xz*.42)-.5),b=abs(vn(p.xz*1.05+31.)-.5),c=max(smoothstep(w,w*.25,a),.55*smoothstep(w*1.6,w*.4,b)*smoothstep(.25,.08,px));
+  m=19;n=vec3(0.,1.,0.);d=.06+.10*vn(p.xz*.3+5.)+.5*f+1.1*c;hue=mix(vec3(.26,.56,.80),vec3(.95,1.05,1.08),max(f,c));
+  vec3 v=normalize(p-uEye),r=vec3(v.x,-v.y,v.z);glow+=haze(r)*vec3(.5,.8,1.)*(.12+.6*pow(1.-r.y,3.))*(1.-max(f,c))+uMoonCol*pow(max(0.,dot(r,uMoon)),90.)*1.4*(1.-f);}` : ''}
 /** Bentuk akhir tanah dan benda: tanah liar (where 5: bercak demi bercak menjadi tanah wilayah yang didekati), permukaan khas wilayah, jalan, dan tanah penghubung. area = pemilik bahan 24..27. */
 void lay(SURF,int where,vec3 at,float k,inout int area){
   gArea=where;gK=k;${own ? `bool on=where==${own};vec3 q=p-at;float w=gW.${W[own - 1]},lit=1.,dim=1.;
@@ -171,6 +177,7 @@ void lay(SURF,int where,vec3 at,float k,inout int area){
   ${links.some((l) => l.to === own && l.map?.ground) ? `if(where==5&&gW.${W[own - 1]}>0.)link(m,p,n,dist,px,d,hue,glow,k,gW.${W[own - 1]});` : ''}
   ${of(own).map.shared ? `if(${of(own).map.shared.when})shared(m,p,n,dist,px,d,hue,glow);` : ''}
   ${of(own).map.way ? `if((where==5?k<6.:where==${own})&&n.y>.7&&(m==1||m==11||(m>=16&&m<=18)||m==25))way(m,p,n,dist,px,d,hue,glow,where,p.xz);` : ''}
+  ${own === 2 ? 'if(n.y>.7&&(m==1||m==11||m==16))ice(m,p,n,dist,px,d,hue,glow);' : ''}
 }
 /** Riak air hujan: lingkaran yang melebar di tempat acak. */
 float ripple(vec2 p){float s=0.;for(int i=0;i<2;i++){vec2 q=p/.9+float(i)*7.3,c=floor(q),o;float t=uTime*1.5+h21(c+float(i)*3.)*9.,k=fract(t);o=c+.5+(vec2(h21(c+floor(t)),h21(c+floor(t)+5.))-.5)*.5;float r=length(q-o);s+=smoothstep(.12,.02,abs(r-k*.44))*(1.-k);}return s;}

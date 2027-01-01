@@ -11,9 +11,9 @@ import { creatureShaders, mountCreatures } from './creatures.mjs';
 import { mountSurvey } from './survey.mjs';
 import { mountSound } from './sound.mjs';
 import { mountPicker } from './hero-picker.mjs';
-import { breathe, drop, grip, jump, leap, travel } from './moves.mjs';
+import { breathe, drop, grip, jump, leap, skate, travel } from './moves.mjs';
 import { effectShaders, loadWorn, mountEffects } from './wardrobe.mjs';
-import { AREAS, FADE, KIN, LIMIT, LINKS, MAIN, placeAt, rim, road, weights, worldLand } from './world.mjs';
+import { AREAS, FADE, KIN, LIMIT, LINKS, MAIN, icy, placeAt, rim, road, weights, worldLand } from './world.mjs';
 import { STILL, light, localTime, worldTime } from './hours.mjs';
 
 const $ = (id) => document.getElementById(id), stage = $('stage'), canvas = $('view'), reduced = matchMedia('(prefers-reduced-motion: reduce)').matches, coarse = matchMedia('(pointer: coarse)').matches;
@@ -215,10 +215,12 @@ function update(dt) {
   if (stick.on && Math.hypot(stick.x, stick.y) > 0.16) { sx = stick.x; sz = -stick.y; push = Math.hypot(sx, sz); run = push > 0.9; push = run ? 1 : clamp(push / 0.75, 0.4, 1); }
   let dx = 0, dz = 0; const l = Math.hypot(sx, sz), s = Math.sin(view.yaw), c = Math.cos(view.yaw);
   if (l) { destination = null; dx = (sx * c + sz * s) / l; dz = (sx * s - sz * c) / l; }
-  else if (destination) { dx = destination.x - player.x; dz = destination.z - player.z; const d = Math.hypot(dx, dz); if (d < 0.25) { destination = null; dx = dz = 0; } else { dx /= d; dz /= d; run = d > 9 || (player.gait === 'run' && d > 3); } }
+  else if (destination) { dx = destination.x - player.x; dz = destination.z - player.z; const d = Math.hypot(dx, dz); if (d < (player.skid ? 3 : 0.25)) { destination = null; dx = dz = 0; } else { dx /= d; dz /= d; run = d > 9 || (player.gait === 'run' && d > 3); } }
   const on = !!(dx || dz); if (rush === 1) run = breathe(player, run && on, dt); $('breath').hidden = player.breath === 1; $('level').style.width = `${player.breath * 100}%`; $('breath').classList.toggle('tired', player.tired);
   const want = on ? (run ? RUN : WALK * push) : 0; player.speed += (want - player.speed) * (1 - Math.exp(-dt * 10)); if (!on && player.speed < 0.3) player.speed = 0;
-  const total = on ? player.speed * rush * dt : 0; player.careful = !!destination; const went = travel(player, body, dx, dz, total, dt, rush > 1);
+  const slick = rush === 1 && icy(player.x, player.z) < 0 && player.y - worldLand(player.x, player.z) < 0.05, v = skate(player, slick, dx, dz, on ? player.speed : 0, dt), pace = v && Math.hypot(...v), x0 = player.x, z0 = player.z;
+  const total = v ? pace * dt : on ? player.speed * rush * dt : 0; player.careful = !!destination; const went = pace ? travel(player, body, v[0] / pace, v[1] / pace, total, dt) : travel(player, body, dx, dz, total, dt, rush > 1);
+  if (pace && Math.hypot(player.x - x0, player.z - z0) < total * 0.8) player.skid = [(player.x - x0) / dt, (player.z - z0) / dt]; // membentur sesuatu: luncurannya hilang
   if (on) {
     const goal = Math.atan2(dx, dz); player.face += wrap(goal - player.face) * (1 - Math.exp(-dt * 13));
     if (went < total * 0.1) { player.stuck = (player.stuck ?? 0) + dt; if (player.stuck > 0.5) destination = null; } else player.stuck = 0;
@@ -362,7 +364,7 @@ const letGo = (e) => {
 stage.addEventListener('pointerup', letGo); stage.addEventListener('pointercancel', letGo);
 canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); fail('context lost'); });
 
-const place = ({ x, z, y, yaw }) => { act?.stop(); Object.assign(player, { x, z, air: false, fall: 0, land: 0, slide: 0, climb: false, hold: null, dry: null }); player.y = body.ground(x, z, y ?? worldLand(x, z) + 0.6); if (yaw !== undefined) { player.face = yaw * RAD; view.yaw = Math.PI - yaw * RAD; } view.focus = [x, player.y + EYE, z]; view.now = view.dist; };
+const place = ({ x, z, y, yaw }) => { act?.stop(); Object.assign(player, { x, z, air: false, fall: 0, land: 0, slide: 0, climb: false, hold: null, dry: null, skid: null }); player.y = body.ground(x, z, y ?? worldLand(x, z) + 0.6); if (yaw !== undefined) { player.face = yaw * RAD; view.yaw = Math.PI - yaw * RAD; } view.focus = [x, player.y + EYE, z]; view.now = view.dist; };
 let whole = null; // untuk pemeriksaan: muat seluruh dunia sekarang
 const everything = async () => { for (const n of [...Object.keys(AREAS), ...Object.keys(LINKS)]) { while (busy) await pause(20); if (has(n)) await load(n); } for (const a of Object.values(AREAS)) await brew(a.id); };
 /** Lama tiap tahap pembukaan (ms), untuk diukur di komputer sungguhan: __open.log. */

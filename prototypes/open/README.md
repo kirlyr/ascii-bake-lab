@@ -27,7 +27,7 @@ Lari, lompat, dan lelah menyusul (`.layer` dibelah `split.mjs` saat dikemas; sam
 diunduh oleh `approach()` di main.mjs saat hampir terlihat. Dalam pemeriksaan, `await __open.whole` memuat seluruh dunia.
 
 ## Gerakan
-`moves.mjs` = tenaga (`LAST` detik lari, `REST` detik pulih), lompat (Space), dan pilihan clip; periksa dengan `node prototypes/open/moves.check.mjs`. Clip `run`, `jump`, `tired`, dan `climb` dibuat di
+`moves.mjs` = tenaga (`LAST` detik lari, `REST` detik pulih), lompat (Space), dan pilihan clip; periksa dengan `node prototypes/open/moves.check.mjs`. Kolam beku di wilayah salju (`ICE`, `icy` di `world.mjs`, gambarnya `ice()` di `shaders.mjs`) licin lewat `skate`. Clip `run`, `jump`, `tired`, dan `climb` dibuat di
 `run-clip.mjs` lalu ikut di-bake ke tiap item. 
 
 `travel()` = tokoh bergerak dengan gravitasi: melompati pagar, meraih tepi benda yang paling tinggi 3 unit di atas pijakannya (`HIGH`; atap rumah = lewat peti atau tong) dengan clip `climb`, jatuh dari tepi setinggi apa pun tanpa cedera,
