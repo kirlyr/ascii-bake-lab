@@ -182,6 +182,10 @@ function mood() {
 let calm = false, drawnAt = 0; try { calm = localStorage.getItem('vastholm-calm') === '1'; } catch { /* penyimpanan ditutup */ }
 const setCalm = (on) => { calm = on; $('calm').setAttribute('aria-pressed', on); $('calm').textContent = on ? 'Calm letters on' : 'Calm letters off'; try { localStorage.setItem('vastholm-calm', on ? '1' : '0'); } catch { /* penyimpanan ditutup */ } };
 $('calm').addEventListener('click', () => setCalm(!calm)); setCalm(calm);
+/** Pemandangan jauh: bentuk 3D dengan huruf samar di atasnya. Tombol F. */
+let soft = true; try { soft = localStorage.getItem('vastholm-soft') !== '0'; } catch { /* penyimpanan ditutup */ }
+const setSoft = (on) => { soft = on; $('soft').setAttribute('aria-pressed', on); $('soft').textContent = on ? 'Far letters: faint' : 'Far letters: full'; try { localStorage.setItem('vastholm-soft', on ? '1' : '0'); } catch { /* penyimpanan ditutup */ } };
+$('soft').addEventListener('click', () => setSoft(!soft)); setSoft(soft);
 const lifted = (e) => { // titik di tanah yang ditunjuk
   const r = canvas.getBoundingClientRect(), a = view.axes, x = (((e.clientX - r.left) / r.width) * 2 - 1) * a.tx, y = (1 - ((e.clientY - r.top) / r.height) * 2) * a.ty, d = norm(a.f.map((v, i) => v + a.r[i] * x + a.u[i] * y));
   for (let t = 1; t < 90; t += 0.4) { const p = view.eye.map((v, i) => v + d[i] * t); if (p[1] < body.ground(p[0], p[2], player.y)) return { x: p[0], z: p[2] }; } return null;
@@ -269,7 +273,7 @@ function render() {
   else {
   const on = (target.flip ^= 1), was = on ^ 1; gl.bindFramebuffer(gl.FRAMEBUFFER, target.cells[on]); gl.viewport(0, 0, cols, rows); bind(6, null); bind(7, null); bind(5, target.glyph[was]); bind(3, target.ink[was]); bind(4, target.tex[0]);
   { const u = use(progs.cell); gl.uniform4i(u.uCells, cols, rows, prevBase ? base[0] - prevBase[0] : 0, prevBase ? base[1] - prevBase[1] : 0); gl.uniform2i(u.uBase, ...base); gl.uniform1f(u.uKeep, prevBase ? 1 : 0); gl.uniform1f(u.uEase, 1 - Math.exp(-(time - drawnAt) * 9)); drawnAt = time; gl.drawArrays(gl.TRIANGLES, 0, 3); prevBase = base; }
-  bind(3, null); bind(5, null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); bind(6, target.ink[on]); bind(7, target.glyph[on]); { const u = use(progs.screen); gl.uniform4f(u.uCell, cw, ch, fx, fy); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+  bind(3, null); bind(5, null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); bind(6, target.ink[on]); bind(7, target.glyph[on]); { const u = use(progs.screen); gl.uniform4f(u.uCell, cw, ch, fx, fy); gl.uniform2f(u.uSize, w, h); gl.uniform1f(u.uSoft, +soft); gl.drawArrays(gl.TRIANGLES, 0, 3); }
   }
   // Tokoh
   const { sheet, clip } = hero.pick(player.gait), H0 = sheet.header, look = Math.atan2(view.eye[0] - player.x, view.eye[2] - player.z), v = ((Math.round((look - player.face) / (TAU / 16)) % 16) + 16) % 16, frame = clip.start + v * clip.count + (Math.floor(reduced && player.gait !== 'jump' ? 0 : player.phase) % clip.count);
@@ -307,7 +311,7 @@ function frame(now) { if (halted) return; approach(); requestAnimationFrame(fram
 
 // --- Masukan ---
 const KEYS = { arrowup: 'w', arrowdown: 's', arrowleft: 'a', arrowright: 'd', w: 'w', a: 'a', s: 's', d: 'd', q: 'q', e: 'e', shift: 'shift' }, zoomBy = (k) => { view.want = clamp(view.want * k, NEAR, FAR); $('in').disabled = view.want <= NEAR; $('out').disabled = view.want >= FAR; };
-addEventListener('keydown', (e) => { if (e.ctrlKey || e.metaKey) return; const k = KEYS[e.key.toLowerCase()]; if (k) { if (k !== 'shift') e.preventDefault(); keys.add(k); } if (e.key === ' ' && !e.target.closest?.('button, input, select') && !chart?.isOpen && !survey?.isOpen) { e.preventDefault(); if (!e.repeat) jump(player); } if (e.key === '+' || e.key === '=') zoomBy(0.8); if (e.key === '-') zoomBy(1.25); if (e.key.toLowerCase() === 'c' && !e.repeat && !/^(INPUT|SELECT)$/.test(e.target.tagName)) setCalm(!calm); });
+addEventListener('keydown', (e) => { if (e.ctrlKey || e.metaKey) return; const k = KEYS[e.key.toLowerCase()]; if (k) { if (k !== 'shift') e.preventDefault(); keys.add(k); } if (e.key === ' ' && !e.target.closest?.('button, input, select') && !chart?.isOpen && !survey?.isOpen) { e.preventDefault(); if (!e.repeat) jump(player); } if (e.key === '+' || e.key === '=') zoomBy(0.8); if (e.key === '-') zoomBy(1.25); if (e.key.toLowerCase() === 'c' && !e.repeat && !/^(INPUT|SELECT)$/.test(e.target.tagName)) setCalm(!calm); if (e.key.toLowerCase() === 'f' && !e.repeat && !/^(INPUT|SELECT)$/.test(e.target.tagName)) setSoft(!soft); });
 addEventListener('click', (e) => { if (e.detail) e.target.closest?.('button')?.blur(); }); // setelah klik mouse, spasi = lompat, bukan menekan tombol itu lagi
 addEventListener('keyup', (e) => keys.delete(KEYS[e.key.toLowerCase()])); addEventListener('blur', () => keys.clear()); stage.addEventListener('contextmenu', (e) => e.preventDefault());
 stage.addEventListener('wheel', (e) => { e.preventDefault(); zoomBy(1.15 ** clamp(e.deltaY / 100, -2, 2)); }, { passive: false }); $('in').onclick = () => zoomBy(0.7); $('out').onclick = () => zoomBy(1.43);
