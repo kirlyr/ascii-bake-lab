@@ -66,7 +66,7 @@ const RAIN_GROUND = `
       d=mix(d,gd,grow);hue=mix(hue,gh,grow);if(grow>.5&&n.y>.8)m=11;}
     float pool=vn(w*.17+3.)*.62+vn(w*.6)*.38,edge=mix(1.02,.715,smoothstep(.15,.95,wet))+(e<0.?.05:0.);
     if(pool>edge&&n.y>.97){vec2 g=w*1.3,id=floor(g);float t=fract(uTime*.8+h21(id)),r=length(fract(g)-.5-(vec2(h21(id+3.),h21(id+5.))-.5)*.4),near=smoothstep(.2,.05,px);
-      m=8;hue=vec3(1.);d=.12;glow+=vec3(.05,.066,.09)*(.7+.8*vn(w*vec2(.5,1.6)+uTime*.25))+vec3(.16,.20,.26)*smoothstep(.09,.0,abs(r-t*.42))*(1.-t)*near*wet;}
+      m=8;hue=vec3(1.);d=.12;glow+=vec3(.05,.066,.09)*(.7+.8*vn(w*vec2(.5,1.6)+uTime*.25))+vec3(.16,.20,.26)*smoothstep(.09,.0,abs(r-t*.42))*(1.-t)*near*wet*(1.-uClear);}
     else if(pool>edge-.05&&n.y>.97)d*=.6;`;
 
 // Tempat berinteraksi (koordinat peta 3D). Renderer belum memakainya.

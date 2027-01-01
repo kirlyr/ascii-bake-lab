@@ -3,6 +3,7 @@
 import { ROSE } from './maps/nave.map.mjs';
 import { along, smoothLine } from './maps/ways.mjs';
 import { AREAS, ICE, ROADS as ways } from './world.mjs';
+import { RINGS, STEPS, glyph } from './meadow.mjs';
 export const SX = 2, SY = 3; // titik contoh per sel huruf
 const HAZE = `float n=smoothstep(.2,1.,-d.z),e=smoothstep(.2,1.,d.x),s=smoothstep(.2,1.,d.z),w=smoothstep(.2,1.,-d.x);
   return vec3(.085,.095,.12)+n*vec3(.09,.12,.17)+e*vec3(.19,.135,.065)+s*vec3(.14,.06,.035)+w*vec3(.08,.10,.12);`;
@@ -33,7 +34,7 @@ uniform sampler2D uRose,uNoise,uHaze;uniform mat4 uVP;uniform mat4 uSuns[3];unif
 uniform vec4 uMood;uniform vec3 uZenith,uClouds,uMoonCol,uSunCol;uniform vec2 uAir;/* bintang, kabut */ uniform vec4 uFire[4];uniform float uTime;uniform vec3 uAmb[5],uKey[5];uniform float uPaper;/* 1 = siang: dasar sel terang */
 #define LAMP (1.-.72*uPaper)/* jendela dan lampu meredup di siang hari */
 uniform vec2 uLens;   // tangen setengah sudut pandang x, y
-uniform sampler2DShadow uShadow,uShadowB,uShadowS;uniform int uLook;/* 0 huruf, 1 polos, 2 blueprint */ uniform float uCut,uCalm;/* 1 = mode tenang */
+uniform sampler2DShadow uShadow,uShadowB,uShadowS;uniform int uLook;/* 0 huruf, 1 polos, 2 blueprint */ uniform float uCut,uCalm;/* 1 = mode tenang */ uniform float uClear;/* 1 = air polos, riaknya huruf */
 vec4 gW;
 #define MANY(n) (n+min(uLook,0))/* selalu n, tetapi compiler Windows (FXC) tidak tahu, jadi ia tidak menjabarkan perulangannya: jauh lebih cepat dikompilasi */
 float h21(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
@@ -84,13 +85,14 @@ vec2 lamps(float r){float k=smoothstep(.3,.7,r);return vec2(1.-k,k);}
 vec3 haze(vec3 d){vec3 c=textureLod(uHaze,vec2(atan(d.x,-d.z)/6.28318+.5,d.y*.5+.5),0.).rgb;return c*c*1.8;}/* digambar HAZE_FRAG setiap suasana berubah */
 /** Punggung bukit di cakrawala. Area lain tidak digambar di sini: bendanya sendiri terlihat dari jauh. */
 float skyline(float a){return .014+.03*vn(vec2(a*5.,1.))+.012*vn(vec2(a*23.,4.));}
+float gStar=1.;/* bintang tidak dipantulkan air polos */
 vec3 sky(vec3 d,bool land){
   float m=max(0.,dot(d,uMoon)),up=max(0.,d.y),a=atan(d.x,-d.z);vec2 q=d.xz/(up+.18);
   float b=vn(q*vec2(.9,1.6)+uTime*.006)*.6+vn(q*vec2(2.4,4.1)-uTime*.01)*.4;
   float su=max(0.,dot(d,uSunny)),k=.22+1.05*b*b*1.6;
   vec3 c=mix(uZenith,haze(d)*1.35,exp(-up*6.5))+uMoonCol*((pow(m,5.)*.42+pow(m,40.)*.55)*.75*k+1.84*smoothstep(.9988,.9994,m))+uSunCol*((pow(su,5.)*.42+pow(su,40.)*.55)*.75*k+1.84*smoothstep(.9988,.9994,su));
   c+=uClouds*smoothstep(.45,.8,b)*(1.-up);
-  vec2 g=floor(vec2(a*60.,d.y*70.));c+=uAir.x*vec3(.8,.85,1.)*step(.988,h21(g))*smoothstep(.12,.5,d.y)*(1.-smoothstep(.35,.6,b))*(.4+.6*h21(g+4.));
+  vec2 g=floor(vec2(a*60.,d.y*70.));c+=gStar*uAir.x*vec3(.8,.85,1.)*step(.988,h21(g))*smoothstep(.12,.5,d.y)*(1.-smoothstep(.35,.6,b))*(.4+.6*h21(g+4.));
   if(land){float h=skyline(a);if(d.y<h)c=mix(haze(d)*mix(.42,.75,smoothstep(.06,-.02,d.y)),c,.10);}
   return c;
 }
@@ -210,7 +212,7 @@ ${ground(own)}void draw(){
   else if(m==5)d=.45+.6*vn(vec2(p.x*9.+p.z*9.,p.y*2.));else if(m==6)d=.55+.6*vn(p.xz*5.+p.y*2.);
   lay(m,p,n,dist,px,d,hue,glow,uArea,uAt,vK,area);
   if(uLook>0){vec3 c=uBase[m]*hue*vT*(.34+.86*max(0.,dot(n,vec3(.42,.80,-.43)))+.13*n.x)*(.45+.55*d)*mix(.55,1.,vL.x)+glow*.35;c/=1.+.45*max(c.r,max(c.g,c.b));c*=1.25;if(uLook==2&&m!=2){float y=p.y/2.;c*=1.-.35*smoothstep(1.5,.5,abs(fract(y+.5)-.5)/rise)*step(.7,n.y);}if(m>=24)m+=4*area;o0=vec4(sqrt(clamp(c,0.,1.8)/1.8),float(m)/255.);o1=vec4(n.x*.5+.5,n.y*.5+.5,enc(packD(dist)));return;} // cahaya siang rata, tanpa kabut dan bayangan
-  if(m==8&&gW.x>.05)glow+=vec3(.42,.50,.62)*ripple(p.xz)*gW.x*smoothstep(45.,15.,dist);
+  if(m==8&&gW.x>.05&&uClear<.5)glow+=vec3(.42,.50,.62)*ripple(p.xz)*gW.x*smoothstep(45.,15.,dist);
   vec2 on=lamps(gW.z),sh=vec2(on.x>0.&&dot(n,uMoon)>0.?moonlit(p,normalize(vN)):0.,on.y>0.&&dot(n,uSunny)>0.?sunlit(p,normalize(vN)):0.);
   vec2 s=uHero.xz-p.xz,ld=normalize(on.x>=on.y?uMoon.xz:uSunny.xz);float al=dot(s,ld),shade=1.-.8*step(0.,al)*smoothstep(.42,.18,length(s-ld*al))*smoothstep(3.6,2.,al)*step(abs(p.y-uHero.y),.7);
   vec3 c=uBase[m]*hue*vT*light(p,n,vL.x,sh*shade,vL.y,m==11?.4:0.)*(m==2?.1+1.3*d*d+.25*d:.22+1.05*d);if(m==11)c*=vec3(.82,1.02,.80);if(m>=24)m+=4*area;
@@ -226,8 +228,8 @@ void draw(){
   gW=areas(vP.xz);vec3 p=vP,v=normalize(uEye-p);int m=vM;float dist=uLook==2?uEye.y-p.y:length(uEye-p);if(uLook==2&&p.y>uCut)discard;
   if(uLook>0&&(m==8||m==10)){vec3 c=vec3(.10,.24,.34);if(m==10){bool t=abs(vN.x)>.5;if(!(t?inTall(p.zy):inRose(p.xy)))discard;vec4 g=t?tall(p.zy,sign(p.x),.6):glass(p.xy,.6);if(g.a<.5)discard;c=g.rgb;}o0=vec4(sqrt(clamp(c,0.,1.8)/1.8),float(m)/255.);o1=vec4(.5,1.,enc(packD(dist)));return;}
   if(m==10){bool t=abs(vN.x)>.5;if(!(t?inTall(p.zy):inRose(p.xy)))discard;vec4 g=t?tall(p.zy,sign(p.x),smoothstep(40.,110.,dist)):glass(p.xy,smoothstep(50.,130.,dist));if(g.a<.5)discard;bool inside=t?abs(uEye.x)<68.&&uEye.z>-16.&&uEye.z<112.:uEye.z>-16.7;if(t)g.rgb*=.72;vec3 c=g.rgb*(inside?.86:t?.95:.30)+.008;if(!inside)c+=vec3(.05,.06,.08);c=mix(c,fog(c,p),.8)+shaft(p)*.6;o0=vec4(sqrt(clamp(c,0.,1.8)/1.8),10./255.);o1=vec4(.5,.5,enc(packD(dist)));return;}
-  if(m==8){vec2 w=p.xz;vec3 q=normalize(vec3((vn(w*vec2(.5,1.1)+uTime*.35)-.5)*.13+(vn(w*1.7-uTime*.4)-.5)*.05,1.,(vn(w*vec2(.6,1.3)+9.-uTime*.3)-.5)*.13)),r=reflect(-v,q);r.y=abs(r.y);float f=.18+.82*pow(1.-max(0.,dot(v,q)),3.);
-    vec3 c=sky(r,true)*f*1.9+vec3(.03,.045,.07);if(gW.x>.05)c+=vec3(.42,.50,.62)*ripple(w)*gW.x*smoothstep(45.,15.,dist);c=fog(c,p);o0=vec4(sqrt(clamp(c,0.,1.8)/1.8),8./255.);o1=vec4(.5,1.,enc(packD(dist)));return;}
+  if(m==8){vec2 w=p.xz;vec3 q=normalize(vec3((vn(w*vec2(.5,1.1)+uTime*.35)-.5)*.13+(vn(w*1.7-uTime*.4)-.5)*.05,1.,(vn(w*vec2(.6,1.3)+9.-uTime*.3)-.5)*.13)*vec3(1.-.85*uClear,1.,1.-.85*uClear)),r=reflect(-v,q);r.y=abs(r.y);float f=.18+.82*pow(1.-max(0.,dot(v,q)),3.);
+    gStar=1.-uClear;vec3 c=sky(r,true)*f*1.9+vec3(.03,.045,.07);if(gW.x>.05&&uClear<.5)c+=vec3(.42,.50,.62)*ripple(w)*gW.x*smoothstep(45.,15.,dist);c=fog(c,p);o0=vec4(sqrt(clamp(c,0.,1.8)/1.8),8./255.);o1=vec4(.5,1.,enc(packD(dist)));return;}
 discard;}
 ${PACK}`;
 const HAZE_FRAG = `${COMMON}in vec2 vUv;out vec4 o;
@@ -299,7 +301,7 @@ void main(){
 }`;
 // Huruf di layar. uCell: lebar + tinggi huruf (piksel) dan geser grid.
 const SCREEN_FRAG = `#version 300 es
-precision highp float;precision highp int;uniform sampler2D uInk,uGlyph,uAtlas;uniform highp usampler2D uG;uniform vec4 uCell;uniform vec2 uSize,uLens;uniform vec3 uEye,uRight,uUp,uFwd,uHero;uniform float uCalm,uSoft,uPaper,uMove;out vec4 o;
+precision highp float;precision highp int;uniform sampler2D uInk,uGlyph,uAtlas;uniform highp usampler2D uG;uniform vec4 uCell;uniform vec2 uSize,uLens;uniform vec3 uEye,uRight,uUp,uFwd,uHero;uniform float uCalm,uSoft,uPaper,uMove,uMeadow,uRain,uTime,uSpan;/* jarak jejak dan riak terjauh dari tokoh */uniform vec4 uSteps[${STEPS}],uRings[${RINGS}];out vec4 o;
 /** Terang rata-rata satu sel (huruf + dasarnya), dihaluskan ke sel tetangganya supaya petaknya tidak terlihat. */
 vec3 body(vec2 p,float pen){vec2 q=p-.5,k=fract(q);ivec2 b=ivec2(floor(q)),hi=textureSize(uInk,0)-1;vec3 c=vec3(0.);for(int i=0;i<4;i++){ivec2 d=ivec2(i&1,i>>1),t=clamp(b+d,ivec2(0),hi);vec4 g=texelFetch(uGlyph,t,0);float w=(d.x==1?k.x:1.-k.x)*(d.y==1?k.y:1.-k.y),full=.30;c+=w*texelFetch(uInk,t,0).rgb*(full*pen+g.b*(1.-full));}return c;}
 vec4 open4(uint v){return vec4(uvec4(v,v>>8,v>>16,v>>24)&255u)/255.;}
@@ -307,8 +309,33 @@ vec3 raw(ivec2 q){vec4 a=open4(texelFetch(uG,clamp(q,ivec2(0),textureSize(uG,0)-
 /** Jarak titik di tengah sel huruf ini dari tokoh. Langit = jauh sekali. Jarak dikemas seperti dec() di COMMON. */
 float away(ivec2 t){uvec4 u=texelFetch(uG,t*ivec2(${SX},${SY})+ivec2(${SX / 2},${SY / 2}),0);if(open4(u.r).a<.002)return 999.;vec2 v=open4(u.g).ba;float z=exp2((floor(v.x*255.+.5)*256.+floor(v.y*255.+.5))/65535.*log2(421.))-1.;
   vec2 n=((vec2(t)+.5)*uCell.xy-uCell.zw)/uSize*2.-1.;return length(uEye+normalize(uFwd+uRight*n.x*uLens.x+uUp*n.y*uLens.y)*z-uHero);}
+vec3 soft(vec2 p){vec2 q=p*vec2(${SX}.,${SY}.)-.5,k=fract(q);ivec2 b=ivec2(floor(q));k=k*k*(3.-2.*k);vec3 s=mix(mix(raw(b),raw(b+ivec2(1,0)),k.x),mix(raw(b+ivec2(0,1)),raw(b+1),k.x),k.y);return pow(s/(1.+.25*s),vec3(.92));}
+float pen_(vec2 g,vec2 f){return textureLod(uAtlas,(vec2(g.x+f.x,g.y+1.-f.y))/vec2(32.,16.),log2(32./uCell.x)).r;}
+/** Titik di bidang datar setinggi y yang terlihat di p (satuan sel). */
+vec3 rayAt(vec2 p){vec2 n=(p*uCell.xy-uCell.zw)/uSize*2.-1.;return uFwd+uRight*n.x*uLens.x+uUp*n.y*uLens.y;}
+vec2 onPlane(vec2 p,float y){vec3 d=rayAt(p);return uEye.xz+d.xz*clamp((y-uEye.y)/min(d.y,-1e-3),0.,400.);}
+float hash(vec2 p){vec3 q=fract(vec3(p.xyx)*.1031);q+=dot(q,q.yzx+33.33);return fract((q.x+q.y)*q.z);}
+/** Satu lingkaran riak: huruf dipilih menurut arah garisnya di sel ini, jadi lingkarannya setebal satu huruf. */
+void ring(vec4 d,float r,float s,inout vec2 g,inout float k){vec4 e=d-r;if(s<=k||min(min(e.x,e.y),min(e.z,e.w))>0.||max(max(e.x,e.y),max(e.z,e.w))<0.)return;k=s;
+  vec2 v=vec2(e.y-e.x+e.w-e.z,e.z-e.x+e.w-e.y)/uCell.xy;/* turunan ke kanan, ke atas */float a=abs(v.x)/max(abs(v.y),1e-4);g=a<.45?${glyph('~')}:a>2.4?${glyph('|')}:v.x*v.y<0.?${glyph('/')}:${glyph('\\')};}
+/** Air: warna polos tanpa huruf. Huruf hanya muncul sebagai riak: dari langkah tokoh dan dari tetes hujan. */
+vec3 water(vec2 p,ivec2 t,int m,float z){
+  vec3 c=soft(p);vec2 f=fract(p),b=vec2(t);if(m==40)return c;float y=uEye.y+normalize(rayAt(b+.5)).y*z;vec2 w0=onPlane(b,y),w1=onPlane(b+vec2(1,0),y),w2=onPlane(b+vec2(0,1),y),w3=onPlane(b+1.,y),g=vec2(0.);float k=0.;
+  if(length((w0+w3)*.5-uHero.xz)<uSpan+4.)for(int i=0;i<${RINGS};i++){vec4 q=uRings[i];if(q.z>2.4)continue;vec4 d=vec4(length(w0-q.xy),length(w1-q.xy),length(w2-q.xy),length(w3-q.xy));float s=q.w*pow(1.-q.z/2.4,1.4);for(int j=0;j<2;j++){float r=.25+1.35*q.z-.6*float(j);if(r>.1)ring(d,r,s*(1.-.28*float(j)),g,k);}}
+  if(uRain>.05){vec2 w=(w0+w3)*.5,id=floor(w/2.1);float v=uTime*.55+hash(id)*7.,n=floor(v),u=fract(v);if(hash(id+n*1.7)<uRain*.75){vec2 o=(id+.5+(vec2(hash(id+n),hash(id+n+5.))-.5)*.35)*2.1;vec4 d=vec4(length(w0-o),length(w1-o),length(w2-o),length(w3-o));ring(d,.08+.62*u,.62*(1.-u)*smoothstep(38.,16.,z),g,k);}}
+  if(k>.02){float l=dot(c,vec3(.3,.55,.15));vec3 ink=l>.5?c*.45:min(c*1.4+vec3(.50,.58,.70),vec3(1.));c=mix(c,ink,pen_(g,f)*min(1.,k*1.25));}return c;}
+/** Salju, pasir, abu: warna polos dengan huruf tanah yang samar; jejak kaki = cekungan yang diisi huruf. */
+vec3 plainGround(vec2 p,ivec2 t,int m,float z,vec3 was,float pen){
+  vec3 c=soft(p)*(1.-.18*(1.-pen));vec2 f=fract(p),b=vec2(t);c=mix(c,was,.16);if(z>45.)return mix(c,was,smoothstep(45.,80.,z));
+  bool snow=m==16,sand=m==17;if(snow)c=min(c*vec3(1.22,1.25,1.34),vec3(1.));/* tanpa huruf salju terlihat lebih gelap */float life=snow?16.:sand?8.:6.,y=uEye.y+normalize(rayAt(b+.5)).y*z,in_=0.,cell=0.,lip=0.,hot=0.;vec2 w=onPlane(p,y),wc=onPlane(b+.5,y);
+  if(length(w-uHero.xz)<uSpan+1.)for(int i=0;i<${STEPS};i++){vec4 q=uSteps[i];if(q.w>life)continue;vec2 d=w-q.xy;if(dot(d,d)>1.)continue;float s=sin(q.z),o=cos(q.z),fade=1.-smoothstep(life*.35,life,q.w);vec2 e=vec2(d.x*o-d.y*s,d.x*s+d.y*o)/vec2(.15,.30),h=wc-q.xy;h=vec2(h.x*o-h.y*s,h.x*s+h.y*o)/vec2(.17,.32);
+    float r=length(e);in_=max(in_,smoothstep(1.1,.75,r)*fade);lip=max(lip,smoothstep(1.,1.25,r)*smoothstep(1.75,1.3,r)*fade);cell=max(cell,step(length(h),1.)*fade);hot=max(hot,smoothstep(1.3,.3,r)*exp(-q.w*.7));}
+  c*=1.-(snow?.42:.38)*in_;c*=1.+(snow?.10:.08)*lip;if(cell>0.){vec2 g=mod(b.x+b.y,2.)<1.?${glyph('o')}:${glyph(':')};c=mix(c,c*(snow?.50:.45),pen_(g,f)*cell);}
+  if(!snow&&!sand&&hot>0.)c+=vec3(1.05,.30,.05)*hot*(.25+.75*pen_(${glyph('%')},f));return c;}
 void main(){vec2 p=(gl_FragCoord.xy+uCell.zw)/uCell.xy;ivec2 t=ivec2(p);vec2 f=fract(p);vec4 g=texelFetch(uGlyph,t,0);vec3 c=texelFetch(uInk,t,0).rgb;float q=floor(g.r*255.+.5),row=floor(g.g*255.+.5),pen=mix(mix(1.12,1.,uCalm),.42,smoothstep(.62,.80,uPaper));if(pen<g.b&&row<12.)q=(7.-floor(q/4.))*4.+mod(q,4.);/* siang: huruf gelap di dasar terang, jadi yang terang memakai huruf jarang. Bertukar tepat saat huruf dan dasarnya sama terang, jadi tidak terlihat melompat */vec2 a=vec2(q+f.x,row+1.-f.y);
   float ink=textureLod(uAtlas,a/vec2(32.,16.),log2(32./uCell.x)).r;c*=ink*pen+g.b*(1.-ink);if(uMove>0.)c=mix(c,body(p,pen),.45*uMove);
+  if(uMeadow>0.&&int(open4(texelFetch(uG,t*ivec2(${SX},${SY})+ivec2(${SX / 2},${SY / 2}),0).r).a*255.+.5)==11)c=mix(c*.35+body(p,pen)*.35,c,smoothstep(28.,46.,away(t))); // tanah di bawah rumput goresan diredupkan
+  if(uMeadow>1.){uvec4 u=texelFetch(uG,t*ivec2(${SX},${SY})+ivec2(${SX / 2},${SY / 2}),0);int m=int(open4(u.r).a*255.+.5);bool wet=m==8||m==40;if(wet||(m>=16&&m<=18)||m==41){vec2 v=open4(u.g).ba;float z=exp2((floor(v.x*255.+.5)*256.+floor(v.y*255.+.5))/65535.*log2(421.))-1.;c=wet?water(p,t,m,z):plainGround(p,t,m,z,c,pen);}}
   // Jauh dari tokoh: bentuk 3D-nya terlihat, hurufnya tetap ada tetapi lebih samar. Di dekat tokoh huruf penuh.
   float far=uSoft>0.?smoothstep(18.,40.,away(t))*uSoft:0.;if(far>0.){vec2 q=p*vec2(${SX}.,${SY}.)-.5,k=fract(q);ivec2 b=ivec2(floor(q));k=k*k*(3.-2.*k);vec3 s=mix(mix(raw(b),raw(b+ivec2(1,0)),k.x),mix(raw(b+ivec2(0,1)),raw(b+1),k.x),k.y);s=pow(s/(1.+.25*s),vec3(.92));c=mix(c,s*.60+c*.66,far);}
   o=vec4(c,1.);}`;
