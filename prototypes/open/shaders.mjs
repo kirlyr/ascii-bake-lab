@@ -263,7 +263,7 @@ void draw(){if(uLook>0){o0=vec4(sqrt(vec3(.10,.13,.17)/1.8),0.);o1=vec4(.5,.5,1.
 ${PACK}`;
 
 const CELL_FRAG = `${COMMON}
-uniform sampler2D uPrev;uniform highp usampler2D uG;uniform ivec4 uCells;/* kolom, baris, pergeseran grid sejak frame lalu */ uniform ivec2 uBase;uniform float uKeep,uEase,uMove;/* bagian gambar baru per frame di mode tenang */ uniform sampler2D uPrevInk;
+uniform sampler2D uPrev;uniform highp usampler2D uG;uniform ivec4 uCells;/* kolom, baris, pergeseran grid sejak frame lalu */ uniform ivec2 uBase;uniform float uKeep,uEase;/* bagian gambar baru per frame di mode tenang */ uniform sampler2D uPrevInk;
 layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;
 const int ROW[48]=int[48](${Array.from({ length: 48 }, (_, i) => (i < OWN ? ROWS[i] : areas.find((a) => a.id === (i - OWN) >> 2 && a.id < 6)?.map.letters?.[OWN + (i - OWN) % 4]) ?? 4).join(',')});
 const int EDGE[64]=int[64](${EDGE_TABLE.join(',')});
@@ -279,7 +279,7 @@ void main(){
   // Huruf lama dipertahankan selama terangnya hampir sama, supaya gambar tidak berkedip. Mode tenang: terang, warna, dan garis tepi juga berubah pelan.
   vec4 b=vec4(0.,1.,0.,0.);ivec2 w=t+uCells.zw;bool kept=uKeep>.5&&w.x>=0&&w.y>=0&&w.x<uCells.x&&w.y<uCells.y;if(kept)b=texelFetch(uPrev,w,0);int had=int(b.g*255.+.5);bool same=kept&&had==int(row)&&e<0,calm=uCalm>.5;
   if(calm&&m!=10&&m!=0){want*=.86;if(same)want=mix(b.a*8.,want,uEase);level=floor(clamp(want,0.,7.99));}float keepB=b.a;
-  if(same){float was=floor(b.r*255./4.),slack=calm?.8:mix(.38,.75,max(flat_,fold))+1.1*uMove;if(want>was-slack&&want<was+1.+slack)level=was;}
+  if(same){float was=floor(b.r*255./4.),slack=calm?.8:mix(.38,.75,max(flat_,fold));if(want>was-slack&&want<was+1.+slack)level=was;}
   float var=floor(h21(vec2(cell)+3.7)*4.),col=level*4.+var,hold=clamp(want/8.,0.,1.);if(m==8)col=min(level,4.)*4.+floor(h21(vec2(cell)*vec2(.34,1.)+1.7)*4.);
   if(e>=0){row=15.;col=float(e);hold=float(mask)/63.;c=fc*1.35+vec3(.016,.02,.028);
     if(calm&&kept&&had==15){int k=int(keepB*63.+.5)^mask,q=0;for(int i=0;i<6;i++)q+=k>>i&1;if(q<2){col=floor(b.r*255.+.5);hold=keepB;}}
