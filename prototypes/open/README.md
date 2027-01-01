@@ -19,7 +19,7 @@ Tanah di antara area dibuat saat bermain (`makeTile` di main.mjs). Peta dunia (t
 item yang dipakai (±3,5–4 MB), menumpuknya di Web Worker, dan menggambar rune + aura. Kalau item Tavern bertambah atau berubah, bake ulang.
 `hero-picker.mjs` hanya alat uji di demo.
 
-Unduhan: sebelum dunia tampil hanya peta awal dan gerakan diam + jalan yang diunduh (`fetching.mjs` menghitung kemajuannya; gambar diam = `arrival.webp`).
+Unduhan: sebelum dunia tampil hanya peta awal dan gerakan diam + jalan yang diunduh (`fetching.mjs` menghitung kemajuannya; adegan memuat: lihat Pembuka).
 Lari, lompat, dan lelah menyusul (`.layer` dibelah `split.mjs` saat dikemas; sampai tiba, `INSTEAD` di wardrobe.mjs memakai jalan/diam). Wilayah lain
 diunduh oleh `approach()` di main.mjs saat hampir terlihat. Dalam pemeriksaan, `await __open.whole` memuat seluruh dunia.
 
@@ -113,3 +113,17 @@ sound.update({ x, y, z, yaw, moods, gait, phase, fires }); // tiap gambar; moods
 ## Area yang meminjam shader (`kin`)
 
 Stillbell Peak (`still`) memakai nomor, suasana, dan program The Broken Span (`kin: true` di `world.mjs`), karena shader hanya menampung empat wilayah luar. Permukaannya dipasang dari `span.map.mjs`, dan bahannya memakai nomor 24, 26, 27 supaya tidak bertabrakan. Batas dunia bukan lingkaran lagi: pakai `rim(x, z)` terhadap `LIMIT`, bukan jarak ke pusat.
+
+## Siang dan malam
+
+`hours.mjs` menyimpan warna tiap area untuk siang, senja, fajar, dan malam. Satu hari = 20 menit (fajar 2,5 · siang 9 · senja 2,5 · malam 6, lihat
+`MINUTES`), dihitung dari UTC supaya sama untuk semua orang. Tombol "Time" (T) menggantinya ke jam di perangkat pengunjung.
+`tick()` di main.mjs menghitung waktu, `follow()` menggambar ulang peta bayangan setiap matahari bergeser 0,25°, paling banyak satu potongan per gambar.
+Malam memakai kabut dari peta areanya; bulan diam, jadi celah Stillbell Peak dan jendela mawar tetap terkena cahayanya. Lampu buatan di peta dikalikan
+`LAMP` supaya redup di siang hari. Untuk gambar contoh: `?hour=dawn|day|dusk|night`.
+
+## Pembuka
+`opening.mjs` menampilkan adegan memuat (huruf jadi dari `opening/*.mesh` + hujan dan api di canvas 2D, dipilih menurut jam dunia), lalu tokoh melangkah melewati kamera
+dan kamera mundur ke posisi bermain. Tombol atau klik apa pun melewatinya; tidak diputar dengan `?map=` atau saat gerak dikurangi. Adegannya disalin dari dunia asli:
+jalankan `node prototypes/open/opening-bake.mjs` lagi kalau alun-alun Rainhold, cahaya (`hours.mjs`), atau `SHOT` berubah. Langkahnya (`stride-clip.mjs`, 48 gambar per siklus +
+berhenti, hanya dari belakang) di-bake per item ke `wear/enter/`: `node prototypes/gate/layer-cli.mjs all open enter`, lalu sekali lagi dengan `female`. Periksa: `opening.check.mjs`.

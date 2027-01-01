@@ -15,6 +15,7 @@ header{position:fixed;left:24px;top:20px;pointer-events:none;text-shadow:0 1px 6
 h1{margin:0;font:600 20px/1.3 Cinzel,Georgia,serif}
 #stage{transition:opacity .8s}
 #calm{position:fixed;right:142px;top:74px;z-index:2;border:1px solid var(--line);background:#141312cc}#calm[aria-pressed=true]{color:var(--gold)}
+#time{position:fixed;right:152px;top:128px;z-index:2;border:1px solid var(--line);background:#141312cc}#time[aria-pressed=true]{color:var(--gold)}
 #pace{position:fixed;right:24px;top:74px;z-index:2;border:1px solid var(--line);background:#141312cc}#pace[aria-pressed=true]{color:#141312;background:var(--gold);border-color:var(--gold)}
 header p,#help{margin:0;color:var(--muted)}
 #tools{position:fixed;right:24px;top:20px;display:flex;border:1px solid var(--line);background:#141312cc}
@@ -29,24 +30,28 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 #breath{position:fixed;left:50%;bottom:56px;transform:translateX(-50%);text-align:center;color:var(--muted);text-shadow:0 1px 6px #000;pointer-events:none}#breath[hidden]{display:none}#breath i{display:block;width:180px;height:4px;margin-top:4px;background:var(--line)}#level{display:block;height:100%;background:var(--gold)}#breath.tired{color:#e0795a}#breath.tired #level{background:#e0795a}
 #loading{position:fixed;inset:0;z-index:3;background:#050506;transition:opacity .8s}
 #loading.done{opacity:0;pointer-events:none}
-#loading img{width:100%;height:100%;object-fit:cover;opacity:.55}#loading.failed img,#loading.failed i{display:none}
+#loading span{position:absolute;inset:0;opacity:0;transition:opacity 1.2s}#loading span.on{opacity:1}#loading canvas{position:absolute;inset:0;width:100%;height:100%}#loading.failed span,#loading.failed i{display:none}#loading span:after{content:"";position:absolute;inset:0;background:linear-gradient(#050506b3,transparent 90px),linear-gradient(0deg,#050506cc,transparent 110px)}
+body>*:not(#stage):not(#loading):not(#skip){transition:opacity .8s}.opening body>*:not(#stage):not(#loading):not(#skip){opacity:0!important;pointer-events:none}
+#skip{position:fixed;right:24px;bottom:20px;margin:0;color:var(--muted);text-shadow:0 1px 6px #000;opacity:0;transition:opacity .6s;pointer-events:none}.opening #skip{opacity:1;transition-delay:1.5s}
 #loading div{position:absolute;left:50%;bottom:72px;transform:translateX(-50%);width:min(420px,calc(100% - 48px));text-align:center;text-shadow:0 1px 6px #000}#news{margin:0;font:600 18px/1.4 Cinzel,Georgia,serif}#loading i{display:block;height:2px;margin-top:12px;background:var(--line)}#level0{display:block;width:0;height:100%;background:var(--gold);transition:width .3s}
 #stick{position:fixed;left:0;top:0;pointer-events:none}#stick[hidden]{display:none}
 #stick:before,#knob{content:"";position:absolute;border-radius:50%;border:1px solid var(--gold)}#stick:before{left:-60px;top:-60px;width:120px;height:120px;opacity:.55;background:#14131266}#knob{left:-24px;top:-24px;width:48px;height:48px;background:#d4a64acc}
 .slim{display:none}
-@media (max-width:720px){header{left:16px;top:16px}#tools{right:16px;top:auto;bottom:24px}#help{left:16px;bottom:36px;right:130px}#pace{right:16px;top:auto;bottom:80px}#calm{right:16px;top:auto;bottom:190px}#sign{bottom:150px}.wide{display:none}.slim{display:inline}}
+@media (max-width:720px){header{left:16px;top:16px}#tools{right:16px;top:auto;bottom:24px}#help{left:16px;bottom:36px;right:130px}#pace{right:16px;top:auto;bottom:80px}#calm{right:16px;top:auto;bottom:190px}#time{right:16px;top:auto;bottom:240px}#sign{bottom:150px}.wide{display:none}.slim{display:inline}}
 @media (prefers-reduced-motion:reduce){#help,#mark,#loading,#level0,#stage{transition:none}}
 </style>
-<main id="stage" aria-label="An open night landscape drawn entirely in letters, seen from behind a small hero. Walk with W A S D or the arrow keys, hold Shift to run, press Space to jump, drag to look around, scroll to zoom. On a touch screen, the left side walks and the right side looks around."><canvas id="view"></canvas></main>
+<main id="stage" aria-label="An open landscape with its own day and night, drawn entirely in letters, seen from behind a small hero. Walk with W A S D or the arrow keys, hold Shift to run, press Space to jump, drag to look around, scroll to zoom. On a touch screen, the left side walks and the right side looks around."><canvas id="view"></canvas></main>
 <div id="tools" role="group" aria-label="Zoom"><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button></div>
-<p id="help"><span class="wide">WASD to walk · Shift to run · Space to jump · drag to look around · scroll to zoom · M map · B blueprint · V plain 3D · C calm letters</span><span class="slim">Left side: walk, push far to run · Right side: look around · Pinch: zoom</span></p>
+<p id="help"><span class="wide">WASD to walk · Shift to run · Space to jump · drag to look around · scroll to zoom · M map · B blueprint · V plain 3D · C calm letters · T time</span><span class="slim">Left side: walk, push far to run · Right side: look around · Pinch: zoom</span></p>
 <div id="mark" aria-hidden="true">▼</div>
 <p id="sign" role="status"></p>
 <div id="breath" aria-hidden="true" hidden>Stamina<i><b id="level"></b></i></div>
 <div id="stick" aria-hidden="true" hidden><i id="knob"></i></div>
 <button id="calm" aria-pressed="false" title="Slower letters and a steadier camera (C)">Calm letters off</button>
+<button id="time" aria-pressed="false" title="Switch between the world's own 20-minute day and the time where you are (T)">Time: 20-minute day</button>
 <button id="pace" aria-pressed="false" title="Test speed">Walk ×6</button>
 <header><h1 id="place" aria-live="polite">Rainhold</h1></header>
-<div id="loading"><img src="./arrival.webp" alt=""><div><p id="news">Rainhold is coming into view…</p><i aria-hidden="true"><b id="level0"></b></i></div></div>
+<p id="skip">Press any key to skip</p>
+<div id="loading"><span aria-hidden="true"><canvas id="still"></canvas><canvas id="rain"></canvas></span><div><p id="news">Rainhold is coming into view…</p><i aria-hidden="true"><b id="level0"></b></i></div></div>
 <script type="module" src="./main.mjs"></script>
 </html>

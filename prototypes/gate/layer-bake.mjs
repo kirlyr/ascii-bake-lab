@@ -7,11 +7,12 @@ import { b64encode } from '/src/shared/format.ts';
 import { packLayer } from './layers.mjs';
 import { SETS } from './sets.mjs';
 import { addMoves, windy } from '../open/run-clip.mjs';
+import { addStride, breeze, settle, AFTER, FPS, LOOP, T0 } from '../open/stride-clip.mjs';
 
-const status = document.getElementById('status'), query = new URLSearchParams(location.search), OPEN = query.has('open');
+const status = document.getElementById('status'), query = new URLSearchParams(location.search), OPEN = query.has('open'), ENTER = query.has('enter');
 const SCALE = 1.3, PPM = OPEN ? 58 : 84, PITCH = OPEN ? 0.25 : Math.atan2(15, 22), RANGE = 1.5; // unit dunia per meter, piksel per meter, rentang depth (m)
 const RECT = { l: -1.8, r: 1.8, b: OPEN ? -0.6 : -0.8, t: 2.6 }, W = Math.round((RECT.r - RECT.l) * PPM), H = Math.round((RECT.t - RECT.b) * PPM);
-const CLIPS = OPEN ? { idle: 4, walk: 8, run: 8, jump: 4, tired: 2 } : { idle: 6, walk: 8 }, VIEWS = Array.from({ length: OPEN ? 16 : 8 }, (_, i, n = OPEN ? 22.5 : 45) => i * n);
+const CLIPS = ENTER ? { enter: LOOP + AFTER } : OPEN ? { idle: 4, walk: 8, run: 8, jump: 4, tired: 2 } : { idle: 6, walk: 8 }, VIEWS = ENTER ? [180] : Array.from({ length: OPEN ? 16 : 8 }, (_, i, n = OPEN ? 22.5 : 45) => i * n);
 
 const VERT = `#include <common>
 #include <skinning_pars_vertex>
@@ -37,14 +38,14 @@ void main(){
 
 async function run() {
   const preset = PRESETS[query.get('preset') ?? 'hero'], all = preset.layers;
-  const every = query.get('all') ? Object.keys(all) : ['body', ...new Set(Object.values(SETS).flatMap((s) => Object.values(s.equip)))];
+  const every = query.get('all') ? Object.keys(all) : ['body', ...new Set(Object.values(ENTER ? { s: SETS.site } : SETS).flatMap((s) => Object.values(s.equip)))];
   const [part, of] = (query.get('part') ?? '0/1').split('/').map(Number), wanted = every.filter((_, i) => i % of === part); // dibagi ke beberapa halaman
-  const air = OPEN ? windy : (list) => list;
+  const air = ENTER ? (list) => list.map((c) => ({ ...c, wind: { ...c.wind, enter: breeze } })) : OPEN ? windy : (list) => list;
   const used = new Set(wanted.flatMap((k) => Object.values(all[k].parts).flat())), owners = new Set([...used].map((m) => m.split(':')[0]));
   const params = { ...preset, layers: Object.fromEntries(wanted.map((k) => [k, all[k]])), attachments: preset.attachments.filter((a) => owners.has(a.name)), cloth: air(preset.cloth.filter((c) => used.has(c.mesh))), flails: air(preset.flails.filter((f) => owners.has(f.name))), copies: preset.copies.filter((c) => used.has(c.name)) };
   const renderer = new THREE.WebGLRenderer({ antialias: false });
   renderer.outputColorSpace = THREE.LinearSRGBColorSpace; renderer.setClearColor(0, 0);
-  const ctx = await loadModel(params, renderer); if (OPEN) addMoves(ctx);
+  const ctx = await loadModel(params, renderer); const go = ENTER ? addStride(ctx) : null; if (OPEN && !ENTER) addMoves(ctx);
   // Nomor part sama untuk semua item, supaya layer bisa ditumpuk tanpa menerjemahkan.
   const parts = [...new Set(Object.values(all).flatMap((l) => [...Object.keys(l.parts), l.blade?.below, l.blade?.above]).filter(Boolean))];
   if (parts.length > 16) throw new Error('part maksimal 16: ' + parts.join(' '));
@@ -63,14 +64,14 @@ async function run() {
   const clips = {}, d = new Uint8Array(W * H * 4); let index = 0;
   for (const [clip, count] of Object.entries(CLIPS)) {
     const duration = poseAt(ctx, clip, 0).duration;
-    clips[clip] = { start: index, count, fps: count / duration };
+    clips[clip] = { start: index, count, fps: ENTER ? FPS : count / duration, ...(ENTER && { loop: LOOP, go: go.map((v) => +(v * SCALE).toFixed(4)) }) };
     for (const yaw of VIEWS) {
       status.textContent = `${clip} ${yaw}°`; await new Promise((f) => setTimeout(f));
       const a = (yaw * Math.PI) / 180, back = Math.max(0, -Math.cos(a));
-      cam.position.set(Math.sin(a) * Math.cos(PITCH), Math.sin(PITCH), Math.cos(a) * Math.cos(PITCH)).multiplyScalar(20);
-      cam.lookAt(0, 0, 0); cam.updateMatrixWorld(true);
+      const aim = (PITCH) => { cam.position.set(Math.sin(a) * Math.cos(PITCH), Math.sin(PITCH), Math.cos(a) * Math.cos(PITCH)).multiplyScalar(20);
+      cam.lookAt(0, 0, 0); cam.updateMatrixWorld(true); }; aim(PITCH);
       for (let f = 0; f < count; f++, index++) {
-        poseAt(ctx, clip, (f * duration) / count);
+        if (ENTER) aim(0.02 + (PITCH - 0.02) * settle(T0 + f / FPS)); poseAt(ctx, clip, ENTER ? Math.min(duration - 1e-3, T0 + f / FPS) : (f * duration) / count);
         for (const { layer: l, meshes, names, frames } of layers) {
           // Item punggung menang atas torso saat dilihat dari belakang (field `over` di layer).
           for (const [mesh, m] of meshes) { mesh.material = m; m.uniforms.uBias.value = ((l.bias ?? 0) + (l.over?.torso ?? 0) * back) / (2 * RANGE); }

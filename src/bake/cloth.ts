@@ -22,7 +22,7 @@ export interface ClothSpec {
   /** hambatan udara per detik (default 1,6). Kecil = kain berat, berayun lebih lama. */
   drag?: number;
   /** clip → kecepatan maju model (m/s). Clip in-place: angin semu dari depan supaya kain tertinggal ke belakang. */
-  wind?: Record<string, number>;
+  wind?: Record<string, number | ((t: number) => number)>;
   /** Amplitudo angin yang berulang dengan siklus clip (m/s). */
   gust?: Record<string, number>;
   /** kapsul tabrakan: dua tulang + radius (m). */
@@ -105,10 +105,11 @@ export class Cloth {
     const D = clip.duration;
     const steps = Math.max(1, Math.round(D / DT));
     const dt = D / steps;
-    const wind = this.spec.wind?.[clipName] ?? 0;
+    const gale = this.spec.wind?.[clipName] ?? 0;
+    let wind = typeof gale === 'number' ? gale : gale(0);
     const gust = this.spec.gust?.[clipName] ?? 0;
     const drag = this.spec.drag ?? 1.6;
-    const WARMUP = Math.max(2, Math.ceil(SETTLE / D));
+    const WARMUP = typeof gale === 'function' ? 0 : Math.max(2, Math.ceil(SETTLE / D));
     const N = this.n * 3;
     const target = new Float32Array(N);
     pose(0);
@@ -134,6 +135,7 @@ export class Cloth {
       const phase = step / steps * Math.PI * 2;
       const airX = gust * 0.4 * Math.cos(phase);
       const airZ = -wind - gust * Math.sin(phase);
+      if (typeof gale !== 'number') wind = gale(step * dt);
       pose(step * dt);
       this.targets(target);
       this.bones.forEach(([f, t], k) => (f.getWorldPosition(caps[k][0]), t.getWorldPosition(caps[k][1])));
@@ -193,7 +195,7 @@ export class Cloth {
     const first = samples[0];
     samples.forEach((sm, k) => {
       const w = 1 - k / samples.length;
-      for (let i = 0; i < N; i++) sm[i] += (end[i] - first[i]) * w;
+      if (typeof gale !== 'function') for (let i = 0; i < N; i++) sm[i] += (end[i] - first[i]) * w;
     });
     return { samples, duration: D };
   }
