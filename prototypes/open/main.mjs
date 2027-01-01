@@ -31,7 +31,7 @@ const areaAt = (x, z) => Object.values(AREAS).find((a) => Math.hypot(x - a.at[0]
 const pieces = new Map(), moods = [0, 0, 0, 0]; let progs, hero, act = null, effects, creatures, chart, survey, here = '', target = null, time = 0, destination = null, rush = 1, lit = [], prevBase = null;
 
 /** Di Windows (D3D11) satu program besar bisa disusun belasan detik. Hanya beberapa yang dikirim bersamaan: Chrome memakai antrean yang sama untuk programnya sendiri,
- * jadi kalau semua inti prosesor terisi, seluruh halaman (juga hujan di layar memuat) diduga berhenti digambar. window.__lanes = ubah jumlahnya untuk mengukur. */
+ * jadi kalau semua inti prosesor terisi, gambar di layar berhenti (terukur ±7 detik di Intel HD 620; dengan batas ini tidak). window.__lanes = ubah jumlahnya untuk mengukur. */
 let lanes = window.__lanes ?? Math.max(2, (navigator.hardwareConcurrency || 4) - 2); const queue = [];
 const quick = gl?.getExtension('KHR_parallel_shader_compile');
 function submit(vs, fs) {
@@ -100,7 +100,8 @@ function follow(all) {
 const STEP = Math.cos(0.25 * RAD);
 const pause = (ms) => new Promise((f) => setTimeout(f, ms)), has = (name) => MESH[`./maps/${name}.mesh`] && MAPS[`./maps/${name}.map.mjs`];
 /** Program per wilayah (0 = versi sederhana, dipakai wilayah mana pun yang programnya belum siap). Disiapkan di belakang layar oleh driver. */
-const lands = [], lawns = [], brews = new Map(); let S, hazeOf = '';
+const lands = [], lawns = [], brews = new Map(); let home = 0; const pick = (list, own) => list[own] ?? list[0] ?? list[home]; // home = wilayah awal, pengganti sampai yang lain siap
+let S, hazeOf = '';
 const brew = (own) => { if (!brews.has(own)) brews.set(own, Promise.all([program(S.MESH_VERT, S.meshFrag(own)).then((r) => (lands[own] = r)), program(S.grassVert(own), S.GRASS_FRAG).then((r) => (lawns[own] = r))])); return brews.get(own); };
 /** Wilayah yang tanahnya paling terasa di titik ini, 0 = The Glass Nave. */
 const owner = (x, z) => { const w = weights(x, z), i = w.indexOf(Math.max(...w)); return w[i] > 0.001 ? i + 1 : 0; };
@@ -111,10 +112,11 @@ const paintHaze = () => { const key = [...moods.map((v) => v.toFixed(3)), sky.ow
 async function buildPrograms(first) {
   const links = await Promise.all(Object.entries(LINKS).map(async ([name, l]) => ({ ...l, to: AREAS[l.to].id, map: MAPS[`./maps/${name}.map.mjs`] ? (await MAPS[`./maps/${name}.map.mjs`]()).default : null }))); S = shaders({ areas: [...MAIN, ...KIN], fade: FADE, links });
   { const t = texture(11, gl.R8, 256, 256, gl.LINEAR); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 256, gl.RED, gl.UNSIGNED_BYTE, noise()); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.REPEAT); bind(11, t); hazeMap = texture(12, gl.RGBA8, HAZE_W, HAZE_H, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); }
-  brew(first); const basic = step(brew(0)); // yang terbesar dulu
+  home = first; const own = step(brew(first)); // yang terbesar dulu
   progs = Object.fromEntries(await Promise.all(Object.entries({ glass: [S.MESH_VERT, S.GLASS_FRAG], depth: [S.DEPTH_VERT, S.DEPTH_FRAG], sky: [S.FULL_VERT, S.SKY_FRAG], haze: [S.FULL_VERT, S.HAZE_FRAG], cell: [S.FULL_VERT, S.CELL_FRAG], screen: [S.FULL_VERT, S.SCREEN_FRAG], plain: [S.FULL_VERT, S.PLAIN_FRAG], hero: [S.HERO_VERT, S.HERO_FRAG], mote: [S.MOTE_VERT, S.MOTE_FRAG], splash: [S.SPLASH_VERT, S.MOTE_FRAG], rose: [S.FULL_VERT, S.ROSE_FRAG], effect: effectShaders(SX, SY), creature: creatureShaders(S) }).map(async ([k, l]) => [k, await step(program(...l))])));
   const rose = texture(10, gl.RGBA8, 256, 256, gl.LINEAR); bind(10, null); paint(progs.rose, rose, 256, 256); bind(10, rose);
-  effects = mountEffects(gl); await basic;
+  effects = mountEffects(gl); await own;
+  brew(0).catch((e) => console.warn(`The Glass Nave: ${e.message}`)); // jauh dari titik awal, jadi menyusul sambil bermain
 }
 /** Unduh satu area atau penghubung lalu letakkan di dunia. */
 let built; // selesai saat program dasar siap dipakai
@@ -269,10 +271,10 @@ function render() {
     const near = [...pieces.values()].map((p) => [Math.hypot(p.at[0] - mid.x, p.at[1] - mid.z), p]).filter(([d, p]) => (plan || d < p.range + 300) && seen([p.at[0], 20, p.at[1]], p.range * 1.2 + 40)).sort((p, q) => p[0] - q[0]);
     const dress = (prog, p, area, base, key, x, z) => { const u = use(prog); gl.uniform3f(u.uAt ?? null, p.at[0], 0, p.at[1]); gl.uniform1i(u.uArea ?? null, area); gl.uniform3fv(u.uBase ?? null, base); shine(key, x, z, u); gl.uniform1f(u.uCut ?? null, 1e4); return u; };
     for (const [, p] of near) for (const glass of [0, 1]) { const X = view.eye[0] - p.at[0], Y = view.eye[1], Z = view.eye[2] - p.at[1], show = p.groups.filter((g) => { if (g.glass !== glass) return false; g.d = Math.hypot(g.mid[0] - X, g.mid[1] - Y, g.mid[2] - Z) - g.far; return plan || (g.d < FARTHEST && seen([g.mid[0] + p.at[0], g.mid[1], g.mid[2] + p.at[1]], g.far)); }); if (!show.length) continue;
-      const u = dress(glass ? progs.glass : lands[p.area] ?? lands[0], p, p.area, p.base, p.name, ...p.at); gl.bindVertexArray(p.vao); show.sort((a, b) => a.d - b.d);
+      const u = dress(glass ? progs.glass : pick(lands, p.area), p, p.area, p.base, p.name, ...p.at); gl.bindVertexArray(p.vao); show.sort((a, b) => a.d - b.d);
       for (const g of show) { if (plan) gl.uniform1f(u.uCut ?? null, g.soil ? 1e4 : survey.plan.cut); gl.drawElements(gl.TRIANGLES, g.n, gl.UNSIGNED_INT, g.at * 4); drawn += g.n / 3; } } // blueprint: benda dipotong, tanah tidak
-    for (const [k, t] of tiles) if (!t.empty && Math.hypot(t.mid[0] - mid.x, t.mid[2] - mid.z) < sight() + 60 && seen(t.mid, t.far)) { t.own ??= [[0, 0], [1, 0], [0, 1], [1, 1], [0.5, 0.5]].map(([i, j]) => owner(t.at[0] + i * TILE, t.at[1] + j * TILE)).find(Boolean) ?? 0; dress(lands[t.own] ?? lands[0], t, 5, wildBase, k, t.mid[0], t.mid[2]); gl.bindVertexArray(t.vao); gl.drawElements(gl.TRIANGLES, t.count, gl.UNSIGNED_SHORT, 0); }
-    gl.disable(gl.CULL_FACE); const v = use(lawns[owner(player.x, player.z)] ?? lawns[0]); gl.uniform3fv(v.uAt, AT); gl.uniform3fv(v.uBase, wildBase); target.seen = [];
+    for (const [k, t] of tiles) if (!t.empty && Math.hypot(t.mid[0] - mid.x, t.mid[2] - mid.z) < sight() + 60 && seen(t.mid, t.far)) { t.own ??= [[0, 0], [1, 0], [0, 1], [1, 1], [0.5, 0.5]].map(([i, j]) => owner(t.at[0] + i * TILE, t.at[1] + j * TILE)).find(Boolean) ?? 0; dress(pick(lands, t.own), t, 5, wildBase, k, t.mid[0], t.mid[2]); gl.bindVertexArray(t.vao); gl.drawElements(gl.TRIANGLES, t.count, gl.UNSIGNED_SHORT, 0); }
+    gl.disable(gl.CULL_FACE); const v = use(pick(lawns, owner(player.x, player.z))); gl.uniform3fv(v.uAt, AT); gl.uniform3fv(v.uBase, wildBase); target.seen = [];
     if (!bare) for (const [k, c] of cells) { c.mid[1] = c.y; if (!c.n || (pace.now.lush < 1 && Math.hypot(c.mid[0] - player.x, c.mid[2] - player.z) > 20 + 50 * pace.now.lush) || !seen(c.mid, CELL * 0.9)) continue; target.seen.push(c); shine(`g${k}`, c.mid[0], c.mid[2], v); gl.bindVertexArray(c.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, 9, c.n); }
     gl.bindVertexArray(null); for (const i of [2, 8, 9]) bind(i, noShadow); target.drawn = drawn; if (!plan) creatures.draw(use(progs.creature), player); }
   gl.depthMask(false); use(progs.sky); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.DEPTH_TEST);
