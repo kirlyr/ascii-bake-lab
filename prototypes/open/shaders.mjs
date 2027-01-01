@@ -320,7 +320,7 @@ vec3 water(vec2 p,ivec2 t,int m,float z){
 /** Salju, pasir, abu: warna polos dengan huruf tanah yang samar; jejak kaki = cekungan yang diisi huruf. */
 vec3 plainGround(vec2 p,ivec2 t,int m,float z,vec3 was,float pen){
   vec3 c=soft(p)*(1.-.18*(1.-pen));vec2 f=fract(p),b=vec2(t);c=mix(c,was,.16);if(z>45.)return mix(c,was,smoothstep(45.,80.,z));
-  bool snow=m==16,sand=m==17;float life=snow?16.:sand?8.:6.,y=uEye.y+normalize(rayAt(b+.5)).y*z,in_=0.,cell=0.,lip=0.,hot=0.;vec2 w=onPlane(p,y),wc=onPlane(b+.5,y);
+  bool snow=m==16,sand=m==17;if(snow)c=min(c*vec3(1.22,1.25,1.34),vec3(1.));/* tanpa huruf salju terlihat lebih gelap */float life=snow?16.:sand?8.:6.,y=uEye.y+normalize(rayAt(b+.5)).y*z,in_=0.,cell=0.,lip=0.,hot=0.;vec2 w=onPlane(p,y),wc=onPlane(b+.5,y);
   if(length(w-uHero.xz)<uSpan+1.)for(int i=0;i<${STEPS};i++){vec4 q=uSteps[i];if(q.w>life)continue;vec2 d=w-q.xy;if(dot(d,d)>1.)continue;float s=sin(q.z),o=cos(q.z),fade=1.-smoothstep(life*.35,life,q.w);vec2 e=vec2(d.x*o-d.y*s,d.x*s+d.y*o)/vec2(.15,.30),h=wc-q.xy;h=vec2(h.x*o-h.y*s,h.x*s+h.y*o)/vec2(.17,.32);
     float r=length(e);in_=max(in_,smoothstep(1.1,.75,r)*fade);lip=max(lip,smoothstep(1.,1.25,r)*smoothstep(1.75,1.3,r)*fade);cell=max(cell,step(length(h),1.)*fade);hot=max(hot,smoothstep(1.3,.3,r)*exp(-q.w*.7));}
   c*=1.-(snow?.42:.38)*in_;c*=1.+(snow?.10:.08)*lip;if(cell>0.){vec2 g=mod(b.x+b.y,2.)<1.?${glyph('o')}:${glyph(':')};c=mix(c,c*(snow?.50:.45),pen_(g,f)*cell);}
