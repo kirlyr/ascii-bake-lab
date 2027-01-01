@@ -23,6 +23,8 @@ export function toolkit(height) {
       yaw, world, add,
       box: (mat, x, y, z, w, h, d, o = {}) => add(cube, mat, x, y, z, { ...o, scale: [w, h, d] }),
       solid: (x0, z0, x1, z1, y1 = 20, y0 = -12, o = {}) => { const [x, w] = span(x0, x1), [z, d] = span(z0, z1), [wx, wz] = world(x, z); solids.push({ x: wx, z: wz, hx: w / 2, hz: d / 2, yaw, y0: Y + y0, y1: Y + y1, ...o }); },
+      /** Papan padat yang miring ke depan atau belakang sebesar `a`, untuk atap yang bisa diinjak. */
+      slab: (x, y, z, w, h, d, a) => { const [wx, wz] = world(x, z), p = Math.cos(a), q = Math.sin(a); solids.push({ c: [wx, Y + y, wz], h: [w / 2, h / 2, d / 2], r: [c, s * q, s * p, 0, p, -q, -s, c * q, c * p] }); },
       round: (x, z, r, y1 = 20, y0 = -12) => { const [wx, wz] = world(x, z); solids.push({ x: wx, z: wz, r, y0: Y + y0, y1: Y + y1 }); },
       light: (x, y, z, kind) => { const [wx, wz] = world(x, z); lights.push({ at: [wx, Y + y, wz], kind }); },
     };
@@ -37,7 +39,7 @@ export function toolkit(height) {
   const finish = (dz = 0) => {
     scene.position.z = dz;
     scene.traverse((o) => { if (o.isMesh) Object.assign(o.userData, { solid: false, double: o.geometry.type === 'PlaneGeometry' }); });
-    const boxes = solids.flatMap(({ x, z, r, hx = r * 0.82, hz = r * 0.82, yaw = 0, y0, y1 }) => (r > 0.7 ? [0, PI / 4] : [yaw]).map((a) => ({ c: [x, (y0 + y1) / 2, z + dz], h: [hx, (y1 - y0) / 2, hz], rot: [0, a, 0] })));
+    const boxes = solids.flatMap((o) => o.c ? [{ ...o, c: [o.c[0], o.c[1], o.c[2] + dz] }] : [o].flatMap(({ x, z, r, hx = r * 0.82, hz = r * 0.82, yaw = 0, y0, y1 }) => (r > 0.7 ? [0, PI / 4] : [yaw]).map((a) => ({ c: [x, (y0 + y1) / 2, z + dz], h: [hx, (y1 - y0) / 2, hz], rot: [0, a, 0] }))));
     return { scene, solids: boxes, fires: lights.map(({ at: [x, y, z], kind }) => [x, y, z + dz, { fire: 1, torch: 0.45, dim: 0.24 }[kind]]) };
   };
   return { scene, solids, W, at, put, rnd, range, flat, arch, oct, cube, stone, leaf, cyl, span, rubble, torch, bush, tree, finish };

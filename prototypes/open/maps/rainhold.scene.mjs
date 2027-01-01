@@ -20,7 +20,8 @@ export function build() {
   /** Atap pelana: bubungan sejajar x, dua lereng dan dua dinding segitiga. */
   const roof = (L, y, w, d, rise, gable = M.wood, tone = 1) => {
     const a = Math.atan2(rise, d / 2), l = Math.hypot(rise, d / 2) + 0.55, t = new THREE.Shape([new THREE.Vector2(-d / 2, 0), new THREE.Vector2(d / 2, 0), new THREE.Vector2(0, rise)]);
-    for (const s of [-1, 1]) L.box(M.roof, 0, y + rise / 2 - 0.02, s * (d / 4 + 0.12), w + 0.9, 0.18, l, { rot: [s * a, 0, 0], tone });
+    for (const s of [-1, 1]) L.box(M.roof, 0, y + rise / 2 - 0.02, s * (d / 4 + 0.12), w + 0.9, 0.18, l, { rot: [s * a, 0, 0], tone }), L.slab(0, y + rise / 2 - 0.02, s * (d / 4 + 0.12), w + 0.9, 0.18, l, s * a);
+    L.solid(-w / 2, -d / 2, w / 2, d / 2, y); for (const k of [0.3, 0.6, 0.85]) L.solid(-w / 2, (-d / 2) * (1 - k), w / 2, (d / 2) * (1 - k), y + rise * k, y); // badan rumah dan isi loteng
     L.box(M.trim, 0, y + rise + 0.1, 0, w + 1, 0.18, 0.3);
     L.add(new THREE.ExtrudeGeometry(t, { depth: w - 0.06, bevelEnabled: false }).rotateY(PI / 2).translate(-(w - 0.06) / 2, 0, 0), gable, 0, y - 0.02, 0);
   };
@@ -106,7 +107,7 @@ export function build() {
   const face2 = (x, z) => Math.atan2(-x, -26 - z); // menghadap alun-alun
   { // Tavern
     const w = 8, d = 5.4, L = at(-14, -27, PI / 2);
-    L.box(M.trim, 0, 0.35, 0, w + 0.2, 1.1, d + 0.2); L.box(M.wall, 0, 2.4, 0, w, 4.8, d); L.solid(-w / 2, -d / 2, w / 2, d / 2);
+    L.box(M.trim, 0, 0.35, 0, w + 0.2, 1.1, d + 0.2); L.box(M.wall, 0, 2.4, 0, w, 4.8, d);
     faces(L, w, d, (F, len, i) => {
       const n = Math.round(len / 1.45); for (let k = 0; k <= n; k++) F.box(M.wood, -len / 2 + (k * len) / n, 2.9, 0.02, 0.22, 3.8, 0.16);
       for (const y of [2.95, 4.7]) F.box(M.wood, 0, y, 0.05, len + 0.2, 0.22, 0.18);
@@ -114,7 +115,7 @@ export function build() {
       if (i === 0) door(F, -len / 2 + 3.5 * s, 1.0, 2.5); if (i === 2) door(F, -len / 2 + 1.5 * s, 0.9, 2.4);
     });
     roof(L, 4.75, w, d + 0.5, 2.9);
-    L.box(M.wall, -2.4, 6.4, -1.3, 0.95, 3.8, 0.95); L.box(M.trim, -2.4, 8.35, -1.3, 1.2, 0.2, 1.2);
+    L.box(M.wall, -2.4, 6.4, -1.3, 0.95, 3.8, 0.95); L.box(M.trim, -2.4, 8.35, -1.3, 1.2, 0.2, 1.2); L.solid(-2.9, -1.8, -1.9, -0.8, 8.45, 4.75);
     const f = d / 2; L.box(M.wood, w / 2 + 0.4, 3.9, f + 0.3, 1.4, 0.14, 0.14); L.box(M.wood, w / 2 + 0.55, 3.2, f + 0.3, 0.95, 0.85, 0.12); for (const s of [0.09, -0.09]) { L.box(M.gold, w / 2 + 0.5, 3.17, f + 0.3 + s, 0.38, 0.5, 0.05); L.box(M.gold, w / 2 + 0.8, 3.2, f + 0.3 + s, 0.12, 0.28, 0.05); }
     for (const x of [-3.2, -2.35]) barrel(L, x, f + 0.6); barrel(L, 3.1, f + 0.6, 0.8); crate(L, 1.6, -f - 0.7); crate(L, 2.5, -f - 0.7, 0.65);
     torch(at(...L.world(1.65, f), L.yaw), 0, 2.4);
@@ -143,9 +144,9 @@ export function build() {
   { const L = at(-6.5, -19); L.add(oct(0.95, 1.0, 0.95), M.rock, 0, 0.42, 0); L.add(oct(0.7, 0.7, 0.05), M.void, 0, 0.9, 0); for (const s of [-1, 1]) { L.box(M.wood, s * 0.85, 1.3, 0, 0.14, 1.9, 0.14); L.box(M.roof, 0, 2.4, s * 0.35, 2.4, 0.1, 0.95, { rot: [s * 0.6, 0, 0] }); } L.box(M.wood, 0, 2, 0, 1.7, 0.12, 0.12); L.round(0, 0, 1.05, 2.6); } // sumur
   // Rumah warga: tiga ukuran, muka menghadap alun-alun, jendela di semua sisi.
   for (const [x, z, w, d, turn, chimney] of [[-19.5, -15.5, 5.6, 4.2, 0.15, 1], [-20.5, -37.5, 5.8, 4.4, -0.1, -1], [9.6, -14.6, 5, 4, 0.1, 1], [21, -16.5, 5.4, 4.2, -0.12, -1], [21.3, -33.6, 5.6, 4.2, 0.05, 1], [20.4, -44.6, 5, 3.8, -0.1, -1]]) {
-    const L = at(x, z, face2(x, z) + turn); L.box(M.wall, 0, 1.6, 0, w, 3.6, d); L.box(M.trim, 0, 0.1, 0, w + 0.2, 0.9, d + 0.2); L.solid(-w / 2, -d / 2, w / 2, d / 2); roof(L, 3.38, w, d + 0.3, 2.4, M.wood, 0.9);
+    const L = at(x, z, face2(x, z) + turn); L.box(M.wall, 0, 1.6, 0, w, 3.6, d); L.box(M.trim, 0, 0.1, 0, w + 0.2, 0.9, d + 0.2); roof(L, 3.38, w, d + 0.3, 2.4, M.wood, 0.9);
     faces(L, w, d, (F, len, i) => { for (const s of [-1, 1]) F.box(M.wood, s * (len / 2 - 0.05), 1.9, 0, 0.24, 3, 0.18); F.box(M.wood, 0, 3.3, 0.02, len, 0.2, 0.16); if (i === 0) { door(F, 0, 0.95, 2.35); win(F, -len * 0.33, 1.9, 0.7, 0.75); win(F, len * 0.33, 1.9, 0.7, 0.75); } else if (i === 2) win(F, 0.5, 1.9, 0.7, 0.75); else win(F, 0, 1.9, 0.6, 0.7); });
-    L.box(M.wall, chimney * w * 0.28, 4.9, -0.7, 0.75, 2.8, 0.75); L.box(M.trim, chimney * w * 0.28, 6.35, -0.7, 0.95, 0.16, 0.95);
+    L.box(M.wall, chimney * w * 0.28, 4.9, -0.7, 0.75, 2.8, 0.75); L.box(M.trim, chimney * w * 0.28, 6.35, -0.7, 0.95, 0.16, 0.95); L.solid(chimney * w * 0.28 - 0.4, -1.1, chimney * w * 0.28 + 0.4, -0.3, 6.43, 3.38);
     if (rnd() > 0.4) barrel(L, w / 2 - 0.5, d / 2 + 0.55); else crate(L, -w / 2 + 0.5, d / 2 + 0.6);
     for (let i = 0; i < 9; i++) L.add(cyl(0.13, 0.13, 0.9, 6).rotateX(PI / 2), M.bark, -w / 2 + 0.5 + (i % 5) * 0.28 + (i > 4 ? 0.14 : 0), 0.14 + (i > 4 ? 0.24 : 0), -d / 2 - 0.6); L.solid(-w / 2 + 0.2, -d / 2 - 1.1, -w / 2 + 2, -d / 2, 0.5);
   }

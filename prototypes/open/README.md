@@ -25,7 +25,12 @@ diunduh oleh `approach()` di main.mjs saat hampir terlihat. Dalam pemeriksaan, `
 
 ## Gerakan
 `moves.mjs` = tenaga (`LAST` detik lari, `REST` detik pulih), lompat (Space), dan pilihan clip; periksa dengan `node prototypes/open/moves.check.mjs`. Clip `run`, `jump`, dan `tired` dibuat di
-`run-clip.mjs` lalu ikut di-bake ke tiap item. Lompat belum bisa menaikkan tokoh ke lantai yang lebih tinggi dari satu langkah (0,7), karena aturan `free` di `solid.mjs`. "Walk ×6" tidak memakai tenaga.
+`run-clip.mjs` lalu ikut di-bake ke tiap item. 
+
+`travel()` = tokoh bergerak dengan gravitasi: melompati pagar, meraih tepi benda sampai ±4,3 di atas tanah (`ARM`), jatuh dari tepi setinggi apa pun tanpa cedera,
+memanjat lereng lebih curam dari `STEEP` dengan tenaga, dan meluncur di sana kalau diam atau lelah. Air dalam mengembalikan tokoh ke pijakan kering terakhir. Aturannya
+`bold` di `solid.mjs`; hewan, blueprint, dan cek jangkauan tetap memakai `walkable` (jalan kaki biasa). Atap yang bisa diinjak perlu kotak padat miring (`L.slab` di `rain-kit.mjs`).
+"Walk ×6" tidak memakai tenaga.
 
 ## Menambah peta: tiga file di `maps/`, file inti tidak diubah
 

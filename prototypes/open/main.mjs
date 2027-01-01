@@ -9,7 +9,7 @@ import { creatureShaders, mountCreatures } from './creatures.mjs';
 import { mountSurvey } from './survey.mjs';
 import { mountSound } from './sound.mjs';
 import { mountPicker } from './hero-picker.mjs';
-import { breathe, drop, jump, leap } from './moves.mjs';
+import { breathe, drop, jump, leap, travel } from './moves.mjs';
 import { effectShaders, loadWorn, mountEffects } from './wardrobe.mjs';
 import { AREAS, FADE, KIN, LIMIT, LINKS, MAIN, placeAt, rim, road, weights, worldLand } from './world.mjs';
 
@@ -195,11 +195,9 @@ function update(dt) {
   else if (destination) { dx = destination.x - player.x; dz = destination.z - player.z; const d = Math.hypot(dx, dz); if (d < 0.25) { destination = null; dx = dz = 0; } else { dx /= d; dz /= d; run = d > 9 || (player.gait === 'run' && d > 3); } }
   const on = !!(dx || dz); if (rush === 1) run = breathe(player, run && on, dt); $('breath').hidden = player.breath === 1; $('level').style.width = `${player.breath * 100}%`; $('breath').classList.toggle('tired', player.tired);
   const want = on ? (run ? RUN : WALK * push) : 0; player.speed += (want - player.speed) * (1 - Math.exp(-dt * 10)); if (!on && player.speed < 0.3) player.speed = 0;
-  let went = 0;
+  const total = on ? player.speed * rush * dt : 0; player.careful = !!destination; const went = travel(player, body, dx, dz, total, dt, rush > 1);
   if (on) {
     const goal = Math.atan2(dx, dz); player.face += wrap(goal - player.face) * (1 - Math.exp(-dt * 13));
-    const total = player.speed * rush * dt, n = Math.max(1, Math.ceil(total / 0.28));
-    for (let i = 0; i < n; i++) { const p = body.move(player, (dx * total) / n, (dz * total) / n); went += Math.hypot(p.x - player.x, p.z - player.z); player.x = p.x; player.z = p.z; if (player.air) continue; const g = body.ground(p.x, p.z, player.y); if (g > player.y) player.y = Math.min(g, player.y + Math.max(0.12, total)); else if (rush > 1 || player.y - g < 0.7) player.y = Math.max(g, player.y - Math.max(0.1, total * 1.4)); }
     if (went < total * 0.1) { player.stuck = (player.stuck ?? 0) + dt; if (player.stuck > 0.5) destination = null; } else player.stuck = 0;
     if (went > 0.01) $('help').style.opacity = 0;
     // Kamera perlahan ikut ke belakang tokoh, kecuali pemain baru saja memutarnya atau tokoh berjalan ke arah kamera.
@@ -333,7 +331,7 @@ const letGo = (e) => {
 stage.addEventListener('pointerup', letGo); stage.addEventListener('pointercancel', letGo);
 canvas.addEventListener('webglcontextlost', (e) => { e.preventDefault(); fail('context lost'); });
 
-const place = ({ x, z, y, yaw }) => { Object.assign(player, { x, z, air: false, fall: 0, land: 0 }); player.y = body.ground(x, z, y ?? worldLand(x, z) + 0.6); if (yaw !== undefined) { player.face = yaw * RAD; view.yaw = Math.PI - yaw * RAD; } view.focus = [x, player.y + EYE, z]; view.now = view.dist; };
+const place = ({ x, z, y, yaw }) => { Object.assign(player, { x, z, air: false, fall: 0, land: 0, slide: 0, climb: false, hold: null, dry: null }); player.y = body.ground(x, z, y ?? worldLand(x, z) + 0.6); if (yaw !== undefined) { player.face = yaw * RAD; view.yaw = Math.PI - yaw * RAD; } view.focus = [x, player.y + EYE, z]; view.now = view.dist; };
 let whole = null; // untuk pemeriksaan: muat seluruh dunia sekarang
 const everything = async () => { for (const n of [...Object.keys(AREAS), ...Object.keys(LINKS)]) { while (busy) await pause(20); if (has(n)) await load(n); } for (const a of Object.values(AREAS)) await brew(a.id); };
 /** Lama tiap tahap pembukaan (ms), untuk diukur di komputer sungguhan: __open.log. */
