@@ -30,7 +30,7 @@ const areas = every.filter((a) => !a.kin), kin = every.filter((a) => a.kin);
 const of = (id) => areas.find((a) => a.id === id), each = (k) => areas.map((a) => v3(a.map[k] ?? MOOD[k])), W = ['x', 'y', 'z', 'w'], f1 = (v) => (+v).toFixed(2);
 const COMMON = `#version 300 es
 precision highp float;precision highp int;precision highp sampler2D;precision highp sampler2DShadow;
-uniform sampler2D uRose,uNoise,uHaze;uniform mat4 uVP;uniform mat4 uSuns[3];uniform vec3 uCast;/* peta bayangan yang terpasang: bulan, bulan, matahari */ uniform vec3 uEye,uRight,uUp,uFwd,uMoon,uSunny,uHero;
+uniform sampler2D uRose,uNoise,uHaze;uniform mat4 uVP;uniform mat4 uSuns[3];uniform vec3 uCast;/* peta bayangan yang terpasang: bulan, bulan, matahari */ uniform vec3 uEye,uRight,uUp,uFwd,uMoon,uSunny,uHero;uniform float uSlim;/* 1 berjalan kaki, lebih kecil saat menunggang: bayangan di tanah lebih besar */
 uniform vec4 uMood;uniform vec3 uZenith,uClouds,uMoonCol,uSunCol;uniform vec2 uAir;/* bintang, kabut */ uniform vec4 uFire[4];uniform float uTime;uniform vec3 uAmb[5],uKey[5];uniform float uPaper;/* 1 = siang: dasar sel terang */
 #define LAMP (1.-.72*uPaper)/* jendela dan lampu meredup di siang hari */
 uniform vec2 uLens;   // tangen setengah sudut pandang x, y
@@ -214,7 +214,7 @@ ${ground(own)}void draw(){
   if(uLook>0){vec3 c=uBase[m]*hue*vT*(.34+.86*max(0.,dot(n,vec3(.42,.80,-.43)))+.13*n.x)*(.45+.55*d)*mix(.55,1.,vL.x)+glow*.35;c/=1.+.45*max(c.r,max(c.g,c.b));c*=1.25;if(uLook==2&&m!=2){float y=p.y/2.;c*=1.-.35*smoothstep(1.5,.5,abs(fract(y+.5)-.5)/rise)*step(.7,n.y);}if(m>=24)m+=4*area;o0=vec4(sqrt(clamp(c,0.,1.8)/1.8),float(m)/255.);o1=vec4(n.x*.5+.5,n.y*.5+.5,enc(packD(dist)));return;} // cahaya siang rata, tanpa kabut dan bayangan
   if(m==8&&gW.x>.05&&uClear<.5)glow+=vec3(.42,.50,.62)*ripple(p.xz)*gW.x*smoothstep(45.,15.,dist);
   vec2 on=lamps(gW.z),sh=vec2(on.x>0.&&dot(n,uMoon)>0.?moonlit(p,normalize(vN)):0.,on.y>0.&&dot(n,uSunny)>0.?sunlit(p,normalize(vN)):0.);
-  vec2 s=uHero.xz-p.xz,ld=normalize(on.x>=on.y?uMoon.xz:uSunny.xz);float al=dot(s,ld),shade=1.-.8*step(0.,al)*smoothstep(.42,.18,length(s-ld*al))*smoothstep(3.6,2.,al)*step(abs(p.y-uHero.y),.7);
+  vec2 s=(uHero.xz-p.xz)*uSlim,ld=normalize(on.x>=on.y?uMoon.xz:uSunny.xz);float al=dot(s,ld),shade=1.-.8*step(0.,al)*smoothstep(.42,.18,length(s-ld*al))*smoothstep(3.6,2.,al)*step(abs(p.y-uHero.y),.7);
   vec3 c=uBase[m]*hue*vT*light(p,n,vL.x,sh*shade,vL.y,m==11?.4:0.)*(m==2?.1+1.3*d*d+.25*d:.22+1.05*d);if(m==11)c*=vec3(.82,1.02,.80);if(m>=24)m+=4*area;
   if(abs(p.y-uHero.y)<.7)c*=1.-.6*exp(-dot(s,s)*4.);
   c=fog(c+glow,p)+shaft(p);c/=max(1.,max(c.r,max(c.g,c.b))/1.8);o0=vec4(sqrt(clamp(c,0.,1.8)/1.8),float(m)/255.);o1=vec4(n.x*.5+.5,n.y*.5+.5,enc(packD(dist)));
@@ -305,7 +305,7 @@ precision highp float;precision highp int;uniform sampler2D uInk,uGlyph,uAtlas;u
 /** Terang rata-rata satu sel (huruf + dasarnya), dihaluskan ke sel tetangganya supaya petaknya tidak terlihat. */
 vec3 body(vec2 p,float pen){vec2 q=p-.5,k=fract(q);ivec2 b=ivec2(floor(q)),hi=textureSize(uInk,0)-1;vec3 c=vec3(0.);for(int i=0;i<4;i++){ivec2 d=ivec2(i&1,i>>1),t=clamp(b+d,ivec2(0),hi);vec4 g=texelFetch(uGlyph,t,0);float w=(d.x==1?k.x:1.-k.x)*(d.y==1?k.y:1.-k.y),full=.30;c+=w*texelFetch(uInk,t,0).rgb*(full*pen+g.b*(1.-full));}return c;}
 vec4 open4(uint v){return vec4(uvec4(v,v>>8,v>>16,v>>24)&255u)/255.;}
-vec3 raw(ivec2 q){vec4 a=open4(texelFetch(uG,clamp(q,ivec2(0),textureSize(uG,0)-1),0).r);return a.rgb*a.rgb*1.8;}
+vec3 raw(ivec2 q){vec4 a=open4(texelFetch(uG,clamp(q,ivec2(0),textureSize(uG,0)-1),0).r);return a.rgb*a.rgb*(int(a.a*255.+.5)==6?.75:1.8);/* bulu binatang di tepi sel tanah: seterang huruf di sebelahnya */}
 /** Jarak titik di tengah sel huruf ini dari tokoh. Langit = jauh sekali. Jarak dikemas seperti dec() di COMMON. */
 float away(ivec2 t){uvec4 u=texelFetch(uG,t*ivec2(${SX},${SY})+ivec2(${SX / 2},${SY / 2}),0);if(open4(u.r).a<.002)return 999.;vec2 v=open4(u.g).ba;float z=exp2((floor(v.x*255.+.5)*256.+floor(v.y*255.+.5))/65535.*log2(421.))-1.;
   vec2 n=((vec2(t)+.5)*uCell.xy-uCell.zw)/uSize*2.-1.;return length(uEye+normalize(uFwd+uRight*n.x*uLens.x+uUp*n.y*uLens.y)*z-uHero);}
@@ -348,7 +348,7 @@ void main(){ivec2 t=ivec2((gl_FragCoord.xy+uCell.zw)/uCell.x*${SX}.);vec4 a=open
 const HERO_VERT = `${COMMON}uniform vec4 uBox;out vec2 vQ;void main(){vec2 c=vec2(float(gl_VertexID&1),float(gl_VertexID>>1))*1.04-.02;vQ=uBox.xy+c*uBox.zw;gl_Position=uVP*vec4(uHero+uRight*vQ.x+uUp*vQ.y,1.);}`;
 const HERO_FRAG = `${COMMON}
 precision highp sampler2DArray;uniform sampler2DArray uFig;uniform sampler2D uAtlas;uniform highp usampler2D uG;uniform vec4 uBox,uView;/* geser grid px, sel px */ uniform vec4 uEnv;/* langit, terkena bulan, terkena matahari, piksel per unit */
-uniform float uFrame,uRange,uLetter;uniform vec3 uTint[16];uniform float uRow[16];in vec2 vQ;out vec4 o;
+uniform float uFrame,uRange,uLetter,uSlack;/* benda yang kurang dari ini di depannya tidak menutupi */uniform vec3 uTint[16];uniform float uRow[16];in vec2 vQ;out vec4 o;
 struct F{int part;float ao;vec3 n;float z;bool on;};
 F fig(vec2 q){F f;vec2 t=(q-uBox.xy)/uBox.zw;ivec3 z=textureSize(uFig,0);ivec2 p=ivec2(floor(t*vec2(z.xy)));if(p.x<0||p.y<0||p.x>=z.x||p.y>=z.y){f.on=false;return f;}ivec4 a=ivec4(texelFetch(uFig,ivec3(p,int(uFrame)),0)*255.+.5);f.on=a.a>0;f.part=a.r>>4;f.ao=float(a.r&15)/15.;vec2 v=vec2(a.gb)/255.*2.-1.;f.n=vec3(v,sqrt(max(0.,1.-dot(v,v))));f.z=(float(a.a-1)/253.*2.-1.)*uRange;return f;}
 void main(){
@@ -357,7 +357,7 @@ void main(){
   if(cov<3)discard;
   vec3 back=-uFwd,p=uHero+uRight*mid.x+uUp*mid.y+back*-s.z;
   // Tertutup benda di depannya?
-  ivec2 g=ivec2((gl_FragCoord.xy+uView.xy)/uView.zw*vec2(${SX}.,${SY}.));if(dec(open4(texelFetch(uG,g,0).g).ba)<length(uHero+uRight*vQ.x+uUp*vQ.y-uEye)-1.1)discard;
+  ivec2 g=ivec2((gl_FragCoord.xy+uView.xy)/uView.zw*vec2(${SX}.,${SY}.));if(dec(open4(texelFetch(uG,g,0).g).ba)<length(uHero+uRight*vQ.x+uUp*vQ.y-uEye)-uSlack)discard;
   vec3 n=normalize(uRight*s.n.x+uUp*s.n.y+back*s.n.z);int row=int(uRow[s.part]);
   vec3 l=light(p,n,max(uEnv.x,.35),uEnv.yz,1.,.15)*1.7+vec3(.46,.47,.52)*(.6+.4*s.n.y)+vec3(.34,.38,.48)*pow(1.-s.n.z,2.);
   vec3 c=uTint[s.part]*l*mix(.2,1.,s.ao*s.ao);if(row==5)for(int i=0;i<2;i++){vec3 q=uFire[i].xyz-p;float r2=dot(q,q);c+=vec3(1.9,.84,.25)*uFire[i].w*pow(max(0.,dot(n,normalize(q/sqrt(r2)+back))),18.)*.8/(1.+r2*.1);}

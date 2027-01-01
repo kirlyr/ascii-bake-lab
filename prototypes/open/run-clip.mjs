@@ -1,10 +1,10 @@
-// Clip lari, lompat, dan lelah untuk bake (dev only). Lari dibuat dari clip jalan: langkah lebih lebar, lutut dan siku lebih menekuk, badan condong,
+// Clip lari, lompat, lelah, dan menunggang untuk bake (dev only). Lari dibuat dari clip jalan: langkah lebih lebar, lutut dan siku lebih menekuk, badan condong,
 // dan ada saat melayang. Lompat dan lelah dibuat dari pose diam.
 import * as THREE from 'three';
 import { poseAt } from '/src/bake/bake.ts';
 
 /** Angin saat lari dan lompat untuk jubah dan rantai. */
-export const windy = (list) => list.map((c) => ({ ...c, wind: { ...c.wind, run: 3.4, jump: 1.6 }, gust: c.gust && { ...c.gust, run: 1 } }));
+export const windy = (list) => list.map((c) => ({ ...c, wind: { ...c.wind, run: 3.4, jump: 1.6, sit: 0.5, ridewalk: 1.5, ridetrot: 3, ridefast: 5.5 }, gust: c.gust && { ...c.gust, run: 1, ridewalk: 0.5, ridetrot: 0.9, ridefast: 1.3 } }));
 /** Memutar tulang di sumbu samping dunia: + = bagian atas condong ke depan, atau anggota yang menggantung ke belakang. */
 function turner(ctx) {
   const X = new THREE.Vector3(1, 0, 0), q = new THREE.Quaternion(), pw = new THREE.Quaternion(), bones = {}; ctx.root.traverse((b) => b.isBone && (bones[b.name] = b));
@@ -40,6 +40,29 @@ function addPoses(ctx, name, poses, seconds) {
 }
 /** climb: 6 gambar, dipilih moves.mjs. jump: 4 gambar (ancang-ancang, naik, turun, mendarat), dipilih moves.mjs. tired: 2 gambar, berulang. */
 export function addMoves(ctx) { addRun(ctx); addPoses(ctx, 'jump', JUMP, 0.8); addPoses(ctx, 'tired', TIRED, 1.4); addPoses(ctx, 'climb', CLIMB, 1.5); }
+
+/** Gerak menunggang, satu putaran = satu putaran langkah binatang (fase 0 = steed.mjs). Panggul naik-turun meredam pantulan; lutut dan tumit mengikuti, telapak tetap di tempatnya.
+ *  lean = badan condong, rock = ayunan badan, n = ayunan per putaran, at = fase puncaknya, rise = panggul lepas dari pelana (m), lift = naik-turunnya, roll = goyang kiri-kanan, arm = ayunan lengan. */
+const RIDES = { sit: { lean: 0.06, rock: 0.025, n: 1, at: 0, rise: 0, lift: 0.004, roll: 0, arm: 0.03, reach: 0, secs: 2.4 }, ridewalk: { lean: 0.1, rock: 0.055, n: 2, at: 0.1, rise: 0, lift: 0.012, roll: 0.07, arm: 0.1, reach: 0.06, secs: 1.02 },
+  ridetrot: { lean: 0.27, rock: 0.07, n: 2, at: 0.1, rise: 0.022, lift: 0.03, roll: 0.03, arm: 0.12, reach: 0.18, secs: 0.72 }, ridefast: { lean: 0.5, rock: 0.13, n: 1, at: 0.97, rise: 0.03, lift: 0.032, roll: 0.02, arm: 0.26, reach: 0.34, secs: 0.56 } };
+export function addRide(ctx) {
+  const AX = { y: new THREE.Vector3(0, 1, 0), z: new THREE.Vector3(0, 0, 1) }, q = new THREE.Quaternion(), pw = new THREE.Quaternion(), bones = [], by = {}; ctx.root.traverse((b) => b.isBone && (bones.push(b), (by[b.name] = b)));
+  const turn = turner(ctx), side = (n, a, ax = 'y') => { const b = by[n]; b.parent.getWorldQuaternion(pw); b.quaternion.premultiply(pw.clone().invert().multiply(q.setFromAxisAngle(AX[ax], a)).multiply(pw)); b.updateMatrixWorld(true); }, KEYS = 16, L2 = 0.86;
+  for (const [name, R] of Object.entries(RIDES)) {
+    const times = [], keys = bones.map(() => [[], []]);
+    for (let i = 0; i <= KEYS; i++) {
+      const w = (i / KEYS) * Math.PI * 2, c = Math.cos((w - R.at * Math.PI * 2) * R.n), late = Math.cos((w - (R.at + 0.14 / R.n) * Math.PI * 2) * R.n), s1 = Math.sin(w), up = R.rise - R.lift * c;
+      poseAt(ctx, 'idle', 0); times.push((i / KEYS) * R.secs);
+      const lean = R.lean + R.rock * late; turn('pelvis', lean * 0.25); turn('spine_01', lean * 0.35); turn('spine_02', lean * 0.25 + R.rock * 0.3 * c); turn('spine_03', lean * 0.15); turn('neck_01', -lean * 0.72 - R.rock * 0.25 * c);
+      side('spine_01', R.roll * s1, 'z'); side('spine_03', -R.roll * 0.9 * s1, 'z'); side('spine_02', R.roll * 0.8 * Math.cos(w));
+      const D = Math.min(L2 * 0.992, L2 * Math.cos(0.4) + up), bend = 2 * Math.acos(D / L2), pel = lean * 0.25;
+      for (const [s, x] of [['l', 1], ['r', -1]]) { turn('thigh_' + s, -0.72 - pel - (bend - 0.8) / 2); side('thigh_' + s, x * 0.5); turn('calf_' + s, bend); turn('foot_' + s, -0.15 - (bend - 0.8) * 0.5 - R.lean * 0.25); }
+      turn('upperarm_l', -0.45 - R.reach + R.arm * 0.6 * late); turn('lowerarm_l', -0.7 + R.reach * 0.7 - R.arm * late); turn('upperarm_r', R.reach * 0.5 - lean * 0.5 + R.arm * late); turn('lowerarm_r', -R.reach * 0.7 - R.arm * 0.7 * c); side('upperarm_r', -R.reach * 0.35, 'z');
+      bones.forEach((b, n) => { const at = b.position.clone(); if (b.name === 'pelvis') { b.parent.getWorldQuaternion(pw); at.add(new THREE.Vector3(0, up, 0).applyQuaternion(pw.invert())); } keys[n][0].push(...b.quaternion.toArray()); keys[n][1].push(...at.toArray()); });
+    }
+    ctx.animations.push(new THREE.AnimationClip(name, R.secs, bones.flatMap((b, n) => [new THREE.QuaternionKeyframeTrack(`${b.name}.quaternion`, times, keys[n][0]), new THREE.VectorKeyframeTrack(`${b.name}.position`, times, keys[n][1])])));
+  }
+}
 
 export function addRun(ctx) {
   const src = poseAt(ctx, 'walk', 0), N = 24, D = src.duration, OUT = D * 0.62, bones = []; ctx.root.traverse((b) => b.isBone && bones.push(b));

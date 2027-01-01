@@ -15,5 +15,5 @@ export function land(x, z) {
   if (lake < 1.7) y += (Math.max(WATER + 0.5, Math.min(y, -1.2)) - y) * smooth(1.7, 1.15, lake) * smooth(0.98, 1.1, lake);
   return y;
 }
-export default { title: 'The Glass Nave', edge: 158, land, start: { x: 0, z: 152, yaw: 180, pitch: -1 }, moon: [0.13, 0.66, -0.74], weather: 'none', places: [['aula', 0, -5], ['pintu selatan', 0, 118], ['gerbang barat', -70, 82], ['gerbang timur', 70, 82], ['balkon barat', -47, 60], ['balkon timur', 47, 60], ['puncak tangga', 74, -82], ['cincin batu', 99, 14], ['kemah', -108, 88]], dust: true, shaft: true,
+export default { title: 'The Glass Nave', edge: 158, land, start: { x: 0, z: 152, yaw: 180, pitch: -1 }, moon: [0.13, 0.66, -0.74], weather: 'none', indoors: [[-66, -12, 66, 104], [-12, 104, 12, 128]], places: [['aula', 0, -5], ['pintu selatan', 0, 118], ['gerbang barat', -70, 82], ['gerbang timur', 70, 82], ['balkon barat', -47, 60], ['balkon timur', 47, 60], ['puncak tangga', 74, -82], ['cincin batu', 99, 14], ['kemah', -108, 88]], dust: true, shaft: true,
   creatures: [{ kind: 'dove', n: 9, ground: [5, 131, 4.5], perches: [[-20, 140, 18.6], [20, 140, 18.6], [-24, 144, 5], [24, 144, 5], [-30, 145, 19], [30, 145, 19], [-32, 141, 24], [32, 141, 24], [26, 135, 43], [-26, 131, 43]] }, { kind: 'dove', n: 6, big: 1.3, circle: [0, 72, 15, 9] }] };

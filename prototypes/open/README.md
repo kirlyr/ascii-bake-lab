@@ -28,7 +28,12 @@ Lari, lompat, dan lelah menyusul (`.layer` dibelah `split.mjs` saat dikemas; sam
 diunduh oleh `approach()` di main.mjs saat hampir terlihat. Dalam pemeriksaan, `await __open.whole` memuat seluruh dunia.
 
 ## Gerakan
-`moves.mjs` = tenaga (`LAST` detik lari, `REST` detik pulih), lompat (Space), dan pilihan clip; periksa dengan `node prototypes/open/moves.check.mjs`. Kolam beku di wilayah salju (`ICE`, `icy` di `world.mjs`, gambarnya `ice()` di `shaders.mjs`) licin lewat `skate`. Clip `run`, `jump`, `tired`, dan `climb` dibuat di
+Binatang roh (`ride.mjs` = memanggil, menunggang, turun; `steed.mjs` = bentuk yang disusun ulang tiap gambar dari titik sendi; gambar dan warnanya di `creatures.mjs`): R atau tombol "Call your spirit"
+memanggil dan melepas. Panggilan pertama 6 detik, berikutnya 2,5 detik, dan 1 detik di udara (jatuh lebih dari 3 unit). Jenisnya (rusa hitam atau unicorn) acak sekali lalu disimpan di `vastholm-spirit`; kotak "Spirit" hanya untuk uji.
+Roh tidak masuk ke `indoors: [[x0, z0, x1, z1]]` di peta, di bawah atap lebar, di titian sempit, dan di celah yang hanya muat untuk tokoh: ia bubar dan tokoh turun sendiri. Gerak penunggang di-bake ke `wear/ride/`:
+`node prototypes/gate/layer-cli.mjs all open ride`, lalu sekali lagi dengan `female`; diunduh paling akhir. Periksa: `node prototypes/open/ride.check.mjs`.
+
+`moves.mjs` = tenaga (`LAST` detik lari, `REST` detik pulih), lompat (Space), dan pilihan clip; periksa dengan `node prototypes/open/moves.check.mjs`. Kolam beku di wilayah salju (`ICE`, `icy` di `world.mjs`, gambarnya `ice()` di `shaders.mjs`) licin lewat `skate`; roh tunggangan tidak tergelincir. Clip `run`, `jump`, `tired`, dan `climb` dibuat di
 `run-clip.mjs` lalu ikut di-bake ke tiap item. 
 
 `travel()` = tokoh bergerak dengan gravitasi: melompati pagar, meraih tepi benda yang paling tinggi 3 unit di atas pijakannya (`HIGH`; atap rumah = lewat peti atau tong) dengan clip `climb`, jatuh dari tepi setinggi apa pun tanpa cedera,

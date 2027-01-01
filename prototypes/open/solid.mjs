@@ -18,8 +18,8 @@ export function solids(land, at, past) {
   /** Lantai tertinggi yang bisa diinjak dari ketinggian kaki y. */
   const ground = (x, z, y) => { let g = land(x, z); for (const b of near(x, z)) { if (b.open) continue; const k = cut(b, [x, 0, z], UP, 0.02); if (k && Math.abs(b.r[3 + k[2]]) > 0.6 /* sisi curam bukan lantai */ && k[1] - 0.02 > g && k[1] - 0.02 <= y + STEP) g = k[1] - 0.02; } return g; };
   const wall = (x, z, y) => near(x, z).some((b) => { if (b.open) return Math.abs(z - b.c[2]) < b.h[2] + RAD && Math.abs(x) < b.h[0] && y < 60; const k = cut(b, [x, 0, z], UP, RAD); return k && k[0] < y + BODY && k[1] - RAD > y + STEP && k[1] - k[0] > 0.05; });
-  /** Ada atap di atas titik ini? */
-  const covered = (x, z, y) => near(x, z).some((b) => { if (b.open || b.ghost) return false; const k = cut(b, [x, 0, z], UP, 0); return k && k[1] > y + 0.4; });
+  /** Ada atap di atas titik ini, paling tinggi `high` unit di atas kaki? */
+  const covered = (x, z, y, high = 1e9) => near(x, z).some((b) => { if (b.open || b.ghost) return false; const k = cut(b, [x, 0, z], UP, 0); return k && k[1] > y + 0.4 && k[0] < y + high; });
   const walkable = (x, z, y, from) => {
     const map = at(x, z); if (past(x, z) > 0 && past(x, z) > past(from.x, from.z)) return false; const g = ground(x, z, y); if ((wall(x, z, y) || wall(x, z, g)) && !wall(from.x, from.z, y)) return false; // diperiksa juga di tinggi pijakan baru
     const d = Math.hypot(x - from.x, z - from.z), was = ground(from.x, from.z, y); return y - g < (map.drop ?? 3) && (Math.abs(g - land(x, z)) + Math.abs(was - land(from.x, from.z)) < 0.01 ? Math.abs(g - was) <= d * 1.15 + 1e-4 : g - was < STEP + 0.05) && !(g < (map.water ?? -1e9) - 0.75 && g < was);
