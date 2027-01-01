@@ -1,24 +1,28 @@
-// Percobaan ?grass=1: rumput goresan seperti Castle Gate, tumbuh di tanah yang bahannya rumput, rebah saat diinjak lalu tegak lagi seperti pegas.
+// Percobaan ?grass=1 (helai tipis seperti Castle Gate) dan ?grass=2 (goresan pendek tebal yang searah, warna rata, bunga kecil dari huruf): tumbuh di tanah yang bahannya rumput, rebah saat diinjak lalu tegak lagi seperti pegas.
 // Digambar di layar setelah huruf. Warna dan cahaya tiap helai dibaca dari gambar kecil di titik tumbuhnya, jadi bayangan dan kabut ikut tanpa dihitung ulang.
 const PRINTS = 24, BLADES = 110;
 export const meadowShaders = ({ COMMON }, SX, SY) => [`${COMMON}
-layout(location=0) in vec4 aT;layout(location=1) in vec4 aW;/* area, bahan, kemiringan x z */ uniform highp usampler2D uG;uniform vec4 uView;uniform vec2 uRes;uniform float uSide;uniform vec3 uTrod[${PRINTS}];/* x, z, seberapa rebah */ out vec3 vC;out float vD;out vec2 vX;/* letak melintang, tebal dalam piksel */
+layout(location=0) in vec4 aT;layout(location=1) in vec4 aW;/* area, bahan, kemiringan x z */ uniform highp usampler2D uG;uniform vec4 uView;uniform vec2 uRes;uniform float uSide,uStyle;uniform vec3 uTrod[${PRINTS}];/* x, z, seberapa rebah */ out vec3 vC;out float vD;flat out vec2 vG;/* huruf bunga, atau -1 */ out vec2 vU;out vec2 vX;/* letak melintang, tebal dalam piksel */
 void main(){
   gl_Position=vec4(0.,0.,-9.,1.);vC=vec3(0.);vD=0.;int b=gl_VertexID/9,k=gl_VertexID%9;float id=float(b),h=h21(aT.xz*7.+id*1.37),h2=h21(aT.zx*5.+id*2.11),h3=h21(aT.xz*3.+id*.73);
   vec3 p=aT.xyz;vec2 o=(vec2(h,h2)-.5)*1.9;p.xz+=o;p.y+=dot(o,aW.zw);float dist=length(p-uEye);if(dist>52.||id/${BLADES}.>clamp(15./dist,.12,1.)||(dot(p-uHero,uFwd)<0.?1.:-1.)!=uSide)return;
   vec4 c=uVP*vec4(p,1.);if(c.w<.4)return;vec2 n=c.xy/c.w;if(abs(n.x)>1.15||n.y>1.||n.y<-1.6)return;
   bool inside=abs(n.x)<1.&&n.y>-1.;ivec2 q=clamp(ivec2(((n*.5+.5)*uRes+uView.xy)/uView.zw*vec2(${SX}.,${SY}.)),ivec2(0),textureSize(uG,0)-1);uvec2 u=texelFetch(uG,q,0).rg;vec4 a=open4(u.r);
   if(int(a.a*255.+.5)!=11||(inside&&abs(dec(open4(u.g).ba)-dist)>.7+.06*dist))return;
+  vG=vec2(-1.);vU=vec2(0.);bool stub=uStyle>1.5,bloom=stub&&b<1&&h3>.55&&vn(aT.xz*.21+3.)>.5;if(stub&&(b>=100||k>5))return;
   float s=k==0||k==1||k==4?0.:k==8?1.:.5,side=k==0||k==2||k==3||k==6?-1.:k==8?0.:1.,len=mix(.42,.95,h3)*(.65+.7*vn(p.xz*.5))*mix(.25,1.,smoothstep(2.5,7.,dist));
   float g=h*40.,gust=(vn(p.xz*.35-vec2(uTime*.55,uTime*.15))-.35)*(.5+.5*gW.x)+sin(uTime*1.5+h*6.+p.x*.8)*.03;vec2 lean=vec2(cos(g),sin(g))*mix(.15,.75,h2)+vec2(gust,gust*.35)*.8;
+  if(stub){s=k==0||k==1||k==4?0.:1.;side=k==0||k==2||k==3?-1.:1.;float f=vn(p.xz*.10+7.)*8.+vn(p.xz*.35)*.9;len=mix(.32,.46,h3)*max(1.,dist/22.)*mix(.5,1.,smoothstep(2.5,6.,dist));lean=vec2(cos(f),sin(f))*.36+(vec2(h,h2)-.5)*.30+vec2(gust,gust*.35)*.7;}
   float down=0.;if(length(p.xz-uHero.xz)<15.){vec2 push=vec2(0.);for(int i=0;i<${PRINTS};i++){vec2 d=p.xz-uTrod[i].xy;float r=length(d),w=uTrod[i].z*smoothstep(1.05,.2,r);push+=d/(r+.05)*w;down=max(down,abs(w));}float l=length(push);if(l>1.)push/=l;lean=mix(lean,push*1.25,min(1.,down*1.1));}
   float bend=length(lean),up=sqrt(max(.03,1.-min(.97,bend*bend*.55)));p.xz+=lean*len*(s*.35+s*s*.65);p.y+=len*s*mix(up,.10,clamp(down,0.,1.));
   float px=dist*uLens.y*2./uRes.y,w=max(.018,px*1.3)*(1.-.6*s);vec3 at=p;vX=vec2(side*(w/px+1.2)*.5,k==8?0.:w/px*.5);p+=uRight*side*(w+1.2*px)*.5;
   vec3 base=a.rgb*a.rgb*1.8;base=pow(base/(1.+.25*base),vec3(.92));float pale=step(.9,h3)*.5+smoothstep(.62,.8,vn(aT.xz*.55+11.))*.35;
-  vC=base*mix(vec3(.9,1.05,.9),vec3(1.05,1.,.8),h2)*mix(.5,mix(1.9,1.6,uPaper),s)*(.62+.75*h*h2+.3*h3)*mix(1.,1.45,uPaper)*(1.-.35*clamp(down,0.,1.)*(1.-s));vC=mix(vC,vec3(dot(vC,vec3(.33)))*1.35,pale*s);vC=min(mix(vC,base*1.05*mix(1.,1.3,uPaper),.65*smoothstep(9.,40.,dist)),vec3(1.));
+  vC=base*mix(vec3(.9,1.05,.9),vec3(1.05,1.,.8),h2)*mix(.5,mix(1.9,1.6,uPaper),s)*(.62+.75*h*h2+.3*h3)*mix(1.,1.45,uPaper)*(1.-.35*clamp(down,0.,1.)*(1.-s));vC=mix(vC,vec3(dot(vC,vec3(.33)))*1.35,pale*s);if(stub){w=max(.026,px*1.8);if(k<6)p=at+uRight*side*(w+1.2*px)*.5;vX=vec2(side*(w/px+1.2)*.5,w/px*.5);float tone=floor(h*4.)/3.;vC=base*mix(vec3(.88,1.04,.92),vec3(1.05,.98,1.02),vn(aT.xz*.3))*mix(.66,mix(1.5,1.35,uPaper),tone*tone*.6+tone*.4)*mix(1.,1.15,uPaper)*(1.-.3*clamp(down,0.,1.));
+    if(bloom){float z=max(.20,px*9.);vec3 top=aT.xyz+vec3(o.x,dot(o,aW.zw)+.52*(1.-.8*clamp(down,0.,1.)),o.y);at=top;vU=vec2(side*.5+.5,s);p=top+uRight*side*z*.5+uUp*(s-.5)*z*1.6;vG=h2>.5?vec2(10.,5.):vec2(17.,4.);vC=mix(vec3(.80,.84,.86),base*3.,.25);}}
+  vC=min(mix(vC,base*1.05*mix(1.,1.3,uPaper),.65*(stub?.55:1.)*(vG.x<0.?1.:.0)*smoothstep(9.,40.,dist)),vec3(1.));
   vD=length(at-uEye);gl_Position=uVP*vec4(p,1.);
-}`.replace('void main(){\n  gl_Position', 'vec4 open4(uint v);float dec(vec2 v);\nvoid main(){gW=areas(aT.xz);\n  gl_Position'), `${COMMON}uniform highp usampler2D uG;uniform vec4 uView;in vec3 vC;in float vD;in vec2 vX;out vec4 o;
-void main(){ivec2 g=ivec2((gl_FragCoord.xy+uView.xy)/uView.zw*vec2(${SX}.,${SY}.));if(dec(open4(texelFetch(uG,g,0).g).ba)<vD-.45)discard;float a=clamp(vX.y+.5-abs(vX.x),0.,1.)*min(1.,vX.y*2.);o=vec4(vC*a,a);}`];
+}`.replace('void main(){\n  gl_Position', 'vec4 open4(uint v);float dec(vec2 v);\nvoid main(){gW=areas(aT.xz);\n  gl_Position'), `${COMMON}uniform highp usampler2D uG;uniform vec4 uView;in vec3 vC;in float vD;in vec2 vX;in vec2 vU;flat in vec2 vG;uniform sampler2D uAtlas;out vec4 o;
+void main(){ivec2 g=ivec2((gl_FragCoord.xy+uView.xy)/uView.zw*vec2(${SX}.,${SY}.));if(dec(open4(texelFetch(uG,g,0).g).ba)<vD-.45)discard;if(vG.x>=0.){float k=texture(uAtlas,vec2(vG.x+vU.x,vG.y+1.-vU.y)/vec2(32.,16.)).r;o=vec4(vC*k,k);return;}float a=clamp(vX.y+.5-abs(vX.x),0.,1.)*min(1.,vX.y*2.);o=vec4(vC*a,a);}`];
 
 /** Jejak kaki: tiap jejak punya pegas sendiri. Diinjak = rebah penuh, ditinggal = tegak lagi pelan dengan sedikit ayunan. */
 export function trod() {
