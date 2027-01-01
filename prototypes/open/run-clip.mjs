@@ -18,6 +18,15 @@ const JUMP = [
   { lean: 0.55, head: -0.35, l: [-1.1, 1.75, -0.65], r: [-0.75, 1.6, -0.85], armL: [0.1, -0.7], armR: [0.25, 0], down: 0.27 }, // mendarat
 ];
 const TIRED = [0, 1].map((k) => ({ lean: 0.62 + 0.1 * k, head: -0.1 + 0.12 * k, l: [-0.4, 0.7, -0.3], r: [-0.4, 0.7, -0.3], armL: [-0.35, -0.35], armR: [-0.2 + 0.05 * k, 0], down: 0.055 + 0.012 * k })); // terengah: tarik dan buang napas
+// Memanjat: dua gambar merayap di tebing (kiri dan kanan bergantian), lalu meraih tepi, menarik badan, menekan dengan dua tangan, dan satu kaki naik.
+const CRAWL = { lean: 0.55, head: -0.55, l: [-1.45, 1.75, -0.2], r: [-0.25, 0.55, 0.2], armL: [-1.5, -0.35], armR: [-2.45, -0.2], down: 0.02 };
+const CLIMB = [
+  CRAWL, { ...CRAWL, l: CRAWL.r, r: CRAWL.l, armL: CRAWL.armR, armR: CRAWL.armL },
+  { lean: 0.05, head: -0.35, l: [-0.45, 0.95, 0.5], r: [0.05, 0.45, 0.6], armL: [-2.5, -0.35], armR: [-2.4, -0.35], down: 0 },
+  { lean: 0.35, head: -0.35, l: [-0.95, 1.6, 0.3], r: [0.05, 0.6, 0.6], armL: [-1.35, -1.25], armR: [-1.3, -1.2], down: 0 },
+  { lean: 0.75, head: -0.55, l: [-1.75, 2, -0.1], r: [0.15, 0.35, 0.6], armL: [-0.35, -0.3], armR: [-0.3, -0.3], down: 0 },
+  { lean: 0.8, head: -0.5, l: [-1.6, 1.9, -0.35], r: [-0.55, 1.35, 0.1], armL: [-0.55, -0.25], armR: [-0.5, -0.25], down: 0.2 },
+];
 function addPoses(ctx, name, poses, seconds) {
   const bones = [], turn = turner(ctx), pw = new THREE.Quaternion(), times = [], keys = []; ctx.root.traverse((b) => b.isBone && bones.push(b)); bones.forEach(() => keys.push([[], []]));
   [...poses, poses[0]].forEach((p, i) => {
@@ -29,8 +38,8 @@ function addPoses(ctx, name, poses, seconds) {
   });
   ctx.animations.push(new THREE.AnimationClip(name, seconds, bones.flatMap((b, k) => [new THREE.QuaternionKeyframeTrack(`${b.name}.quaternion`, times, keys[k][0]), new THREE.VectorKeyframeTrack(`${b.name}.position`, times, keys[k][1])])));
 }
-/** jump: 4 gambar (ancang-ancang, naik, turun, mendarat), dipilih moves.mjs. tired: 2 gambar, berulang. */
-export function addMoves(ctx) { addRun(ctx); addPoses(ctx, 'jump', JUMP, 0.8); addPoses(ctx, 'tired', TIRED, 1.4); }
+/** climb: 6 gambar, dipilih moves.mjs. jump: 4 gambar (ancang-ancang, naik, turun, mendarat), dipilih moves.mjs. tired: 2 gambar, berulang. */
+export function addMoves(ctx) { addRun(ctx); addPoses(ctx, 'jump', JUMP, 0.8); addPoses(ctx, 'tired', TIRED, 1.4); addPoses(ctx, 'climb', CLIMB, 1.5); }
 
 export function addRun(ctx) {
   const src = poseAt(ctx, 'walk', 0), N = 24, D = src.duration, OUT = D * 0.62, bones = []; ctx.root.traverse((b) => b.isBone && bones.push(b));

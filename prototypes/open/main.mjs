@@ -11,7 +11,7 @@ import { creatureShaders, mountCreatures } from './creatures.mjs';
 import { mountSurvey } from './survey.mjs';
 import { mountSound } from './sound.mjs';
 import { mountPicker } from './hero-picker.mjs';
-import { breathe, drop, jump, leap, travel } from './moves.mjs';
+import { breathe, drop, grip, jump, leap, travel } from './moves.mjs';
 import { effectShaders, loadWorn, mountEffects } from './wardrobe.mjs';
 import { AREAS, FADE, KIN, LIMIT, LINKS, MAIN, placeAt, rim, road, weights, worldLand } from './world.mjs';
 import { STILL, light, localTime, worldTime } from './hours.mjs';
@@ -217,7 +217,7 @@ function update(dt) {
     view.idle += dt; const off = wrap(Math.atan2(dx, -dz) - view.yaw); if (view.idle > 1.4 && Math.abs(off) < (calm ? 0.9 : 2)) view.yaw += off * dt * (run ? 0.85 : 0.5) * (calm ? 0.45 : 1) * smooth(1.4, 3, view.idle);
   }
   drop(player, body.ground(player.x, player.z, player.y), dt, (y) => body.wall(player.x, player.z, y));
-  const k = leap(player, on), gait = k >= 0 ? 'jump' : (!on || went / dt < 0.4) && player.tired ? 'tired' : !on || went / dt < 0.4 ? 'idle' : player.speed > 5 ? 'run' : 'walk'; if (gait !== player.gait) { player.gait = gait; player.phase = 0; }
+  const held = grip(player), k = held >= 0 ? held : leap(player, on), gait = held >= 0 ? 'climb' : k >= 0 ? 'jump' : (!on || went / dt < 0.4) && player.tired ? 'tired' : !on || went / dt < 0.4 ? 'idle' : player.speed > 5 ? 'run' : 'walk'; if (gait !== player.gait) { player.gait = gait; player.phase = 0; }
   if (k >= 0) player.phase = k; else { const { clip, as } = hero.pick(gait); player.phase += dt * clip.fps * (as === 'walk' ? clamp(player.speed / WALK, 0.5, gait === 'run' ? 2 : 1.1) : 1); }
   creatures?.update(dt, player);
 }
@@ -285,7 +285,7 @@ function render() {
   bind(3, null); bind(5, null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); bind(6, target.ink[on]); bind(7, target.glyph[on]); { const u = use(progs.screen); gl.uniform4f(u.uCell, cw, ch, fx, fy); gl.drawArrays(gl.TRIANGLES, 0, 3); }
   }
   // Tokoh
-  const shot = view.shot, ahead = shot && dot([player.x - view.eye[0], 0, player.z - view.eye[2]], a.f), part = shot?.frame, { sheet, clip } = part === undefined ? hero.pick(player.gait) : { sheet: hero.enter }, H0 = sheet.header, look = Math.atan2(view.eye[0] - player.x, view.eye[2] - player.z), v = ((Math.round((look - player.face) / (TAU / 16)) % 16) + 16) % 16, frame = part ?? clip.start + v * clip.count + (Math.floor(reduced && player.gait !== 'jump' ? 0 : player.phase) % clip.count);
+  const shot = view.shot, ahead = shot && dot([player.x - view.eye[0], 0, player.z - view.eye[2]], a.f), part = shot?.frame, { sheet, clip } = part === undefined ? hero.pick(player.gait) : { sheet: hero.enter }, H0 = sheet.header, look = Math.atan2(view.eye[0] - player.x, view.eye[2] - player.z), v = ((Math.round((look - player.face) / (TAU / 16)) % 16) + 16) % 16, frame = part ?? clip.start + v * clip.count + (Math.floor(reduced && player.gait !== 'jump' && player.gait !== 'climb' ? 0 : player.phase) % clip.count);
   gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); const ppu = fl / (shot ? Math.max(0.3, ahead) : Math.max(1, view.now)); let letter = 0.024; if (shot) while (letter * ppu > 9 * dpr) letter /= 1.25; while (letter * ppu < 4.6 * Math.min(dpr, 1.5)) letter *= 1.25;
   const top = [player.x, player.y + 1.8, player.z], clear = (d) => (body.reach(top, d, 120) > 119 ? 1 : 0), open = air.a > 0 ? clear(SUNWARD) : 0, day = air.b > 0 ? clear(SUNWARD) : 0, roof = body.reach(top, [0, 1, 0], 90) > 89 ? 1 : 0.4; hero.moon = mix(hero.moon ?? open, open, 0.08); hero.sun = mix(hero.sun ?? day, day, 0.08); hero.sky = mix(hero.sky ?? roof, roof, 0.08);
   const figure = () => {

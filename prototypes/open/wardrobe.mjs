@@ -53,7 +53,7 @@ async function sheetOf(gl, { header, data, spots }) {
   for (let f = 0; f < frames; f += some) { const n = Math.min(some, frames - f); hold(); gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, f, w, h, n, gl.RGBA, gl.UNSIGNED_BYTE, data, f * w * h * 4); await new Promise((k) => setTimeout(k, 16)); }
   return { header, tex, spots };
 }
-const INSTEAD = { run: 'walk', jump: 'idle', tired: 'idle' }; // dipakai selama gerakan aslinya masih diunduh
+const INSTEAD = { run: 'walk', jump: 'idle', tired: 'idle', climb: 'jump' }; // dipakai selama gerakan aslinya masih diunduh
 async function dress(gl, lo, opening) {
   const { file } = lo, keys = activeLayers(file, lo.equip), effects = [], weapon = lo.equip.weapon;
   const add = (def, key, level, only, edge, rate, lift) => effects.push({ def, lv: LEVEL[level ?? 2], rate, lift, carry: 0, job: { layer: keys.indexOf(key), only: only ?? null, edge } });

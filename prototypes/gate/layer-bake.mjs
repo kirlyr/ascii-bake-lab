@@ -12,7 +12,7 @@ import { addStride, breeze, settle, AFTER, FPS, LOOP, T0 } from '../open/stride-
 const status = document.getElementById('status'), query = new URLSearchParams(location.search), OPEN = query.has('open'), ENTER = query.has('enter');
 const SCALE = 1.3, PPM = OPEN ? 58 : 84, PITCH = OPEN ? 0.25 : Math.atan2(15, 22), RANGE = 1.5; // unit dunia per meter, piksel per meter, rentang depth (m)
 const RECT = { l: -1.8, r: 1.8, b: OPEN ? -0.6 : -0.8, t: 2.6 }, W = Math.round((RECT.r - RECT.l) * PPM), H = Math.round((RECT.t - RECT.b) * PPM);
-const CLIPS = ENTER ? { enter: LOOP + AFTER } : OPEN ? { idle: 4, walk: 8, run: 8, jump: 4, tired: 2 } : { idle: 6, walk: 8 }, VIEWS = ENTER ? [180] : Array.from({ length: OPEN ? 16 : 8 }, (_, i, n = OPEN ? 22.5 : 45) => i * n);
+const CLIPS = ENTER ? { enter: LOOP + AFTER } : OPEN ? { idle: 4, walk: 8, run: 8, jump: 4, tired: 2, climb: 6 } : { idle: 6, walk: 8 }, VIEWS = ENTER ? [180] : Array.from({ length: OPEN ? 16 : 8 }, (_, i, n = OPEN ? 22.5 : 45) => i * n);
 
 const VERT = `#include <common>
 #include <skinning_pars_vertex>

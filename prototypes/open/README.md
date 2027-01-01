@@ -24,10 +24,10 @@ Lari, lompat, dan lelah menyusul (`.layer` dibelah `split.mjs` saat dikemas; sam
 diunduh oleh `approach()` di main.mjs saat hampir terlihat. Dalam pemeriksaan, `await __open.whole` memuat seluruh dunia.
 
 ## Gerakan
-`moves.mjs` = tenaga (`LAST` detik lari, `REST` detik pulih), lompat (Space), dan pilihan clip; periksa dengan `node prototypes/open/moves.check.mjs`. Clip `run`, `jump`, dan `tired` dibuat di
+`moves.mjs` = tenaga (`LAST` detik lari, `REST` detik pulih), lompat (Space), dan pilihan clip; periksa dengan `node prototypes/open/moves.check.mjs`. Clip `run`, `jump`, `tired`, dan `climb` dibuat di
 `run-clip.mjs` lalu ikut di-bake ke tiap item. 
 
-`travel()` = tokoh bergerak dengan gravitasi: melompati pagar, meraih tepi benda sampai ±4,3 di atas tanah (`ARM`), jatuh dari tepi setinggi apa pun tanpa cedera,
+`travel()` = tokoh bergerak dengan gravitasi: melompati pagar, meraih tepi benda yang paling tinggi 3 unit di atas pijakannya (`HIGH`; atap rumah = lewat peti atau tong) dengan clip `climb`, jatuh dari tepi setinggi apa pun tanpa cedera,
 memanjat lereng lebih curam dari `STEEP` dengan tenaga, dan meluncur di sana kalau diam atau lelah. Air dalam mengembalikan tokoh ke pijakan kering terakhir. Aturannya
 `bold` di `solid.mjs`; hewan, blueprint, dan cek jangkauan tetap memakai `walkable` (jalan kaki biasa). Atap yang bisa diinjak perlu kotak padat miring (`L.slab` di `rain-kit.mjs`).
 "Walk ×6" tidak memakai tenaga.
