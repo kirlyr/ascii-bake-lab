@@ -15,7 +15,7 @@ export interface FlailSpec {
   /** hambatan udara per detik (default 1,2). */
   drag?: number;
   /** clip → kecepatan maju model (m/s), angin semu seperti di Cloth. */
-  wind?: Record<string, number>;
+  wind?: Record<string, number | ((t: number) => number)>;
   /** kapsul tabrakan: dua tulang + radius (m). */
   colliders: { from: string; to: string; radius: number }[];
 }
@@ -92,9 +92,10 @@ export class Flail {
     const D = clip.duration;
     const steps = Math.max(1, Math.round(D / DT));
     const dt = D / steps;
-    const wind = this.spec.wind?.[clipName] ?? 0;
+    const gale = this.spec.wind?.[clipName] ?? 0;
+    let wind = typeof gale === 'number' ? gale : gale(0);
     const drag = this.spec.drag ?? 1.2;
-    const WARMUP = Math.max(2, Math.ceil(SETTLE / D));
+    const WARMUP = typeof gale === 'function' ? 0 : Math.max(2, Math.ceil(SETTLE / D));
     const n = this.spec.links + 1; // titik tali: 0 = ujung gagang, n-1 = pangkal bola
     pose(0);
     const mw = this.chain.matrixWorld;
@@ -113,6 +114,7 @@ export class Flail {
 
     for (let s = 0; s < steps * (WARMUP + 1); s++) {
       const cycle = Math.floor(s / steps);
+      if (typeof gale !== 'number') wind = gale((s % steps) * dt);
       pose((s % steps) * dt);
       const a = anchor();
       this.bones.forEach(([f, t], k) => (f.getWorldPosition(caps[k][0]), t.getWorldPosition(caps[k][1])));
@@ -156,7 +158,7 @@ export class Flail {
     const first = samples[0];
     samples.forEach((sm, k) => {
       const f = 1 - k / samples.length;
-      for (let i = 3; i < sm.length; i++) sm[i] += (x[i] - first[i]) * f;
+      if (typeof gale === 'number') for (let i = 3; i < sm.length; i++) sm[i] += (x[i] - first[i]) * f;
     });
     return { samples, duration: D };
   }

@@ -30,7 +30,9 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 #breath{position:fixed;left:50%;bottom:56px;transform:translateX(-50%);text-align:center;color:var(--muted);text-shadow:0 1px 6px #000;pointer-events:none}#breath[hidden]{display:none}#breath i{display:block;width:180px;height:4px;margin-top:4px;background:var(--line)}#level{display:block;height:100%;background:var(--gold)}#breath.tired{color:#e0795a}#breath.tired #level{background:#e0795a}
 #loading{position:fixed;inset:0;z-index:3;background:#050506;transition:opacity .8s}
 #loading.done{opacity:0;pointer-events:none}
-#loading img{width:100%;height:100%;object-fit:cover;opacity:.55}#loading.failed img,#loading.failed i{display:none}
+#loading span{position:absolute;inset:0;opacity:0;transition:opacity 1.2s}#loading span.on{opacity:1}#loading canvas{position:absolute;inset:0;width:100%;height:100%}#loading.failed span,#loading.failed i{display:none}#loading span:after{content:"";position:absolute;inset:0;background:linear-gradient(#050506b3,transparent 90px),linear-gradient(0deg,#050506cc,transparent 110px)}
+body>*:not(#stage):not(#loading):not(#skip){transition:opacity .8s}.opening body>*:not(#stage):not(#loading):not(#skip){opacity:0!important;pointer-events:none}
+#skip{position:fixed;right:24px;bottom:20px;margin:0;color:var(--muted);text-shadow:0 1px 6px #000;opacity:0;transition:opacity .6s;pointer-events:none}.opening #skip{opacity:1;transition-delay:1.5s}
 #loading div{position:absolute;left:50%;bottom:72px;transform:translateX(-50%);width:min(420px,calc(100% - 48px));text-align:center;text-shadow:0 1px 6px #000}#news{margin:0;font:600 18px/1.4 Cinzel,Georgia,serif}#loading i{display:block;height:2px;margin-top:12px;background:var(--line)}#level0{display:block;width:0;height:100%;background:var(--gold);transition:width .3s}
 #stick{position:fixed;left:0;top:0;pointer-events:none}#stick[hidden]{display:none}
 #stick:before,#knob{content:"";position:absolute;border-radius:50%;border:1px solid var(--gold)}#stick:before{left:-60px;top:-60px;width:120px;height:120px;opacity:.55;background:#14131266}#knob{left:-24px;top:-24px;width:48px;height:48px;background:#d4a64acc}
@@ -49,6 +51,7 @@ button:focus-visible{outline:2px solid var(--gold);outline-offset:2px}
 <button id="time" aria-pressed="false" title="Switch between the world's own 20-minute day and the time where you are (T)">Time: 20-minute day</button>
 <button id="pace" aria-pressed="false" title="Test speed">Walk ×6</button>
 <header><h1 id="place" aria-live="polite">Rainhold</h1></header>
-<div id="loading"><img src="./arrival.webp" alt=""><div><p id="news">Rainhold is coming into view…</p><i aria-hidden="true"><b id="level0"></b></i></div></div>
+<p id="skip">Press any key to skip</p>
+<div id="loading"><span aria-hidden="true"><canvas id="still"></canvas><canvas id="rain"></canvas></span><div><p id="news">Rainhold is coming into view…</p><i aria-hidden="true"><b id="level0"></b></i></div></div>
 <script type="module" src="./main.mjs"></script>
 </html>
