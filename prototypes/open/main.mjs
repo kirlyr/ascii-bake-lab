@@ -1,5 +1,6 @@
 // Dunia 3D yang digambar langsung sebagai huruf. WebGL 2 polos, tanpa Three.js. Satu daratan (world.mjs); ?map=<nama> = mulai di area itu.
 import { anchored, anchorShaders } from './anchor.mjs';
+import { PAGE_FRAG, PURE_FRAG, font } from './pure.mjs';
 import '@fontsource/jetbrains-mono/700.css';
 import '@fontsource/cinzel/latin-600.css';
 import { mountChart } from './chart.mjs';
@@ -49,7 +50,7 @@ async function program(vs, fs) {
 }
 const gunzip = async (url) => new Uint8Array(await new Response(new Blob([await grab(url)]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer());
 const texture = (unit, format, w, h, filter = gl.NEAREST) => { const t = gl.createTexture(); gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); gl.texStorage2D(gl.TEXTURE_2D, 1, format, w, h); for (const k of [gl.TEXTURE_MIN_FILTER, gl.TEXTURE_MAG_FILTER]) gl.texParameteri(gl.TEXTURE_2D, k, filter); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.CLAMP_TO_EDGE); return t; };
-const UNIT = { uAtlas: 0, uFig: 1, uShadow: 2, uPrevInk: 3, uG: 4, uPrev: 5, uInk: 6, uGlyph: 7, uShadowB: 8, uShadowS: 9, uRose: 10, uNoise: 11, uHaze: 12 };
+const UNIT = { uAtlas: 0, uFig: 1, uShadow: 2, uPrevInk: 3, uG: 4, uPrev: 5, uInk: 6, uGlyph: 7, uShadowB: 8, uShadowS: 9, uRose: 10, uNoise: 11, uHaze: 12, uFont: 13, uShape: 14 };
 
 // --- Muat peta, tokoh, dan huruf ---
 const attributes = () => [[0, 3, gl.SHORT, false, 0], [1, 2, gl.UNSIGNED_BYTE, false, 6], [2, 3, gl.BYTE, true, 8], [3, 2, gl.UNSIGNED_BYTE, true, 12], [4, 1, gl.UNSIGNED_BYTE, true, 14]].forEach(([i, n, type, norm, at]) => { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, n, type, norm, 16, at); });
@@ -114,7 +115,7 @@ async function buildPrograms(first) {
   const links = await Promise.all(Object.entries(LINKS).map(async ([name, l]) => ({ ...l, to: AREAS[l.to].id, map: MAPS[`./maps/${name}.map.mjs`] ? (await MAPS[`./maps/${name}.map.mjs`]()).default : null }))); S = shaders({ areas: [...MAIN, ...KIN], fade: FADE, links });
   { const t = texture(11, gl.R8, 256, 256, gl.LINEAR); gl.pixelStorei(gl.UNPACK_ALIGNMENT, 1); gl.texSubImage2D(gl.TEXTURE_2D, 0, 0, 0, 256, 256, gl.RED, gl.UNSIGNED_BYTE, noise()); for (const k of [gl.TEXTURE_WRAP_S, gl.TEXTURE_WRAP_T]) gl.texParameteri(gl.TEXTURE_2D, k, gl.REPEAT); bind(11, t); hazeMap = texture(12, gl.RGBA8, HAZE_W, HAZE_H, gl.LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.REPEAT); }
   home = first; const own = step(brew(first)); // yang terbesar dulu
-  progs = Object.fromEntries(await Promise.all(Object.entries({ glass: [S.MESH_VERT, S.GLASS_FRAG], depth: [S.DEPTH_VERT, S.DEPTH_FRAG], sky: [S.FULL_VERT, S.SKY_FRAG], haze: [S.FULL_VERT, S.HAZE_FRAG], cell: [S.FULL_VERT, S.CELL_FRAG], screen: [S.FULL_VERT, S.SCREEN_FRAG], plain: [S.FULL_VERT, S.PLAIN_FRAG], hero: [S.HERO_VERT, S.HERO_FRAG], mote: [S.MOTE_VERT, S.MOTE_FRAG], splash: [S.SPLASH_VERT, S.MOTE_FRAG], rose: [S.FULL_VERT, S.ROSE_FRAG], effect: effectShaders(SX, SY), creature: creatureShaders(S), ...(STICK ? (({ SEED_FRAG, DRAW_FRAG }) => ({ seed: [S.FULL_VERT, SEED_FRAG], stick: [S.FULL_VERT, DRAW_FRAG] }))(anchorShaders(S)) : {}) }).map(async ([k, l]) => [k, await step(program(...l))])));
+  progs = Object.fromEntries(await Promise.all(Object.entries({ glass: [S.MESH_VERT, S.GLASS_FRAG], depth: [S.DEPTH_VERT, S.DEPTH_FRAG], sky: [S.FULL_VERT, S.SKY_FRAG], haze: [S.FULL_VERT, S.HAZE_FRAG], cell: [S.FULL_VERT, S.CELL_FRAG], screen: [S.FULL_VERT, S.SCREEN_FRAG], plain: [S.FULL_VERT, S.PLAIN_FRAG], hero: [S.HERO_VERT, S.HERO_FRAG], mote: [S.MOTE_VERT, S.MOTE_FRAG], splash: [S.SPLASH_VERT, S.MOTE_FRAG], rose: [S.FULL_VERT, S.ROSE_FRAG], effect: effectShaders(SX, SY), creature: creatureShaders(S), ...(STICK ? (({ SEED_FRAG, DRAW_FRAG }) => ({ seed: [S.FULL_VERT, SEED_FRAG], stick: [S.FULL_VERT, DRAW_FRAG], pure: [S.FULL_VERT, PURE_FRAG(S.COMMON)], page: [S.FULL_VERT, PAGE_FRAG] }))(anchorShaders(S)) : {}) }).map(async ([k, l]) => [k, await step(program(...l))])));
   const rose = texture(10, gl.RGBA8, 256, 256, gl.LINEAR); bind(10, null); paint(progs.rose, rose, 256, 256); bind(10, rose);
   effects = mountEffects(gl); await own;
   brew(0).catch((e) => console.warn(`The Glass Nave: ${e.message}`)); // jauh dari titik awal, jadi menyusul sambil bermain
@@ -260,11 +261,11 @@ function resize(cw, ch) {
   target = { cols, rows, cw, ch, W, H, rb, scene, cells, ink, glyph, tex: [g, ...ink, ...glyph], fbs: [scene, ...cells], flip: 0 }; prevBase = null;
 }
 const STICK = new URLSearchParams(location.search).get('ink') ?? window.__ink; // percobaan: ?ink=1 huruf menempel, ?ink=2 dengan goresan di tanah, ?ink=3..5 huruf menempel yang tenang (uCare 1..3)
-let sticky = null, stickAt = 0;
+let penned = null, sticky = null, stickAt = 0;
 const bind = (unit, t) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); };
 function render() {
   const w = canvas.width, h = canvas.height, dpr = w / stage.clientWidth, bare = survey.look !== 'letters', plan = survey.look === 'plan', cw = bare ? SX * Math.max(1, Math.round(dpr)) : Math.max(5, Math.round((coarse ? 5.5 : 6) * dpr)) + pace.now.wide, ch = bare ? (cw / SX) * SY : Math.round(cw * 1.62), mid = middle(); resize(cw, ch);
-  const { cols, rows, W, H } = target, a = view.axes, fl = (h / 2) / a.ty, still = plan || (!bare && +window.__ink > 0), ox = still ? 0 : view.yaw * fl, oy = still ? 0 : -view.pitch * fl, base = [Math.floor(ox / cw), Math.floor(oy / ch)], fx = Math.floor(ox - base[0] * cw), fy = Math.floor(oy - base[1] * ch), iw = cols * cw, ih = rows * ch, t = reduced ? 3 : time;
+  const { cols, rows, W, H } = target, a = view.axes, fl = (h / 2) / a.ty, still = plan || (!bare && +window.__ink > 0 && +window.__ink < 6), ox = still ? 0 : view.yaw * fl, oy = still ? 0 : -view.pitch * fl, base = [Math.floor(ox / cw), Math.floor(oy / ch)], fx = Math.floor(ox - base[0] * cw), fy = Math.floor(oy - base[1] * ch), iw = cols * cw, ih = rows * ch, t = reduced ? 3 : time;
   if (window.__open) Object.assign(window.__open, { grid: { at: [fx, fy], cell: [cw, ch] }, pen: mix(mix(1.12, 1, +calm), 0.42, smooth(0.62, 0.8, sky.paper)) });
   const grid = [w / iw, h / ih, (w + 2 * fx) / iw - 1, (h + 2 * fy) / ih - 1], flick = (i) => (reduced ? 1 : 1 + (Math.sin(t * 9 + i * 4) * 0.07 + Math.sin(t * 23 + i * 9) * 0.05) * (calm ? 0.25 : 1));
   const fire = new Float32Array(16); lit.forEach(({ f, k }, i) => fire.set([f[0], f[1] + 0.6, f[2], f[3] * k * flick(i) * sky.fire], i * 4));
@@ -286,11 +287,11 @@ function render() {
     gl.bindVertexArray(null); for (const i of [2, 8, 9]) bind(i, noShadow); target.drawn = drawn; if (!plan) creatures.draw(use(progs.creature), player); }
   gl.depthMask(false); use(progs.sky); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.DEPTH_TEST);
   if (bare) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); bind(4, target.tex[0]); gl.uniform4f(use(progs.plain).uCell, cw, ch, fx, fy); gl.drawArrays(gl.TRIANGLES, 0, 3); if (plan) return; }
-  else if (+window.__ink > 0) { (sticky ??= anchored(gl, texture, bind)).draw({ w, h, cw, ch, vp: a.vp, scene: target.tex[0], use, progs, marks: +window.__ink === 2 ? 1 : 0, care: Math.max(0, window.__ink - 2), dt: Math.min(0.1, Math.max(0, time - stickAt)) }); stickAt = time; prevBase = null; }
+  else if (+window.__ink > 0 && +window.__ink < 6) { (sticky ??= anchored(gl, texture, bind)).draw({ w, h, cw, ch, vp: a.vp, scene: target.tex[0], use, progs, marks: +window.__ink === 2 ? 1 : 0, care: Math.max(0, window.__ink - 2), dt: Math.min(0.1, Math.max(0, time - stickAt)) }); stickAt = time; prevBase = null; }
   else {
   const on = (target.flip ^= 1), was = on ^ 1; gl.bindFramebuffer(gl.FRAMEBUFFER, target.cells[on]); gl.viewport(0, 0, cols, rows); bind(6, null); bind(7, null); bind(5, target.glyph[was]); bind(3, target.ink[was]); bind(4, target.tex[0]);
-  { const u = use(progs.cell); gl.uniform4i(u.uCells, cols, rows, prevBase ? base[0] - prevBase[0] : 0, prevBase ? base[1] - prevBase[1] : 0); gl.uniform2i(u.uBase, ...base); gl.uniform1f(u.uKeep, prevBase ? 1 : 0); gl.uniform1f(u.uEase, 1 - Math.exp(-(time - drawnAt) * 9)); drawnAt = time; gl.drawArrays(gl.TRIANGLES, 0, 3); prevBase = base; }
-  bind(3, null); bind(5, null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); bind(6, target.ink[on]); bind(7, target.glyph[on]); { const u = use(progs.screen); gl.uniform4f(u.uCell, cw, ch, fx, fy); gl.uniform2f(u.uSize, w, h); gl.uniform1f(u.uSoft, +soft); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+  if (+window.__ink === 6) penned ??= font(gl) ?? true; { const u = use(+window.__ink === 6 ? progs.pure : progs.cell); gl.uniform4i(u.uCells, cols, rows, prevBase ? base[0] - prevBase[0] : 0, prevBase ? base[1] - prevBase[1] : 0); gl.uniform2i(u.uBase ?? null, ...base); gl.uniform1f(u.uKeep, prevBase ? 1 : 0); gl.uniform1f(u.uEase ?? null, 1 - Math.exp(-(time - drawnAt) * 9)); drawnAt = time; gl.drawArrays(gl.TRIANGLES, 0, 3); prevBase = base; }
+  bind(3, null); bind(5, null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); bind(6, target.ink[on]); bind(7, target.glyph[on]); { const u = use(+window.__ink === 6 ? progs.page : progs.screen); gl.uniform4f(u.uCell, cw, ch, fx, fy); gl.uniform2f(u.uSize ?? null, w, h); gl.uniform1f(u.uSoft ?? null, +soft); gl.drawArrays(gl.TRIANGLES, 0, 3); }
   }
   // Tokoh
   const shot = view.shot, ahead = shot && dot([player.x - view.eye[0], 0, player.z - view.eye[2]], a.f), part = shot?.frame, { sheet, clip } = part === undefined ? hero.pick(player.gait) : { sheet: hero.enter }, H0 = sheet.header, look = Math.atan2(view.eye[0] - player.x, view.eye[2] - player.z), v = ((Math.round((look - player.face) / (TAU / 16)) % 16) + 16) % 16, frame = part ?? clip.start + v * clip.count + (Math.floor(reduced && player.gait !== 'jump' && player.gait !== 'climb' ? 0 : player.phase) % clip.count);
