@@ -9,7 +9,9 @@ export const glyph = (ch) => { const r = RAMPS.findIndex((l) => l.join('').inclu
 export const meadowShaders = ({ COMMON }, SX, SY) => [`${COMMON}
 layout(location=0) in vec4 aT;layout(location=1) in vec4 aW;/* area, bahan, kemiringan x z */ uniform highp usampler2D uG;uniform vec4 uView;uniform vec2 uRes;uniform float uSide,uStyle;uniform vec3 uTrod[${PRINTS}];/* x, z, seberapa rebah */ out vec3 vC;out float vD;flat out vec2 vG;/* huruf bunga, atau -1 */ out vec2 vU;out vec2 vX;/* letak melintang, tebal dalam piksel */
 void main(){
-  gl_Position=vec4(0.,0.,-9.,1.);vC=vec3(0.);vD=0.;int b=gl_VertexID/9,k=gl_VertexID%9;bool text=uStyle>2.5;float id=float(text?b/3:b),h=h21(aT.xz*7.+id*1.37),h2=h21(aT.zx*5.+id*2.11),h3=h21(aT.xz*3.+id*.73);
+  gl_Position=vec4(0.,0.,-9.,1.);vC=vec3(0.);vD=0.;bool text=uStyle>2.5;int per=text?6:9,b=gl_VertexID/per,k=gl_VertexID%per;
+  {float far=length(aT.xyz-uEye);if(far>54.)return;float s=dot(aT.xyz-uHero,uFwd);if(s*uSide>1.5||(text&&float(b/3)*4.3/${BLADES}.>clamp(15./max(far-1.5,1.),.12,1.)&&b>=30))return;vec4 e=uVP*vec4(aT.xyz,1.);if(far>6.&&(e.w<0.||abs(e.x)>e.w*1.15+2.5||e.y>e.w+2.))return;} // murah dulu: terlalu jauh, atau pasti di sisi lain tokoh
+  float id=float(text?b/3:b),h=h21(aT.xz*7.+id*1.37),h2=h21(aT.zx*5.+id*2.11),h3=h21(aT.xz*3.+id*.73);
   vec3 p=aT.xyz;vec2 o=(vec2(h,h2)-.5)*1.9;p.xz+=o;p.y+=dot(o,aW.zw);float dist=length(p-uEye);if(dist>52.||id*(text?4.3:1.)/${BLADES}.>clamp(15./dist,.12,1.)||(dot(p-uHero,uFwd)<0.?1.:-1.)!=uSide)return;
   vec4 c=uVP*vec4(p,1.);if(c.w<.4)return;vec2 n=c.xy/c.w;if(abs(n.x)>1.15||n.y>1.||n.y<-1.6)return;
   bool inside=abs(n.x)<1.&&n.y>-1.;ivec2 q=clamp(ivec2(((n*.5+.5)*uRes+uView.xy)/uView.zw*vec2(${SX}.,${SY}.)),ivec2(0),textureSize(uG,0)-1);uvec2 u=texelFetch(uG,q,0).rg;vec4 a=open4(u.r);
@@ -70,7 +72,7 @@ export function trod() {
 /** Jejak kaki kiri-kanan (x, z, arah, umur) dan riak air (x, z, umur, kuat), yang terbaru dulu. */
 export function tracks() {
   const steps = [], rings = [], a = new Float32Array(STEPS * 4), b = new Float32Array(RINGS * 4); let last = null, side = 1;
-  return { steps: a, rings: b, step(x, z, grounded, dt) {
+  return { steps: a, rings: b, span: (x, z) => Math.max(0, ...steps.filter((s) => s[3] < 16).map((s) => Math.hypot(s[0] - x, s[1] - z))), step(x, z, grounded, dt) {
     for (const s of steps) s[3] += dt; for (const r of rings) r[2] += dt;
     const dx = last ? x - last[0] : 0, dz = last ? z - last[1] : 1, far = Math.hypot(dx, dz);
     if (grounded && (!last || far > 0.72)) { const t = Math.atan2(dx, dz); side = -side; if (last && far < 4) { steps.unshift([x + Math.cos(t) * 0.17 * side, z - Math.sin(t) * 0.17 * side, t, 0]); rings.unshift([x, z, 0, 1]); } last = [x, z]; }
@@ -78,4 +80,6 @@ export function tracks() {
     a.fill(0); b.fill(0); for (let i = 0; i < STEPS; i++) a.set(steps[i] ?? [0, 0, 0, 1e3], i * 4); for (let i = 0; i < RINGS; i++) b.set(rings[i] ?? [0, 0, 1e3, 0], i * 4);
   } };
 }
+/** Jumlah titik sudut per rumpun. bare = petak tanpa rumput (salju, pasir, abu): hurufnya jauh lebih sedikit. */
+export const sprouts = (style, d, bare) => { const k = Math.max(0.12, Math.min(1, 15 / Math.max(d, 1))); return style < 3 ? 9 * Math.ceil(BLADES * k) : 6 * (bare && style > 3 ? 30 : Math.max(style > 3 ? 30 : 0, 3 * Math.ceil((BLADES / 4.3) * k))); };
 export { BLADES };

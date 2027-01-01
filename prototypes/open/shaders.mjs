@@ -294,7 +294,7 @@ void main(){
 }`;
 // Huruf di layar. uCell: lebar + tinggi huruf (piksel) dan geser grid.
 const SCREEN_FRAG = `#version 300 es
-precision highp float;precision highp int;uniform sampler2D uInk,uGlyph,uAtlas;uniform highp usampler2D uG;uniform vec4 uCell;uniform vec2 uSize,uLens;uniform vec3 uEye,uRight,uUp,uFwd,uHero;uniform float uCalm,uSoft,uPaper,uMove,uMeadow,uRain,uTime;uniform vec4 uSteps[${STEPS}],uRings[${RINGS}];out vec4 o;
+precision highp float;precision highp int;uniform sampler2D uInk,uGlyph,uAtlas;uniform highp usampler2D uG;uniform vec4 uCell;uniform vec2 uSize,uLens;uniform vec3 uEye,uRight,uUp,uFwd,uHero;uniform float uCalm,uSoft,uPaper,uMove,uMeadow,uRain,uTime,uSpan;/* jarak jejak dan riak terjauh dari tokoh */uniform vec4 uSteps[${STEPS}],uRings[${RINGS}];out vec4 o;
 /** Terang rata-rata satu sel (huruf + dasarnya), dihaluskan ke sel tetangganya supaya petaknya tidak terlihat. */
 vec3 body(vec2 p,float pen){vec2 q=p-.5,k=fract(q);ivec2 b=ivec2(floor(q)),hi=textureSize(uInk,0)-1;vec3 c=vec3(0.);for(int i=0;i<4;i++){ivec2 d=ivec2(i&1,i>>1),t=clamp(b+d,ivec2(0),hi);vec4 g=texelFetch(uGlyph,t,0);float w=(d.x==1?k.x:1.-k.x)*(d.y==1?k.y:1.-k.y),full=.30;c+=w*texelFetch(uInk,t,0).rgb*(full*pen+g.b*(1.-full));}return c;}
 vec4 open4(uint v){return vec4(uvec4(v,v>>8,v>>16,v>>24)&255u)/255.;}
@@ -314,14 +314,14 @@ void ring(vec4 d,float r,float s,inout vec2 g,inout float k){vec4 e=d-r;if(s<=k|
 /** Air: warna polos tanpa huruf. Huruf hanya muncul sebagai riak: dari langkah tokoh dan dari tetes hujan. */
 vec3 water(vec2 p,ivec2 t,int m,float z){
   vec3 c=soft(p);vec2 f=fract(p),b=vec2(t);if(m==40)return c;float y=uEye.y+normalize(rayAt(b+.5)).y*z;vec2 w0=onPlane(b,y),w1=onPlane(b+vec2(1,0),y),w2=onPlane(b+vec2(0,1),y),w3=onPlane(b+1.,y),g=vec2(0.);float k=0.;
-  for(int i=0;i<${RINGS};i++){vec4 q=uRings[i];if(q.z>2.4)continue;vec4 d=vec4(length(w0-q.xy),length(w1-q.xy),length(w2-q.xy),length(w3-q.xy));float s=q.w*pow(1.-q.z/2.4,1.4);for(int j=0;j<2;j++){float r=.25+1.35*q.z-.6*float(j);if(r>.1)ring(d,r,s*(1.-.28*float(j)),g,k);}}
+  if(length((w0+w3)*.5-uHero.xz)<uSpan+4.)for(int i=0;i<${RINGS};i++){vec4 q=uRings[i];if(q.z>2.4)continue;vec4 d=vec4(length(w0-q.xy),length(w1-q.xy),length(w2-q.xy),length(w3-q.xy));float s=q.w*pow(1.-q.z/2.4,1.4);for(int j=0;j<2;j++){float r=.25+1.35*q.z-.6*float(j);if(r>.1)ring(d,r,s*(1.-.28*float(j)),g,k);}}
   if(uRain>.05){vec2 w=(w0+w3)*.5,id=floor(w/2.1);float v=uTime*.55+hash(id)*7.,n=floor(v),u=fract(v);if(hash(id+n*1.7)<uRain*.75){vec2 o=(id+.5+(vec2(hash(id+n),hash(id+n+5.))-.5)*.35)*2.1;vec4 d=vec4(length(w0-o),length(w1-o),length(w2-o),length(w3-o));ring(d,.08+.62*u,.62*(1.-u)*smoothstep(38.,16.,z),g,k);}}
   if(k>.02){float l=dot(c,vec3(.3,.55,.15));vec3 ink=l>.5?c*.45:min(c*1.4+vec3(.50,.58,.70),vec3(1.));c=mix(c,ink,pen_(g,f)*min(1.,k*1.25));}return c;}
 /** Salju, pasir, abu: warna polos dengan huruf tanah yang samar; jejak kaki = cekungan yang diisi huruf. */
 vec3 plainGround(vec2 p,ivec2 t,int m,float z,vec3 was,float pen){
-  vec3 c=mix(soft(p),body(p,pen),.25);vec2 f=fract(p),b=vec2(t);c=mix(c,was,.16);if(z>45.)return mix(c,was,smoothstep(45.,80.,z));
+  vec3 c=soft(p)*(1.-.18*(1.-pen));vec2 f=fract(p),b=vec2(t);c=mix(c,was,.16);if(z>45.)return mix(c,was,smoothstep(45.,80.,z));
   bool snow=m==16,sand=m==17;float life=snow?16.:sand?8.:6.,y=uEye.y+normalize(rayAt(b+.5)).y*z,in_=0.,cell=0.,lip=0.,hot=0.;vec2 w=onPlane(p,y),wc=onPlane(b+.5,y);
-  for(int i=0;i<${STEPS};i++){vec4 q=uSteps[i];if(q.w>life)continue;vec2 d=w-q.xy;if(dot(d,d)>1.)continue;float s=sin(q.z),o=cos(q.z),fade=1.-smoothstep(life*.35,life,q.w);vec2 e=vec2(d.x*o-d.y*s,d.x*s+d.y*o)/vec2(.15,.30),h=wc-q.xy;h=vec2(h.x*o-h.y*s,h.x*s+h.y*o)/vec2(.17,.32);
+  if(length(w-uHero.xz)<uSpan+1.)for(int i=0;i<${STEPS};i++){vec4 q=uSteps[i];if(q.w>life)continue;vec2 d=w-q.xy;if(dot(d,d)>1.)continue;float s=sin(q.z),o=cos(q.z),fade=1.-smoothstep(life*.35,life,q.w);vec2 e=vec2(d.x*o-d.y*s,d.x*s+d.y*o)/vec2(.15,.30),h=wc-q.xy;h=vec2(h.x*o-h.y*s,h.x*s+h.y*o)/vec2(.17,.32);
     float r=length(e);in_=max(in_,smoothstep(1.1,.75,r)*fade);lip=max(lip,smoothstep(1.,1.25,r)*smoothstep(1.75,1.3,r)*fade);cell=max(cell,step(length(h),1.)*fade);hot=max(hot,smoothstep(1.3,.3,r)*exp(-q.w*.7));}
   c*=1.-(snow?.42:.38)*in_;c*=1.+(snow?.10:.08)*lip;if(cell>0.){vec2 g=mod(b.x+b.y,2.)<1.?${glyph('o')}:${glyph(':')};c=mix(c,c*(snow?.50:.45),pen_(g,f)*cell);}
   if(!snow&&!sand&&hot>0.)c+=vec3(1.05,.30,.05)*hot*(.25+.75*pen_(${glyph('%')},f));return c;}

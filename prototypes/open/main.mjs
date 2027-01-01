@@ -1,5 +1,5 @@
 // Dunia 3D yang digambar langsung sebagai huruf. WebGL 2 polos, tanpa Three.js. Satu daratan (world.mjs); ?map=<nama> = mulai di area itu.
-import { BLADES, meadowShaders, tracks, trod } from './meadow.mjs';
+import { meadowShaders, sprouts, tracks, trod } from './meadow.mjs';
 import '@fontsource/jetbrains-mono/700.css';
 import '@fontsource/cinzel/latin-600.css';
 import { mountChart } from './chart.mjs';
@@ -174,7 +174,7 @@ function sow(i, j) {
   }
   const vao = gl.createVertexArray(), vb = gl.createBuffer(); gl.bindVertexArray(vao); gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, new Float32Array(T), gl.STATIC_DRAW);
   [[0, 4, 0], [1, 4, 16]].forEach(([l, c, o]) => { gl.enableVertexAttribArray(l); gl.vertexAttribPointer(l, c, gl.FLOAT, false, 32, o); gl.vertexAttribDivisor(l, 1); }); gl.bindVertexArray(null);
-  return { vao, vb, n: T.length / 8, mid: [(i + 0.5) * CELL, 0, (j + 0.5) * CELL], y: worldLand((i + 0.5) * CELL, (j + 0.5) * CELL), parts: pieces.size };
+  return { vao, vb, n: T.length / 8, bare: !T.some((m, q) => q % 8 === 5 && !(m === 3 || (m >= 16 && m <= 18) || m === 25)), mid: [(i + 0.5) * CELL, 0, (j + 0.5) * CELL], y: worldLand((i + 0.5) * CELL, (j + 0.5) * CELL), parts: pieces.size };
 }
 function plant(most) {
   const ci = Math.floor(player.x / CELL), cj = Math.floor(player.z / CELL), n = Math.ceil(NEARBY / CELL), need = [];
@@ -258,7 +258,10 @@ function above() {
 }
 
 // --- Gambar ---
-const meadow = { on: /^[1234]$/.test(new URLSearchParams(location.search).get('grass')), style: +new URLSearchParams(location.search).get('grass'), show: true, prints: trod(), tracks: tracks() }; // percobaan: rumput goresan yang rebah saat diinjak
+const grass = new URLSearchParams(location.search).get('grass') ?? '4', meadow = { on: /^[1234]$/.test(grass), style: +grass, show: true, prints: trod(), tracks: tracks() }; // rumput, salju, pasir, abu, dan air dari karakter; ?grass=0 mematikannya sama sekali
+try { meadow.show = localStorage.getItem('vastholm-ground') !== '0'; } catch { /* penyimpanan ditutup */ }
+const setGround = (on) => { meadow.show = on; $('ground').setAttribute('aria-pressed', on); $('ground').textContent = on ? 'New ground on' : 'New ground off'; try { localStorage.setItem('vastholm-ground', on ? '1' : '0'); } catch { /* penyimpanan ditutup */ } };
+$('ground').addEventListener('click', () => setGround(!meadow.show)); setGround(meadow.show);
 function resize(cw, ch) {
   const w = canvas.width, h = canvas.height, cols = Math.ceil(w / cw) + 2, rows = Math.ceil(h / ch) + 2; if (target && target.cols === cols && target.rows === rows && target.cw === cw) return;
   if (target) { target.tex.forEach((t) => gl.deleteTexture(t)); target.fbs.forEach((f) => gl.deleteFramebuffer(f)); gl.deleteRenderbuffer(target.rb); }
@@ -280,7 +283,7 @@ function render() {
     gl.uniform3fv(u.uAmb ?? null, sky.amb); gl.uniform3fv(u.uKey ?? null, sky.key); gl.uniform1f(u.uPaper ?? null, sky.paper); gl.uniform4fv(u.uMood ?? null, moods); gl.uniform3fv(u.uZenith ?? null, air.zenith); gl.uniform3fv(u.uClouds ?? null, air.clouds); gl.uniform3fv(u.uMoonCol ?? null, air.moon); gl.uniform3fv(u.uSunCol ?? null, air.sun); gl.uniform2f(u.uAir ?? null, air.stars, air.fog); gl.uniform3fv(u.uMoon ?? null, SUNWARD); gl.uniform3fv(u.uSunny ?? null, SUNWARD); gl.uniform3f(u.uHero ?? null, player.x, player.y, player.z); gl.uniform4fv(u.uFire ?? null, fire); gl.uniform1f(u.uTime ?? null, t); gl.uniform2f(u.uLens ?? null, a.tx, a.ty); gl.uniform4fv(u.uGrid ?? null, grid); gl.uniform4f(u.uView ?? null, fx, fy, cw, ch); gl.uniform1i(u.uLook ?? null, plan ? 2 : +bare); gl.uniform1f(u.uCut ?? null, 1e4); gl.uniform1f(u.uCalm ?? null, +calm); gl.uniform1f(u.uClear ?? null, +(meadow.on && meadow.show && meadow.style > 3)); return u;
   };
   // Helai di belakang tokoh digambar sebelum tokoh, yang di depannya sesudahnya.
-  const lawn = (side) => { if (!meadow.on || !meadow.show || bare) return; const u = use(progs.meadow); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.uniform2f(u.uRes, w, h); gl.uniform1f(u.uSide, side); gl.uniform1f(u.uStyle, meadow.style); gl.uniform3fv(u.uTrod, meadow.prints.data); for (const c of target.seen) { const d = Math.hypot(c.mid[0] - view.eye[0], c.mid[2] - view.eye[2]) - CELL * 0.72; if (d > 52) continue; gl.bindVertexArray(c.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, 9 * Math.ceil(BLADES * clamp(15 / Math.max(d, 1), 0.12, 1)), c.n); } gl.bindVertexArray(null); gl.enable(gl.BLEND); };
+  const lawn = (side) => { if (!meadow.on || !meadow.show || bare) return; const u = use(progs.meadow); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.uniform2f(u.uRes, w, h); gl.uniform1f(u.uSide, side); gl.uniform1f(u.uStyle, meadow.style); gl.uniform3fv(u.uTrod, meadow.prints.data); for (const c of target.seen) { const d = Math.hypot(c.mid[0] - view.eye[0], c.mid[2] - view.eye[2]) - CELL * 0.72; if (d > 52) continue; const ahead = dot([c.mid[0] - player.x, 0, c.mid[2] - player.z], a.f); if (ahead * side > CELL * 0.72 + 4) continue; /* seluruh petak di sisi lain tokoh */ gl.bindVertexArray(c.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, sprouts(meadow.style, d, c.bare), c.n); } gl.bindVertexArray(null); gl.enable(gl.BLEND); };
   paintHaze(); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL); gl.bindFramebuffer(gl.FRAMEBUFFER, target.scene); gl.viewport(0, 0, W, H); gl.clear(gl.DEPTH_BUFFER_BIT);
   { let drawn = 0; const FARTHEST = 560, seen = ([x, y, z], r) => { if (plan) return true; const v = [x - view.eye[0], y - view.eye[1], z - view.eye[2]], d = dot(v, a.f), sx = Math.hypot(1, a.tx), sy = Math.hypot(1, a.ty); return d > -r && Math.abs(dot(v, a.r)) - d * a.tx < r * sx && Math.abs(dot(v, a.u)) - d * a.ty < r * sy; }; gl.enable(gl.CULL_FACE);
     const near = [...pieces.values()].map((p) => [Math.hypot(p.at[0] - mid.x, p.at[1] - mid.z), p]).filter(([d, p]) => (plan || d < p.range + 300) && seen([p.at[0], 20, p.at[1]], p.range * 1.2 + 40)).sort((p, q) => p[0] - q[0]);
@@ -297,7 +300,7 @@ function render() {
   else {
   const on = (target.flip ^= 1), was = on ^ 1; gl.bindFramebuffer(gl.FRAMEBUFFER, target.cells[on]); gl.viewport(0, 0, cols, rows); bind(6, null); bind(7, null); bind(5, target.glyph[was]); bind(3, target.ink[was]); bind(4, target.tex[0]);
   { const u = use(progs.cell); gl.uniform4i(u.uCells, cols, rows, prevBase ? base[0] - prevBase[0] : 0, prevBase ? base[1] - prevBase[1] : 0); gl.uniform2i(u.uBase, ...base); gl.uniform1f(u.uKeep, prevBase ? 1 : 0); gl.uniform1f(u.uEase, Math.max(1 - Math.exp(-(time - drawnAt) * 9), Math.min(1, gentle.live * 8))); /* mode tenang mencampur gambar sebelumnya hanya saat kamera diam: saat bergeser, campuran itu menjadi bayangan di tanah */ drawnAt = time; gl.drawArrays(gl.TRIANGLES, 0, 3); prevBase = base; }
-  bind(3, null); bind(5, null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); bind(6, target.ink[on]); bind(7, target.glyph[on]); { const u = use(progs.screen); gl.uniform4f(u.uCell, cw, ch, fx, fy); gl.uniform2f(u.uSize, w, h); gl.uniform1f(u.uSoft, +soft); gl.uniform1f(u.uMove ?? null, gentle.now); gl.uniform1f(u.uMeadow ?? null, meadow.on && meadow.show ? (meadow.style > 3 ? 2 : 1) : 0); if (meadow.on) { gl.uniform4fv(u.uSteps ?? null, meadow.tracks.steps); gl.uniform4fv(u.uRings ?? null, meadow.tracks.rings); gl.uniform1f(u.uRain ?? null, moods[0]); } gl.drawArrays(gl.TRIANGLES, 0, 3); }
+  bind(3, null); bind(5, null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); bind(6, target.ink[on]); bind(7, target.glyph[on]); { const u = use(progs.screen); gl.uniform4f(u.uCell, cw, ch, fx, fy); gl.uniform2f(u.uSize, w, h); gl.uniform1f(u.uSoft, +soft); gl.uniform1f(u.uMove ?? null, gentle.now); gl.uniform1f(u.uMeadow ?? null, meadow.on && meadow.show ? (meadow.style > 3 ? 2 : 1) : 0); if (meadow.on) { gl.uniform4fv(u.uSteps ?? null, meadow.tracks.steps); gl.uniform4fv(u.uRings ?? null, meadow.tracks.rings); gl.uniform1f(u.uRain ?? null, moods[0]); gl.uniform1f(u.uSpan ?? null, meadow.tracks.span(player.x, player.z)); } gl.drawArrays(gl.TRIANGLES, 0, 3); }
   lawn(-1);
   }
   // Tokoh
@@ -339,7 +342,7 @@ function frame(now) { if (halted) return; approach(); requestAnimationFrame(fram
 
 // --- Masukan ---
 const KEYS = { arrowup: 'w', arrowdown: 's', arrowleft: 'a', arrowright: 'd', w: 'w', a: 'a', s: 's', d: 'd', q: 'q', e: 'e', shift: 'shift' }, zoomBy = (k) => { view.want = clamp(view.want * k, NEAR, FAR); $('in').disabled = view.want <= NEAR; $('out').disabled = view.want >= FAR; };
-addEventListener('keydown', (e) => { if (e.ctrlKey || e.metaKey) return; act?.skip(); const k = KEYS[e.key.toLowerCase()]; if (k) { if (k !== 'shift') e.preventDefault(); keys.add(k); } if (e.key === ' ' && !e.target.closest?.('button, input, select') && !chart?.isOpen && !survey?.isOpen) { e.preventDefault(); if (!e.repeat) jump(player); } if (e.key === '+' || e.key === '=') zoomBy(0.8); if (e.key === '-') zoomBy(1.25); if (e.key.toLowerCase() === 'c' && !e.repeat && !/^(INPUT|SELECT)$/.test(e.target.tagName)) setCalm(!calm); if (e.key.toLowerCase() === 't' && !e.repeat && !/^(INPUT|SELECT)$/.test(e.target.tagName)) setLocal(!clock.local); if (e.key.toLowerCase() === 'f' && !e.repeat && !/^(INPUT|SELECT)$/.test(e.target.tagName)) setSoft(!soft); if (e.key.toLowerCase() === 'g' && !e.repeat && !/^(INPUT|SELECT)$/.test(e.target.tagName)) setGentle(!gentle.on); });
+addEventListener('keydown', (e) => { if (e.ctrlKey || e.metaKey) return; act?.skip(); const k = KEYS[e.key.toLowerCase()]; if (k) { if (k !== 'shift') e.preventDefault(); keys.add(k); } if (e.key === ' ' && !e.target.closest?.('button, input, select') && !chart?.isOpen && !survey?.isOpen) { e.preventDefault(); if (!e.repeat) jump(player); } if (e.key === '+' || e.key === '=') zoomBy(0.8); if (e.key === '-') zoomBy(1.25); if (e.key.toLowerCase() === 'c' && !e.repeat && !/^(INPUT|SELECT)$/.test(e.target.tagName)) setCalm(!calm); if (e.key.toLowerCase() === 't' && !e.repeat && !/^(INPUT|SELECT)$/.test(e.target.tagName)) setLocal(!clock.local); if (e.key.toLowerCase() === 'f' && !e.repeat && !/^(INPUT|SELECT)$/.test(e.target.tagName)) setSoft(!soft); if (e.key.toLowerCase() === 'g' && !e.repeat && !/^(INPUT|SELECT)$/.test(e.target.tagName)) setGentle(!gentle.on); if (e.key.toLowerCase() === 'n' && !e.repeat && !/^(INPUT|SELECT)$/.test(e.target.tagName)) setGround(!meadow.show); });
 $('time').onclick = () => setLocal(!clock.local); setLocal(clock.local);
 addEventListener('click', (e) => { if (e.detail) e.target.closest?.('button')?.blur(); }); // setelah klik mouse, spasi = lompat, bukan menekan tombol itu lagi
 addEventListener('keyup', (e) => keys.delete(KEYS[e.key.toLowerCase()])); addEventListener('blur', () => keys.clear()); stage.addEventListener('contextmenu', (e) => e.preventDefault());
