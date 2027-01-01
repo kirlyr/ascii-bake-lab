@@ -259,7 +259,7 @@ function resize(cw, ch) {
   const ink = [0, 1].map(() => texture(6, gl.RGBA8, cols, rows)), glyph = [0, 1].map(() => texture(7, gl.RGBA8, cols, rows)), cells = [0, 1].map((i) => make(ink[i], glyph[i]));
   target = { cols, rows, cw, ch, W, H, rb, scene, cells, ink, glyph, tex: [g, ...ink, ...glyph], fbs: [scene, ...cells], flip: 0 }; prevBase = null;
 }
-const STICK = new URLSearchParams(location.search).get('ink') ?? window.__ink; // percobaan: ?ink=1 huruf menempel, ?ink=2 dengan goresan di tanah
+const STICK = new URLSearchParams(location.search).get('ink') ?? window.__ink; // percobaan: ?ink=1 huruf menempel, ?ink=2 dengan goresan di tanah, ?ink=3..5 huruf menempel yang tenang (uCare 1..3)
 let sticky = null, stickAt = 0;
 const bind = (unit, t) => { gl.activeTexture(gl.TEXTURE0 + unit); gl.bindTexture(gl.TEXTURE_2D, t); };
 function render() {
@@ -286,7 +286,7 @@ function render() {
     gl.bindVertexArray(null); for (const i of [2, 8, 9]) bind(i, noShadow); target.drawn = drawn; if (!plan) creatures.draw(use(progs.creature), player); }
   gl.depthMask(false); use(progs.sky); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.disable(gl.DEPTH_TEST);
   if (bare) { gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); bind(4, target.tex[0]); gl.uniform4f(use(progs.plain).uCell, cw, ch, fx, fy); gl.drawArrays(gl.TRIANGLES, 0, 3); if (plan) return; }
-  else if (+window.__ink > 0) { (sticky ??= anchored(gl, texture, bind)).draw({ w, h, cw, ch, vp: a.vp, scene: target.tex[0], use, progs, marks: +window.__ink > 1 ? 1 : 0, dt: Math.min(0.1, Math.max(0, time - stickAt)) }); stickAt = time; prevBase = null; }
+  else if (+window.__ink > 0) { (sticky ??= anchored(gl, texture, bind)).draw({ w, h, cw, ch, vp: a.vp, scene: target.tex[0], use, progs, marks: +window.__ink === 2 ? 1 : 0, care: Math.max(0, window.__ink - 2), dt: Math.min(0.1, Math.max(0, time - stickAt)) }); stickAt = time; prevBase = null; }
   else {
   const on = (target.flip ^= 1), was = on ^ 1; gl.bindFramebuffer(gl.FRAMEBUFFER, target.cells[on]); gl.viewport(0, 0, cols, rows); bind(6, null); bind(7, null); bind(5, target.glyph[was]); bind(3, target.ink[was]); bind(4, target.tex[0]);
   { const u = use(progs.cell); gl.uniform4i(u.uCells, cols, rows, prevBase ? base[0] - prevBase[0] : 0, prevBase ? base[1] - prevBase[1] : 0); gl.uniform2i(u.uBase, ...base); gl.uniform1f(u.uKeep, prevBase ? 1 : 0); gl.uniform1f(u.uEase, 1 - Math.exp(-(time - drawnAt) * 9)); drawnAt = time; gl.drawArrays(gl.TRIANGLES, 0, 3); prevBase = base; }
