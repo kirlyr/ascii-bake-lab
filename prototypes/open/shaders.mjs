@@ -30,7 +30,7 @@ const of = (id) => areas.find((a) => a.id === id), each = (k) => areas.map((a) =
 const COMMON = `#version 300 es
 precision highp float;precision highp int;precision highp sampler2D;precision highp sampler2DShadow;
 uniform sampler2D uRose,uNoise,uHaze;uniform mat4 uVP;uniform mat4 uSuns[3];uniform vec3 uCast;/* peta bayangan yang terpasang: bulan, bulan, matahari */ uniform vec3 uEye,uRight,uUp,uFwd,uMoon,uSunny,uHero;
-uniform vec4 uMood;uniform vec3 uZenith,uClouds,uMoonCol,uSunCol;uniform vec2 uAir;/* bintang, kabut */ uniform vec4 uFire[4];uniform float uTime;
+uniform vec4 uMood;uniform vec3 uZenith,uClouds,uMoonCol,uSunCol;uniform vec2 uAir;/* bintang, kabut */ uniform vec4 uFire[4];uniform float uTime;uniform vec3 uAmb[5],uKey[5];uniform float uPaper;/* 1 = siang: dasar sel terang */
 uniform vec2 uLens;   // tangen setengah sudut pandang x, y
 uniform sampler2DShadow uShadow,uShadowB,uShadowS;uniform int uLook;/* 0 huruf, 1 polos, 2 blueprint */ uniform float uCut,uCalm;/* 1 = mode tenang */
 vec4 gW;
@@ -103,9 +103,9 @@ vec3 tint(vec3 p){ // warna cahaya bulan setelah melewati kaca
   if(p.z<-16.2||p.z>130.||abs(p.x)>84.)return vec3(1.);float t=(-16.7-p.z)/uMoon.z;vec4 g=pane((p+uMoon*t).xy);return mix(vec3(1.),g.rgb*5.4,smoothstep(.85,.95,g.a));}
 /** sh = terkena bulan, terkena matahari. */
 vec3 light(vec3 p,vec3 n,float skyv,vec2 sh,float vis,float soft){
-  float o=rest(gW);vec3 hz=haze(vec3(n.x,0.,n.z+1e-4)),amb=o*${each('ambient')[0]}${[1, 2, 3, 4].map((i) => `+gW.${W[i - 1]}*${each('ambient')[i]}`).join('')},moonl=o*${each('moonlight')[0]}${[1, 2, 4].map((i) => `+gW.${W[i - 1]}*${each('moonlight')[i]}`).join('')};
+  float o=rest(gW);vec3 hz=haze(vec3(n.x,0.,n.z+1e-4)),amb=o*uAmb[0]${[1, 2, 3, 4].map((i) => `+gW.${W[i - 1]}*uAmb[${i}]`).join('')},moonl=o*uKey[0]${[1, 2, 4].map((i) => `+gW.${W[i - 1]}*uKey[${i}]`).join('')};
   vec3 c=amb*(.14+1.05*skyv)*(.72+.28*n.y)+mix(vec3(dot(hz,vec3(.33))),hz,.55)*(.25+.75*skyv)*(1.-abs(n.y))*.8;vec2 on=lamps(gW.z)*sh;
-  if(on.x>0.)c+=moonl/max(.3,1.-gW.z)*tint(p)*on.x*max(0.,mix(dot(n,uMoon),.6,soft))*.70;if(on.y>0.)c+=${v3(of(3).map.moonlight)}*on.y*max(0.,mix(dot(n,uSunny),.6,soft))*.70;
+  if(on.x>0.)c+=moonl/max(.3,1.-gW.z)*tint(p)*on.x*max(0.,mix(dot(n,uMoon),.6,soft))*.70;if(on.y>0.)c+=uKey[3]*on.y*max(0.,mix(dot(n,uSunny),.6,soft))*.70;
   c+=moonl*o*skyv*.26*smoothstep(6.,90.,p.y)*(.55-.45*n.x+.25*n.y); // bangunan yang menjulang menangkap cahaya langit, supaya bentuknya terbaca dari jauh
   if(abs(p.x)<67.&&p.z>-15.5&&p.z<107.&&p.y>-.5&&p.y<178.&&(n.y<.3||p.y<120.)){ // di dalam The Glass Nave: cahaya mawar di utara, jendela barat (ambar) dan timur (biru)
     vec3 q=vec3(0.,66.,-17.)-p;float l=length(q);c+=vec3(.95,.68,.40)*max(0.,.18+.82*dot(n,q/l))*exp(-l*.013)*mix(1.,.45,smoothstep(38.,46.,abs(p.x)));
@@ -224,7 +224,8 @@ discard;}
 ${PACK}`;
 const HAZE_FRAG = `${COMMON}in vec2 vUv;out vec4 o;
 ${areas.map((a) => `vec3 haze${a.id}(vec3 d){${a.map.haze ?? HAZE}}`).join('\n')}
-vec3 whole(vec3 d){vec3 c=vec3(0.);float o=rest(uMood);if(o>.004)c+=o*haze0(d);${[1, 2, 3, 4].map((i) => `if(uMood.${W[i - 1]}>.004)c+=uMood.${W[i - 1]}*haze${i}(d);`).join('')}return c;}
+uniform vec3 uHz[5],uHg[5];uniform int uDayly;
+vec3 whole(vec3 d){if(uDayly>0){float o=rest(uMood),s=dot(normalize(vec2(d.x,d.z)+1e-5),normalize(uMoon.xz)),k=pow(smoothstep(-.3,1.,s),1.6);return o*(uHz[0]+uHg[0]*k)${[1, 2, 3, 4].map((i) => `+uMood.${W[i - 1]}*(uHz[${i}]+uHg[${i}]*k)`).join('')};}vec3 c=vec3(0.);float o=rest(uMood);if(o>.004)c+=o*haze0(d);${[1, 2, 3, 4].map((i) => `if(uMood.${W[i - 1]}>.004)c+=uMood.${W[i - 1]}*haze${i}(d);`).join('')}return c;}
 void main(){float a=(vUv.x-.5)*6.28318,y=vUv.y*2.-1.,r=sqrt(max(0.,1.-y*y));o=vec4(sqrt(clamp(whole(vec3(sin(a)*r,y,-cos(a)*r)),0.,1.8)/1.8),1.);}`;
 // Rumput: tiga helai per rumpun, hanya di titik yang tanahnya memang rumput (tanah dihitung dengan kode yang sama). Bergoyang tertiup angin.
 const grassVert = (own) => `${COMMON}${PLACE}
@@ -285,13 +286,14 @@ void main(){
   vec3 ink=c/(lum+.05)*mix(.05,1.,lv)*(.55+.45*lv)*1.12;ink/=max(1.,max(ink.r,max(ink.g,ink.b)));
   // Mode tenang: dasar sel ikut berwarna, jadi bentuk terbaca dari bidangnya dan huruf tidak lagi menjadi kisi hitam-terang yang melelahkan.
   float fill=m==10?.30:m==0?.12:e>=0&&uCalm<.5?.24:mix(.17,.36,flat_);if(calm){fill=m==10?.42:m==0?.22:mix(.28,.40,smoothstep(18.,120.,near));if(kept&&(had==int(row)||had==15))ink=mix(texelFetch(uPrevInk,w,0).rgb,ink,uEase);}
+  if(uPaper>0.){fill=mix(fill,m==0?.96:uPaper>.7?.94:e>=0?.55:.70,uPaper);}
   o0=vec4(ink,1.);o1=vec4(col/255.,row/255.,fill,hold);
 }`;
 // Huruf di layar. uCell: lebar + tinggi huruf (piksel) dan geser grid.
 const SCREEN_FRAG = `#version 300 es
-precision highp float;uniform sampler2D uInk,uGlyph,uAtlas;uniform vec4 uCell;uniform float uCalm;out vec4 o;
-void main(){vec2 p=(gl_FragCoord.xy+uCell.zw)/uCell.xy;ivec2 t=ivec2(p);vec2 f=fract(p);vec4 g=texelFetch(uGlyph,t,0);vec3 c=texelFetch(uInk,t,0).rgb;vec2 a=vec2(floor(g.r*255.+.5)+f.x,floor(g.g*255.+.5)+1.-f.y);
-  float ink=textureLod(uAtlas,a/vec2(32.,16.),log2(32./uCell.x)).r;o=vec4(c*(ink*mix(1.12,1.,uCalm)+g.b*(1.-ink)),1.);}`;
+precision highp float;uniform sampler2D uInk,uGlyph,uAtlas;uniform vec4 uCell;uniform float uCalm,uPaper;out vec4 o;
+void main(){vec2 p=(gl_FragCoord.xy+uCell.zw)/uCell.xy;ivec2 t=ivec2(p);vec2 f=fract(p);vec4 g=texelFetch(uGlyph,t,0);vec3 c=texelFetch(uInk,t,0).rgb;float q=floor(g.r*255.+.5),row=floor(g.g*255.+.5);if(uPaper>.7&&row<12.)q=(7.-floor(q/4.))*4.+mod(q,4.);/* siang: huruf gelap di dasar terang, jadi yang terang memakai huruf jarang */vec2 a=vec2(q+f.x,row+1.-f.y);
+  float ink=textureLod(uAtlas,a/vec2(32.,16.),log2(32./uCell.x)).r;o=vec4(c*(ink*mix(mix(1.12,1.,uCalm),.42,smoothstep(.6,1.,uPaper))+g.b*(1.-ink)),1.);}`;
 
 // Tanpa huruf: gambar kecilnya dipakai apa adanya, dengan garis tipis di tepi bentuk.
 const PLAIN_FRAG = `${COMMON}uniform highp usampler2D uG;uniform vec4 uCell;out vec4 o;

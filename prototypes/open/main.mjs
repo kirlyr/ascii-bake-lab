@@ -12,6 +12,7 @@ import { mountPicker } from './hero-picker.mjs';
 import { breathe, drop, jump, leap } from './moves.mjs';
 import { effectShaders, loadWorn, mountEffects } from './wardrobe.mjs';
 import { AREAS, FADE, KIN, LIMIT, LINKS, MAIN, placeAt, rim, road, weights, worldLand } from './world.mjs';
+import { HOURS } from './hours.mjs';
 
 const $ = (id) => document.getElementById(id), stage = $('stage'), canvas = $('view'), reduced = matchMedia('(prefers-reduced-motion: reduce)').matches, coarse = matchMedia('(pointer: coarse)').matches;
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), mix = (a, b, t) => a + (b - a) * t, smooth = (a, b, x) => { const t = clamp((x - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); };
@@ -78,7 +79,8 @@ function buildAtlas() {
   gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR_MIPMAP_LINEAR); gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAX_LEVEL, 3);
 }
 const norm = (v) => { const l = Math.hypot(...v); return v.map((x) => x / l); }, cross = (a, b) => [a[1] * b[2] - a[2] * b[1], a[2] * b[0] - a[0] * b[2], a[0] * b[1] - a[1] * b[0]], dot = (a, b) => a[0] * b[0] + a[1] * b[1] + a[2] * b[2];
-const MOON = norm(AREAS.nave.map.moon), SUN = norm(AREAS.reach.map.moon);
+const HOUR = HOURS[new URLSearchParams(location.search).get('hour')], MOON = norm(HOUR?.sun ?? AREAS.nave.map.moon), SUN = norm(HOUR?.sun ?? AREAS.reach.map.moon); // HOUR = percobaan waktu, lihat hours.mjs
+const KEY = new Float32Array(HOUR?.key.flat() ?? MAIN.flatMap((a) => a.map.moonlight ?? MOOD.moonlight)), AMB = new Float32Array(HOUR?.amb.flat() ?? MAIN.flatMap((a) => a.map.ambient ?? MOOD.ambient));
 /** Bayangan satu potongan: digambar sekali, dunianya diam. The Buried Reach memakai matahari, sisanya bulan. */
 function drawShadow(L) {
   const size = coarse ? 1536 : 2048, m = L.sunny ? SUN : MOON, r = norm(cross([0, 1, 0], m)), u = cross(m, r), R = Math.min(L.range, 205), D = 330, [x, z] = L.at, off = (v) => -(v[0] * x + v[2] * z), sun = new Float32Array([r[0] / R, u[0] / R, -m[0] / D, 0, r[1] / R, u[1] / R, -m[1] / D, 0, r[2] / R, u[2] / R, -m[2] / D, 0, off(r) / R, off(u) / R, -off(m) / D, 1]);
@@ -93,7 +95,7 @@ const brew = (own) => { if (!brews.has(own)) brews.set(own, Promise.all([program
 /** Wilayah yang tanahnya paling terasa di titik ini, 0 = The Glass Nave. */
 const owner = (x, z) => { const w = weights(x, z), i = w.indexOf(Math.max(...w)); return w[i] > 0.001 ? i + 1 : 0; };
 /** Gambar satu shader layar penuh ke tekstur kecil. */
-function paint({ p, u }, t, w, h) { const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); gl.viewport(0, 0, w, h); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.useProgram(p); for (const [k, v] of Object.entries(UNIT)) if (u[k]) gl.uniform1i(u[k], v); gl.uniform4fv(u.uMood ?? null, moods); gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(f); }
+function paint({ p, u }, t, w, h) { const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, t, 0); gl.viewport(0, 0, w, h); gl.disable(gl.DEPTH_TEST); gl.disable(gl.BLEND); gl.useProgram(p); for (const [k, v] of Object.entries(UNIT)) if (u[k]) gl.uniform1i(u[k], v); gl.uniform4fv(u.uMood ?? null, moods); if (u.uHz && HOUR?.haze) { gl.uniform1i(u.uDayly, 1); gl.uniform3fv(u.uHz, HOUR.haze.flat()); gl.uniform3fv(u.uHg, HOUR.glow.flat()); gl.uniform3fv(u.uMoon, MOON); } gl.drawArrays(gl.TRIANGLES, 0, 3); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.deleteFramebuffer(f); }
 let hazeMap; const HAZE_W = 256, HAZE_H = 64;
 const paintHaze = () => { const key = moods.map((v) => v.toFixed(3)).join(); if (key === hazeOf) return; hazeOf = key; bind(12, null); paint(progs.haze, hazeMap, HAZE_W, HAZE_H); bind(12, hazeMap); };
 async function buildPrograms(first) {
@@ -174,6 +176,7 @@ function mood() {
   weights(player.x, player.z).forEach((v, i) => (moods[i] = v)); const all = MAIN, w = [Math.max(0, 1 - moods.reduce((a, b) => a + b)), ...moods], blend = (k) => (Array.isArray(MOOD[k]) ? MOOD[k].map((_, c) => all.reduce((s, a) => s + w[a.id] * (a.map[k] ?? MOOD[k])[c], 0)) : all.reduce((s, a) => s + w[a.id] * (a.map[k] ?? MOOD[k]), 0));
   const r = moods[2], night = all.filter((a) => a.id !== 3), sum = Math.max(0.3, 1 - r); Object.assign(air, { zenith: blend('zenith'), clouds: blend('clouds'), stars: blend('stars'), fog: blend('fog'), a: 1 - smooth(0.12, 0.5, r), b: smooth(0.5, 0.85, r) });
   air.moon = [0, 1, 2].map((c) => (air.a * night.reduce((s, a) => s + w[a.id] * (a.map.moonlight ?? MOOD.moonlight)[c], 0)) / sum); air.sun = AREAS.reach.map.moonlight.map((v) => v * air.b);
+  if (HOUR) { const at = (k) => [0, 1, 2].map((c) => HOUR[k].reduce((s, v, i) => s + w[i] * v[c], 0)); Object.assign(air, { zenith: at('zenith'), clouds: at('clouds'), stars: HOUR.stars, fog: HOUR.fog.reduce((s, v, i) => s + w[i] * v, 0), moon: HOUR.key[0].map((_, c) => (air.a * HOUR.key.reduce((s, v, i) => s + (i === 3 ? 0 : w[i] * v[c]), 0)) / sum), sun: HOUR.key[3].map((v) => v * air.b) }); }
   const { name } = placeAt(player.x, player.z); if (name !== here) { here = name; $('place').textContent = name; document.title = name; }
 }
 
@@ -247,11 +250,11 @@ function render() {
   const w = canvas.width, h = canvas.height, dpr = w / stage.clientWidth, bare = survey.look !== 'letters', plan = survey.look === 'plan', cw = bare ? SX * Math.max(1, Math.round(dpr)) : Math.max(5, Math.round((coarse ? 5.5 : 6) * dpr)) + pace.now.wide, ch = bare ? (cw / SX) * SY : Math.round(cw * 1.62), mid = middle(); resize(cw, ch);
   const { cols, rows, W, H } = target, a = view.axes, fl = (h / 2) / a.ty, ox = plan ? 0 : view.yaw * fl, oy = plan ? 0 : -view.pitch * fl, base = [Math.floor(ox / cw), Math.floor(oy / ch)], fx = Math.floor(ox - base[0] * cw), fy = Math.floor(oy - base[1] * ch), iw = cols * cw, ih = rows * ch, t = reduced ? 3 : time;
   const grid = [w / iw, h / ih, (w + 2 * fx) / iw - 1, (h + 2 * fy) / ih - 1], flick = (i) => (reduced ? 1 : 1 + (Math.sin(t * 9 + i * 4) * 0.07 + Math.sin(t * 23 + i * 9) * 0.05) * (calm ? 0.25 : 1));
-  const fire = new Float32Array(16); lit.forEach(({ f, k }, i) => fire.set([f[0], f[1] + 0.6, f[2], f[3] * k * flick(i)], i * 4));
+  const fire = new Float32Array(16); lit.forEach(({ f, k }, i) => fire.set([f[0], f[1] + 0.6, f[2], f[3] * k * flick(i) * (HOUR?.fire ?? 1)], i * 4));
   const fresh = new Set(), use = ({ p, u }) => {
     gl.useProgram(p); if (fresh.has(p)) return u; fresh.add(p); for (const [k, v] of Object.entries(UNIT)) if (u[k]) gl.uniform1i(u[k], v);
     if (u.uVP) gl.uniformMatrix4fv(u.uVP, false, a.vp); gl.uniform3fv(u.uEye ?? null, view.eye); gl.uniform3fv(u.uRight ?? null, a.r); gl.uniform3fv(u.uUp ?? null, a.u); gl.uniform3fv(u.uFwd ?? null, a.f);
-    gl.uniform4fv(u.uMood ?? null, moods); gl.uniform3fv(u.uZenith ?? null, air.zenith); gl.uniform3fv(u.uClouds ?? null, air.clouds); gl.uniform3fv(u.uMoonCol ?? null, air.moon); gl.uniform3fv(u.uSunCol ?? null, air.sun); gl.uniform2f(u.uAir ?? null, air.stars, air.fog); gl.uniform3fv(u.uMoon ?? null, MOON); gl.uniform3fv(u.uSunny ?? null, SUN); gl.uniform3f(u.uHero ?? null, player.x, player.y, player.z); gl.uniform4fv(u.uFire ?? null, fire); gl.uniform1f(u.uTime ?? null, t); gl.uniform2f(u.uLens ?? null, a.tx, a.ty); gl.uniform4fv(u.uGrid ?? null, grid); gl.uniform4f(u.uView ?? null, fx, fy, cw, ch); gl.uniform1i(u.uLook ?? null, plan ? 2 : +bare); gl.uniform1f(u.uCut ?? null, 1e4); gl.uniform1f(u.uCalm ?? null, +calm); return u;
+    gl.uniform3fv(u.uAmb ?? null, AMB); gl.uniform3fv(u.uKey ?? null, KEY); gl.uniform1f(u.uPaper ?? null, HOUR?.paper ?? 0); gl.uniform4fv(u.uMood ?? null, moods); gl.uniform3fv(u.uZenith ?? null, air.zenith); gl.uniform3fv(u.uClouds ?? null, air.clouds); gl.uniform3fv(u.uMoonCol ?? null, air.moon); gl.uniform3fv(u.uSunCol ?? null, air.sun); gl.uniform2f(u.uAir ?? null, air.stars, air.fog); gl.uniform3fv(u.uMoon ?? null, MOON); gl.uniform3fv(u.uSunny ?? null, SUN); gl.uniform3f(u.uHero ?? null, player.x, player.y, player.z); gl.uniform4fv(u.uFire ?? null, fire); gl.uniform1f(u.uTime ?? null, t); gl.uniform2f(u.uLens ?? null, a.tx, a.ty); gl.uniform4fv(u.uGrid ?? null, grid); gl.uniform4f(u.uView ?? null, fx, fy, cw, ch); gl.uniform1i(u.uLook ?? null, plan ? 2 : +bare); gl.uniform1f(u.uCut ?? null, 1e4); gl.uniform1f(u.uCalm ?? null, +calm); return u;
   };
   paintHaze(); gl.disable(gl.BLEND); gl.enable(gl.DEPTH_TEST); gl.depthMask(true); gl.depthFunc(gl.LEQUAL); gl.bindFramebuffer(gl.FRAMEBUFFER, target.scene); gl.viewport(0, 0, W, H); gl.clear(gl.DEPTH_BUFFER_BIT);
   { let drawn = 0; const FARTHEST = 560, seen = ([x, y, z], r) => { if (plan) return true; const v = [x - view.eye[0], y - view.eye[1], z - view.eye[2]], d = dot(v, a.f), sx = Math.hypot(1, a.tx), sy = Math.hypot(1, a.ty); return d > -r && Math.abs(dot(v, a.r)) - d * a.tx < r * sx && Math.abs(dot(v, a.u)) - d * a.ty < r * sy; }; gl.enable(gl.CULL_FACE);
