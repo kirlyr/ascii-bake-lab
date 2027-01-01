@@ -292,7 +292,7 @@ void main(){
 }`;
 // Huruf di layar. uCell: lebar + tinggi huruf (piksel) dan geser grid.
 const SCREEN_FRAG = `#version 300 es
-precision highp float;precision highp int;uniform sampler2D uInk,uGlyph,uAtlas;uniform highp usampler2D uG;uniform vec4 uCell;uniform vec2 uSize,uLens;uniform vec3 uEye,uRight,uUp,uFwd,uHero;uniform float uCalm,uSoft,uPaper,uMove;out vec4 o;
+precision highp float;precision highp int;uniform sampler2D uInk,uGlyph,uAtlas;uniform highp usampler2D uG;uniform vec4 uCell;uniform vec2 uSize,uLens;uniform vec3 uEye,uRight,uUp,uFwd,uHero;uniform float uCalm,uSoft,uPaper,uMove,uMeadow;out vec4 o;
 /** Terang rata-rata satu sel (huruf + dasarnya), dihaluskan ke sel tetangganya supaya petaknya tidak terlihat. */
 vec3 body(vec2 p,float pen){vec2 q=p-.5,k=fract(q);ivec2 b=ivec2(floor(q)),hi=textureSize(uInk,0)-1;vec3 c=vec3(0.);for(int i=0;i<4;i++){ivec2 d=ivec2(i&1,i>>1),t=clamp(b+d,ivec2(0),hi);vec4 g=texelFetch(uGlyph,t,0);float w=(d.x==1?k.x:1.-k.x)*(d.y==1?k.y:1.-k.y),full=.30;c+=w*texelFetch(uInk,t,0).rgb*(full*pen+g.b*(1.-full));}return c;}
 vec4 open4(uint v){return vec4(uvec4(v,v>>8,v>>16,v>>24)&255u)/255.;}
@@ -302,6 +302,7 @@ float away(ivec2 t){uvec4 u=texelFetch(uG,t*ivec2(${SX},${SY})+ivec2(${SX / 2},$
   vec2 n=((vec2(t)+.5)*uCell.xy-uCell.zw)/uSize*2.-1.;return length(uEye+normalize(uFwd+uRight*n.x*uLens.x+uUp*n.y*uLens.y)*z-uHero);}
 void main(){vec2 p=(gl_FragCoord.xy+uCell.zw)/uCell.xy;ivec2 t=ivec2(p);vec2 f=fract(p);vec4 g=texelFetch(uGlyph,t,0);vec3 c=texelFetch(uInk,t,0).rgb;float q=floor(g.r*255.+.5),row=floor(g.g*255.+.5),pen=mix(mix(1.12,1.,uCalm),.42,smoothstep(.62,.80,uPaper));if(pen<g.b&&row<12.)q=(7.-floor(q/4.))*4.+mod(q,4.);/* siang: huruf gelap di dasar terang, jadi yang terang memakai huruf jarang. Bertukar tepat saat huruf dan dasarnya sama terang, jadi tidak terlihat melompat */vec2 a=vec2(q+f.x,row+1.-f.y);
   float ink=textureLod(uAtlas,a/vec2(32.,16.),log2(32./uCell.x)).r;c*=ink*pen+g.b*(1.-ink);if(uMove>0.)c=mix(c,body(p,pen),.45*uMove);
+  if(uMeadow>0.&&int(open4(texelFetch(uG,t*ivec2(${SX},${SY})+ivec2(${SX / 2},${SY / 2}),0).r).a*255.+.5)==11)c=mix(c*.35+body(p,pen)*.35,c,smoothstep(28.,46.,away(t))); // tanah di bawah rumput goresan diredupkan
   // Jauh dari tokoh: bentuk 3D-nya terlihat, hurufnya tetap ada tetapi lebih samar. Di dekat tokoh huruf penuh.
   float far=uSoft>0.?smoothstep(18.,40.,away(t))*uSoft:0.;if(far>0.){vec2 q=p*vec2(${SX}.,${SY}.)-.5,k=fract(q);ivec2 b=ivec2(floor(q));k=k*k*(3.-2.*k);vec3 s=mix(mix(raw(b),raw(b+ivec2(1,0)),k.x),mix(raw(b+ivec2(0,1)),raw(b+1),k.x),k.y);s=pow(s/(1.+.25*s),vec3(.92));c=mix(c,s*.60+c*.66,far);}
   o=vec4(c,1.);}`;

@@ -1,0 +1,32 @@
+// Percobaan ?grass=1: rumput goresan seperti Castle Gate, tumbuh di tanah yang bahannya rumput, rebah saat diinjak lalu tegak lagi seperti pegas.
+// Digambar di layar setelah huruf. Warna dan cahaya tiap helai dibaca dari gambar kecil di titik tumbuhnya, jadi bayangan dan kabut ikut tanpa dihitung ulang.
+const PRINTS = 24, BLADES = 110;
+export const meadowShaders = ({ COMMON }, SX, SY) => [`${COMMON}
+layout(location=0) in vec4 aT;layout(location=1) in vec4 aW;/* area, bahan, kemiringan x z */ uniform highp usampler2D uG;uniform vec4 uView;uniform vec2 uRes;uniform float uSide;uniform vec3 uTrod[${PRINTS}];/* x, z, seberapa rebah */ out vec3 vC;out float vD;out vec2 vX;/* letak melintang, tebal dalam piksel */
+void main(){
+  gl_Position=vec4(0.,0.,-9.,1.);vC=vec3(0.);vD=0.;int b=gl_VertexID/9,k=gl_VertexID%9;float id=float(b),h=h21(aT.xz*7.+id*1.37),h2=h21(aT.zx*5.+id*2.11),h3=h21(aT.xz*3.+id*.73);
+  vec3 p=aT.xyz;vec2 o=(vec2(h,h2)-.5)*1.9;p.xz+=o;p.y+=dot(o,aW.zw);float dist=length(p-uEye);if(dist>52.||id/${BLADES}.>clamp(15./dist,.12,1.)||(dot(p-uHero,uFwd)<0.?1.:-1.)!=uSide)return;
+  vec4 c=uVP*vec4(p,1.);if(c.w<.4)return;vec2 n=c.xy/c.w;if(abs(n.x)>1.15||n.y>1.||n.y<-1.6)return;
+  bool inside=abs(n.x)<1.&&n.y>-1.;ivec2 q=clamp(ivec2(((n*.5+.5)*uRes+uView.xy)/uView.zw*vec2(${SX}.,${SY}.)),ivec2(0),textureSize(uG,0)-1);uvec2 u=texelFetch(uG,q,0).rg;vec4 a=open4(u.r);
+  if(int(a.a*255.+.5)!=11||(inside&&abs(dec(open4(u.g).ba)-dist)>.7+.06*dist))return;
+  float s=k==0||k==1||k==4?0.:k==8?1.:.5,side=k==0||k==2||k==3||k==6?-1.:k==8?0.:1.,len=mix(.42,.95,h3)*(.65+.7*vn(p.xz*.5))*mix(.25,1.,smoothstep(2.5,7.,dist));
+  float g=h*40.,gust=(vn(p.xz*.35-vec2(uTime*.55,uTime*.15))-.35)*(.5+.5*gW.x)+sin(uTime*1.5+h*6.+p.x*.8)*.03;vec2 lean=vec2(cos(g),sin(g))*mix(.15,.75,h2)+vec2(gust,gust*.35)*.8;
+  float down=0.;if(length(p.xz-uHero.xz)<15.){vec2 push=vec2(0.);for(int i=0;i<${PRINTS};i++){vec2 d=p.xz-uTrod[i].xy;float r=length(d),w=uTrod[i].z*smoothstep(1.05,.2,r);push+=d/(r+.05)*w;down=max(down,abs(w));}float l=length(push);if(l>1.)push/=l;lean=mix(lean,push*1.25,min(1.,down*1.1));}
+  float bend=length(lean),up=sqrt(max(.03,1.-min(.97,bend*bend*.55)));p.xz+=lean*len*(s*.35+s*s*.65);p.y+=len*s*mix(up,.10,clamp(down,0.,1.));
+  float px=dist*uLens.y*2./uRes.y,w=max(.018,px*1.3)*(1.-.6*s);vec3 at=p;vX=vec2(side*(w/px+1.2)*.5,k==8?0.:w/px*.5);p+=uRight*side*(w+1.2*px)*.5;
+  vec3 base=a.rgb*a.rgb*1.8;base=pow(base/(1.+.25*base),vec3(.92));float pale=step(.9,h3)*.5+smoothstep(.62,.8,vn(aT.xz*.55+11.))*.35;
+  vC=base*mix(vec3(.9,1.05,.9),vec3(1.05,1.,.8),h2)*mix(.5,mix(1.9,1.6,uPaper),s)*(.62+.75*h*h2+.3*h3)*mix(1.,1.45,uPaper)*(1.-.35*clamp(down,0.,1.)*(1.-s));vC=mix(vC,vec3(dot(vC,vec3(.33)))*1.35,pale*s);vC=min(mix(vC,base*1.05*mix(1.,1.3,uPaper),.65*smoothstep(9.,40.,dist)),vec3(1.));
+  vD=length(at-uEye);gl_Position=uVP*vec4(p,1.);
+}`.replace('void main(){\n  gl_Position', 'vec4 open4(uint v);float dec(vec2 v);\nvoid main(){gW=areas(aT.xz);\n  gl_Position'), `${COMMON}uniform highp usampler2D uG;uniform vec4 uView;in vec3 vC;in float vD;in vec2 vX;out vec4 o;
+void main(){ivec2 g=ivec2((gl_FragCoord.xy+uView.xy)/uView.zw*vec2(${SX}.,${SY}.));if(dec(open4(texelFetch(uG,g,0).g).ba)<vD-.45)discard;float a=clamp(vX.y+.5-abs(vX.x),0.,1.)*min(1.,vX.y*2.);o=vec4(vC*a,a);}`];
+
+/** Jejak kaki: tiap jejak punya pegas sendiri. Diinjak = rebah penuh, ditinggal = tegak lagi pelan dengan sedikit ayunan. */
+export function trod() {
+  const prints = [], data = new Float32Array(PRINTS * 3); let last = null;
+  return { data, step(x, y, z, low, dt) {
+    const on = y - low < 0.5; if (on && (!last || Math.hypot(x - last[0], z - last[1]) > 0.45)) { prints.unshift({ x, z, s: prints[0] ? 0.6 : 1, v: 0, rest: 1 }); last = [x, z]; if (prints.length > PRINTS) prints.pop(); }
+    prints.forEach((p, i) => { const here = on && i === 0 && Math.hypot(x - p.x, z - p.z) < 0.5; p.rest = here ? 1 : p.rest * Math.exp(-dt / 0.9); for (let n = Math.ceil(dt / 0.02), h = dt / n; n--;) { p.v += ((p.rest - p.s) * 60 - p.v * (here ? 14 : 5)) * h; p.s += p.v * h; } });
+    data.fill(0); prints.forEach((p, i) => data.set([p.x, p.z, p.s], i * 3));
+  } };
+}
+export { BLADES };
