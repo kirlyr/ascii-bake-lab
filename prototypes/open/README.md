@@ -28,6 +28,11 @@ Lari, lompat, dan lelah menyusul (`.layer` dibelah `split.mjs` saat dikemas; sam
 diunduh oleh `approach()` di main.mjs saat hampir terlihat. Dalam pemeriksaan, `await __open.whole` memuat seluruh dunia.
 
 ## Gerakan
+Binatang roh (`ride.mjs` = memanggil, menunggang, turun; `steed.mjs` = bentuk yang disusun ulang tiap gambar dari titik sendi; gambar dan warnanya di `creatures.mjs`): R atau tombol "Call your spirit"
+memanggil dan melepas. Panggilan pertama 6 detik, berikutnya 2,5 detik, dan 1 detik di udara (jatuh lebih dari 3 unit). Jenisnya (rusa hitam atau unicorn) acak sekali lalu disimpan di `vastholm-spirit`; kotak "Spirit" hanya untuk uji.
+Roh tidak masuk ke `indoors: [[x0, z0, x1, z1]]` di peta, di bawah atap lebar, di titian sempit, dan di celah yang hanya muat untuk tokoh: ia bubar dan tokoh turun sendiri. Gerak penunggang di-bake ke `wear/ride/`:
+`node prototypes/gate/layer-cli.mjs all open ride`, lalu sekali lagi dengan `female`; diunduh paling akhir. Periksa: `node prototypes/open/ride.check.mjs`.
+
 `moves.mjs` = tenaga (`LAST` detik lari, `REST` detik pulih), lompat (Space), dan pilihan clip; periksa dengan `node prototypes/open/moves.check.mjs`. Clip `run`, `jump`, `tired`, dan `climb` dibuat di
 `run-clip.mjs` lalu ikut di-bake ke tiap item. 
 

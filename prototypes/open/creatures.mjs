@@ -1,6 +1,8 @@
 // Binatang: bentuk dari kode (tidak ada yang diunduh), digambar ke scene yang sama dengan bangunan, jadi ikut menjadi huruf. Perilakunya di flock.mjs (burung) dan herd.mjs (berkaki empat).
 import { flock } from './flock.mjs';
 import { herd } from './herd.mjs';
+import { SX, SY } from './shaders.mjs';
+import { newPose, steed } from './steed.mjs';
 const WING = { crow: { s0: 0.1, elbow: 0.4 }, dove: { s0: 0.1, elbow: 0.4 }, eagle: { s0: 0.07, elbow: 0.42 } }; // pangkal dan siku sayap
 /** Satu burung, panjang badan ±1, menghadap +z. Per titik: letak, letak saat sayap terlipat, [jarak dari pangkal sayap, bagian, warna]. Bagian: 0 badan, 1 sayap, 2 kepala (berputar di titik kedua), 3 kaki burung, 4 kaki yang mengayun, 5 ekor yang mengibas. Warna: 0 badan, 1 pucat, 2 paruh. */
 function shape(kind) {
@@ -57,27 +59,45 @@ const SEE = 300, LEG = 0.3, COAT = { crow: [[0.20, 0.23, 0.31], [0.3, 0.34, 0.44
 COAT.catSit = COAT.cat; COAT.stag = COAT.deer;
 /** Terang saat dilihat dari atas, berlatar tanah: jauh dari 1 supaya binatangnya terpisah dari tanah di tempat tinggalnya. */
 const DARK = { crow: 0.38, eagle: 1.5, dove: 3, cat: 1.3, catSit: 1.3, deer: 0.6, stag: 0.6, fox: 0.42, lizard: 0.4 };
+/** Binatang roh (steed.mjs, ride.mjs): warna bulu dan cahaya tiap bagian, dan warna hurufnya kalau senjata tokoh tidak ber-rune. */
+const SPIRIT = {
+  blackstag: { dark: 0.9, ink: [1.6, 1.0, 0.28], coat: [[0.075, 0.07, 0.10], [1.2, 0.82, 0.3], [0.05, 0.045, 0.06], [0.30, 0.07, 0.07], [0.3, 0.2, 0.1], [1.3, 0.95, 0.4]], glow: [[0.012, 0.012, 0.02], [0.85, 0.52, 0.12], [0.02, 0.018, 0.02], [0, 0, 0], [0, 0, 0], [1.5, 0.95, 0.25]] },
+  unicorn: { dark: 1.3, ink: [1.25, 1.22, 1.3], coat: [[1.25, 1.19, 1.14], [1.1, 1.05, 1.0], [1.0, 0.95, 0.92], [0.12, 0.18, 0.42], [0.4, 0.4, 0.5], [1.2, 1.25, 1.4]], glow: [[0.15, 0.14, 0.13], [0.85, 0.82, 0.82], [0.8, 0.78, 0.78], [0.02, 0.03, 0.08], [0, 0, 0], [1.1, 1.25, 1.6]] },
+}, NONE = Array(18).fill(0);
 /** Potongan shader bersama dari shaders.mjs. Sengaja kecil: tanpa peta bayangan dan tanpa bahan wilayah. */
 export const creatureShaders = ({ COMMON, PLACE, PACKED, PACK }) => [`${COMMON}${PLACE}
-layout(location=0) in vec3 aP;layout(location=1) in vec3 aF;layout(location=2) in vec3 aK;layout(location=3) in vec4 iAt;layout(location=4) in vec4 iTurn;layout(location=5) in vec4 iWing;uniform vec2 uBend;uniform vec3 uCoat[3];out vec3 vP;out vec3 vC;
+layout(location=0) in vec3 aP;layout(location=1) in vec3 aF;layout(location=2) in vec3 aK;layout(location=3) in vec4 iAt;layout(location=4) in vec4 iTurn;layout(location=5) in vec4 iWing;uniform vec2 uBend;uniform vec3 uCoat[6],uGlow[6];uniform float uForm,uTall;uniform int uQuick;out float vH;out vec3 vP,vC,vE;float h1(float n){return fract(sin(n*12.9898)*43758.5453);}
 vec2 rot(vec2 v,float a){float c=cos(a),s=sin(a);return vec2(v.x*c-v.y*s,v.x*s+v.y*c);}
 void main(){int part=int(aK.y+.5);vec3 p=aP;
   if(part==1){float s=min(aK.x,uBend.y),e=aK.x-s,q=sign(aP.x);p.x=q*(uBend.x+cos(iWing.x)*s+cos(iWing.x+iWing.y)*e);p.y+=sin(iWing.x)*s+sin(iWing.x+iWing.y)*e;p=mix(p,aF,iWing.z);}
   if(part==2)p.yz=rot(p.yz-aF.yz,iTurn.w)+aF.yz;if(part==4)p.yz=rot(p.yz-aF.yz,iWing.x*aK.x)+aF.yz;if(part==5)p.xz=rot(p.xz-aF.xz,iWing.y*2.)+aF.xz;
+  if(part==6){float t=fract(uTime*.28+aK.x);p=aF+vec3(sin(uTime*1.3+aK.x*40.)*.18*t,t*.55,-t*1.3)+aP*(1.-t)*1.2;} // huruf yang lepas dari kuku, surai, dan ekor
   if(part!=3){p.xy=rot(p.xy,iTurn.z);p.yz=rot(p.yz,iTurn.y);}else p.y=mix(-.08,p.y,iWing.w);
-  p.y+=${LEG}*iWing.w;float c=cos(iTurn.x),s=sin(iTurn.x);p=vec3(p.x*c+p.z*s,p.y,p.z*c-p.x*s)*iAt.w+iAt.xyz;vP=p;vC=uCoat[int(aK.z+.5)];gl_Position=place(p);}`,
-`${COMMON}in vec3 vP;in vec3 vC;uniform float uDark,uMat;/* baris huruf: 6 bulu, 21 paling rapat dan tanpa huruf tepi */${PACKED}
-void draw(){gW=areas(vP.xz);vec3 v=normalize(uEye-vP),n=normalize(cross(dFdx(vP),dFdy(vP)));if(dot(n,v)<0.)n=-n;
+  p.y+=${LEG}*iWing.w;float c=cos(iTurn.x),s=sin(iTurn.x);p=vec3(p.x*c+p.z*s,p.y,p.z*c-p.x*s)*iAt.w+iAt.xyz;vC=uCoat[int(aK.z+.5)];vE=uGlow[int(aK.z+.5)];vH=(p.y-iAt.y)/uTall;
+  // Roh yang belum utuh: huruf lepas itu turun dari atas ke bagian yang sedang terisi, atau (uQuick) berlari dari sekeliling ke badannya.
+  if(uForm<1.&&part==6){float id=float(gl_VertexID/3),l=uForm*1.36,t=fract(uTime*.32+aK.x);vec2 tip=vec2(float(gl_VertexID%3==0)-.5,float(gl_VertexID%3==1)-.4)*.17;
+    if(uQuick==1){float w=h1(id+3.)*6.283,k=1.-uForm;k*=k;p=iAt.xyz+vec3(cos(w)*(.5+3.2*k),uTall*(.1+.6*h1(id+5.))+k*(h1(id+8.)-.3)*3.,sin(w)*(.5+3.2*k));if(uForm>.85)p.y=-900.;}
+    else{float top=mix(1.5,min(l,1.)-.06,t*t*(3.-2.*t));p=iAt.xyz+vec3((h1(id+2.)-.5)*3.4,top*uTall,(h1(id+9.)-.5)*1.6);if(uForm<=0.||h1(id+4.)>.4||l>.97)p.y=-900.;}
+    p+=tip.x*uRight+tip.y*uUp;vH=-9.;}
+  vP=p;gl_Position=place(p);}`,
+`${COMMON}in vec3 vP;in vec3 vC,vE;in float vH;uniform float uForm;uniform int uQuick;uniform vec3 uSpirit,uRim;float hc(vec2 p){return fract(sin(dot(p,vec2(127.1,311.7)))*43758.5453);}uniform float uDark,uMat;/* baris huruf: 6 bulu, 21 paling rapat dan tanpa huruf tepi */${PACKED}
+void draw(){gW=areas(vP.xz);
+  // Terisi satu sel huruf demi satu sel, dari kaki ke atas atau (uQuick) di seluruh badan sekaligus. raw = masih huruf acak: warna rata, tanpa bentuk 3D.
+  if(uForm<1.){vec2 cell=floor(gl_FragCoord.xy/vec2(${SX}.,${SY}.));float pick=hc(cell),q=uQuick==1?(uForm-pick*.55)/.2:(uForm*1.36-vH)/.18;bool fly=vH<-1.;
+    if(!fly&&(q<=0.||pick>q*1.15))discard;
+    if(fly||q<1.+pick*.95){float g=hc(cell+floor(uTime*5.+pick*7.)*3.7),fresh=fly?0.:1.-clamp(q*.9,0.,1.);vec3 k=mix(uSpirit/max(uSpirit.r,max(uSpirit.g,uSpirit.b)),vec3(1.,.97,.9),fresh*.75)*mix(.25,1.5,max(g*g,fresh*.7))*(fly?.8:1.);o0=vec4(sqrt(clamp(k,0.,1.8)/1.8),1./255.);o1=vec4(.5,.5,enc(packD(length(uEye-vP))));return;}}
+  vec3 v=normalize(uEye-vP),n=normalize(cross(dFdx(vP),dFdy(vP)));if(dot(n,v)<0.)n=-n;
   // Dilihat dari atas (berlatar tanah) burung gelap seperti lubang di antara huruf; dilihat dari bawah (berlatar langit malam) lebih terang.
-  float up=smoothstep(-.03,-.17,v.y);vec3 c=vC*light(vP,n,1.,vec2(1.),1.,.35)*mix(uDark,max(1.5,uDark),up)+haze(-v)*pow(1.-max(0.,dot(n,v)),2.)*.7*up;if(uMat>20.)c=mix(c,vec3(max(c.r,max(c.g,c.b))),.6);/* merpati tetap putih di dekat api */c=fog(c,vP);c/=max(1.,max(c.r,max(c.g,c.b))/1.8);o0=vec4(sqrt(clamp(c,0.,1.8)/1.8),uMat/255.);o1=vec4(n.xy*.5+.5,enc(packD(length(uEye-vP))));}
+  float up=smoothstep(-.03,-.17,v.y);vec3 c=vC*light(vP,n,1.,vec2(1.),1.,.35)*mix(uDark,max(1.5,uDark),up)+haze(-v)*pow(1.-max(0.,dot(n,v)),2.)*.7*up;if(uMat>20.)c=mix(c,vec3(max(c.r,max(c.g,c.b))),.6);/* merpati tetap putih di dekat api */float sh=.5+.5*dot(n,normalize(vec3(.35,.8,.2)));c+=vE*mix(.16,1.55,sh*sh)+uRim*pow(1.-max(0.,dot(n,v)),3.)*.3;c=fog(c,vP);c/=max(1.,max(c.r,max(c.g,c.b))/1.8);o0=vec4(sqrt(clamp(c,0.,1.8)/1.8),uMat/255.);o1=vec4(n.xy*.5+.5,enc(packD(length(uEye-vP))));}
 ${PACK}`];
 /** maps = [{ name, at, map }]. Kawanan sebuah area baru ada setelah bendanya dimuat (has(name)), karena tempat hinggapnya diukur dari benda itu. */
 export function mountCreatures(gl, { maps, has, body, land, still }) {
-  const F = 4, flocks = new Map(), kinds = Object.keys(DARK).map((kind) => {
-    const mesh = WING[kind] ? shape(kind) : beast(kind), vao = gl.createVertexArray(), vb = gl.createBuffer(), ib = gl.createBuffer(), data = new Float32Array(12 * 48); gl.bindVertexArray(vao);
+  const F = 4, flocks = new Map(), kinds = [...Object.keys(DARK), ...Object.keys(SPIRIT)].map((kind) => {
+    const roh = SPIRIT[kind], mesh = roh ? steed(kind, newPose()) : WING[kind] ? shape(kind) : beast(kind), vao = gl.createVertexArray(), vb = gl.createBuffer(), ib = gl.createBuffer(), data = new Float32Array(12 * 48); gl.bindVertexArray(vao);
     gl.bindBuffer(gl.ARRAY_BUFFER, vb); gl.bufferData(gl.ARRAY_BUFFER, mesh, gl.STATIC_DRAW); for (let i = 0; i < 3; i++) { gl.enableVertexAttribArray(i); gl.vertexAttribPointer(i, 3, gl.FLOAT, false, 9 * F, i * 3 * F); }
     gl.bindBuffer(gl.ARRAY_BUFFER, ib); gl.bufferData(gl.ARRAY_BUFFER, data.byteLength, gl.DYNAMIC_DRAW); for (let i = 0; i < 3; i++) { gl.enableVertexAttribArray(3 + i); gl.vertexAttribPointer(3 + i, 4, gl.FLOAT, false, 12 * F, i * 4 * F); gl.vertexAttribDivisor(3 + i, 1); } gl.bindVertexArray(null);
-    return { kind, vao, ib, data, count: mesh.length / 9, bend: Object.values(WING[kind] ?? [0, 0]), coat: [0, 1, 2].flatMap((i) => COAT[kind][i] ?? COAT[kind][0]) };
+    let tall = 1; if (roh) for (let i = 0; i < mesh.length; i += 9) tall = Math.max(tall, mesh[i + 1]);
+    return { kind, roh, tall, vao, vb, ib, data, count: mesh.length / 9, bend: Object.values(WING[kind] ?? [0, 0]), coat: [0, 1, 2, 3, 4, 5].flatMap((i) => (roh?.coat ?? COAT[kind])[i] ?? COAT[kind][0]), glow: roh?.glow.flat() ?? NONE };
   });
   const near = (p) => [...flocks.values()].flat().filter((f) => Math.hypot(f.mid.x - p.x, f.mid.z - p.z) < SEE);
   return {
@@ -86,9 +106,13 @@ export function mountCreatures(gl, { maps, has, body, land, still }) {
       for (const { name, at, map } of maps) if (map.creatures && !flocks.has(name) && has(name)) flocks.set(name, map.creatures.map((c) => (c.home ? herd : flock)(c, at, body, land)));
       if (!still) for (const f of near(hero)) f.update(dt, hero);
     },
-    draw(u, hero) {
-      const birds = near(hero).flatMap((f) => f.birds);
-      for (const k of kinds) { let n = 0; for (const b of birds) if ((b.shape ?? b.kind) === k.kind && n < 48) k.data.set([b.x, b.y + (b.up ?? 0), b.z, b.size, b.yaw, b.pitch, b.bank, b.head, b.a, b.b, b.fold, b.legs], 12 * n++); if (!n) continue; gl.bindBuffer(gl.ARRAY_BUFFER, k.ib); gl.bufferSubData(gl.ARRAY_BUFFER, 0, k.data, 0, 12 * n); gl.uniform2fv(u.uBend, k.bend); gl.uniform3fv(u.uCoat, k.coat); gl.uniform1f(u.uDark, DARK[k.kind]); gl.uniform1f(u.uMat, k.kind === 'dove' ? 21 : 6); gl.bindVertexArray(k.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, k.count, n); }
+    /** mount = roh dari ride.mjs, ink = warna hurufnya (dari rune senjata). */
+    draw(u, hero, mount, ink) {
+      const birds = near(hero).flatMap((f) => f.birds); if (mount?.form > 0) birds.push({ kind: mount.kind, x: mount.x, y: mount.y, z: mount.z, size: 1, yaw: mount.yaw, pitch: 0, bank: mount.bank, head: 0, a: 0, b: 0, fold: 0, legs: 0 });
+      for (const k of kinds) { let n = 0; for (const b of birds) if ((b.shape ?? b.kind) === k.kind && n < 48) k.data.set([b.x, b.y + (b.up ?? 0), b.z, b.size, b.yaw, b.pitch, b.bank, b.head, b.a, b.b, b.fold, b.legs], 12 * n++); if (!n) continue;
+        if (k.roh) { gl.bindBuffer(gl.ARRAY_BUFFER, k.vb); gl.bufferData(gl.ARRAY_BUFFER, mount.mesh, gl.DYNAMIC_DRAW); k.count = mount.mesh.length / 9; }
+        gl.uniform1f(u.uForm, k.roh ? mount.form : 1); gl.uniform1i(u.uQuick, +(k.roh && mount.quick)); gl.uniform1f(u.uTall, k.tall); gl.uniform3fv(u.uGlow, k.glow); gl.uniform3fv(u.uSpirit, ink ?? k.roh?.ink ?? [1, 1, 1]); gl.uniform3fv(u.uRim, k.roh?.ink ?? [0, 0, 0]);
+        gl.bindBuffer(gl.ARRAY_BUFFER, k.ib); gl.bufferSubData(gl.ARRAY_BUFFER, 0, k.data, 0, 12 * n); gl.uniform2fv(u.uBend, k.bend); gl.uniform3fv(u.uCoat, k.coat); gl.uniform1f(u.uDark, k.roh?.dark ?? DARK[k.kind]); gl.uniform1f(u.uMat, k.kind === 'dove' ? 21 : 6); gl.bindVertexArray(k.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, k.count, n); }
       gl.bindVertexArray(null);
     },
   };

@@ -24,6 +24,7 @@ export default {
   // Matahari rendah dari timur menembus debu; badai berdiri di ujung timur.
   moon: [-0.36, 0.52, 0.78], moonlight: [1.3, 1.06, 0.74], ambient: [0.2, 0.17, 0.155], fog: 0.36, weather: 'sand', stars: 0, zenith: [0.17, 0.135, 0.115], clouds: [0.36, 0.26, 0.16],
   creatures: [{ kind: 'fox', n: 1, home: [-84, -8, 18] }, { kind: 'lizard', n: 5, home: [-98, 20, 9] }, { kind: 'lizard', n: 3, home: [-60, -12, 7] }],
+  indoors: [[-5, -23, 146, 23]],
   places: [['pintu', -8, 0], ['tengah aula', 45, 0], ['lempeng', 120, 0], ['bahu ratu', 14, -25], ['tenda', -46, 20], ['belakang tembok utara', -20, -128], ['belakang tembok selatan', -20, 130], ['belakang aula', 136, 48]],
   base: { [M.wall]: [0.7, 0.61, 0.5], [M.trim]: [1.12, 1, 0.82], [M.carved]: [0.42, 0.32, 0.24], [M.rock]: [0.62, 0.54, 0.45], [M.sand]: [0.8, 0.65, 0.47], [M.wood]: [0.44, 0.34, 0.25], [M.cloth]: [0.52, 0.2, 0.14], [DARK]: [0.05, 0.045, 0.05] },
   // Tikar anyaman para penggali: dibentangkan sambung-menyambung di atas pasir, tepinya merah pudar, sebagian tertimbun.
