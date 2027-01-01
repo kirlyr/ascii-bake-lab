@@ -258,14 +258,14 @@ function above() {
 }
 
 // --- Gambar ---
-const grass = new URLSearchParams(location.search).get('grass') ?? '4', meadow = { on: /^[1234]$/.test(grass), style: +grass, show: true, prints: trod(), tracks: tracks() }; // rumput, salju, pasir, abu, dan air dari karakter; ?grass=0 mematikannya sama sekali
+const grass = new URLSearchParams(location.search).get('grass') ?? '4', meadow = { on: /^[12345]$/.test(grass), style: +grass, show: true, prints: trod(), tracks: tracks() }; // rumput, salju, pasir, abu, dan air dari karakter; ?grass=0 mematikannya sama sekali
 try { meadow.show = localStorage.getItem('vastholm-ground') !== '0'; } catch { /* penyimpanan ditutup */ }
 const setGround = (on) => { meadow.show = on; $('ground').setAttribute('aria-pressed', on); $('ground').textContent = on ? 'New ground on' : 'New ground off'; try { localStorage.setItem('vastholm-ground', on ? '1' : '0'); } catch { /* penyimpanan ditutup */ } };
 $('ground').addEventListener('click', () => setGround(!meadow.show)); setGround(meadow.show);
 function resize(cw, ch) {
   const w = canvas.width, h = canvas.height, cols = Math.ceil(w / cw) + 2, rows = Math.ceil(h / ch) + 2; if (target && target.cols === cols && target.rows === rows && target.cw === cw) return;
   if (target) { target.tex.forEach((t) => gl.deleteTexture(t)); target.fbs.forEach((f) => gl.deleteFramebuffer(f)); gl.deleteRenderbuffer(target.rb); }
-  const W = cols * SX, H = rows * SY, g = texture(4, gl.RG32UI, W, H), rb = gl.createRenderbuffer(), make = (...t) => { const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); t.forEach((x, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, x, 0)); gl.drawBuffers(t.map((_, i) => gl.COLOR_ATTACHMENT0 + i)); return f; };
+  const W = cols * SX, H = rows * SY, g = texture(4, gl.RGBA32UI, W, H), rb = gl.createRenderbuffer(), make = (...t) => { const f = gl.createFramebuffer(); gl.bindFramebuffer(gl.FRAMEBUFFER, f); t.forEach((x, i) => gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0 + i, gl.TEXTURE_2D, x, 0)); gl.drawBuffers(t.map((_, i) => gl.COLOR_ATTACHMENT0 + i)); return f; };
   const scene = make(g); gl.bindRenderbuffer(gl.RENDERBUFFER, rb); gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, W, H); gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, rb);
   const ink = [0, 1].map(() => texture(6, gl.RGBA8, cols, rows)), glyph = [0, 1].map(() => texture(7, gl.RGBA8, cols, rows)), cells = [0, 1].map((i) => make(ink[i], glyph[i]));
   target = { cols, rows, cw, ch, W, H, rb, scene, cells, ink, glyph, tex: [g, ...ink, ...glyph], fbs: [scene, ...cells], flip: 0 }; prevBase = null;
@@ -300,7 +300,7 @@ function render() {
   else {
   const on = (target.flip ^= 1), was = on ^ 1; gl.bindFramebuffer(gl.FRAMEBUFFER, target.cells[on]); gl.viewport(0, 0, cols, rows); bind(6, null); bind(7, null); bind(5, target.glyph[was]); bind(3, target.ink[was]); bind(4, target.tex[0]);
   { const u = use(progs.cell); gl.uniform4i(u.uCells, cols, rows, prevBase ? base[0] - prevBase[0] : 0, prevBase ? base[1] - prevBase[1] : 0); gl.uniform2i(u.uBase, ...base); gl.uniform1f(u.uKeep, prevBase ? 1 : 0); gl.uniform1f(u.uEase, Math.max(1 - Math.exp(-(time - drawnAt) * 9), Math.min(1, gentle.live * 8))); /* mode tenang mencampur gambar sebelumnya hanya saat kamera diam: saat bergeser, campuran itu menjadi bayangan di tanah */ drawnAt = time; gl.drawArrays(gl.TRIANGLES, 0, 3); prevBase = base; }
-  bind(3, null); bind(5, null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); bind(6, target.ink[on]); bind(7, target.glyph[on]); { const u = use(progs.screen); gl.uniform4f(u.uCell, cw, ch, fx, fy); gl.uniform2f(u.uSize, w, h); gl.uniform1f(u.uSoft, +soft); gl.uniform1f(u.uMove ?? null, gentle.now); gl.uniform1f(u.uMeadow ?? null, meadow.on && meadow.show ? (meadow.style > 3 ? 2 : 1) : 0); if (meadow.on) { gl.uniform4fv(u.uSteps ?? null, meadow.tracks.steps); gl.uniform4fv(u.uRings ?? null, meadow.tracks.rings); gl.uniform1f(u.uRain ?? null, moods[0]); gl.uniform1f(u.uSpan ?? null, meadow.tracks.span(player.x, player.z)); } gl.drawArrays(gl.TRIANGLES, 0, 3); }
+  bind(3, null); bind(5, null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); bind(6, target.ink[on]); bind(7, target.glyph[on]); { const u = use(progs.screen); gl.uniform4f(u.uCell, cw, ch, fx, fy); gl.uniform2f(u.uSize, w, h); gl.uniform1f(u.uSoft, +soft); gl.uniform1f(u.uMove ?? null, gentle.now); gl.uniform1f(u.uMeadow ?? null, meadow.on && meadow.show ? (meadow.style > 4 ? 3 : meadow.style > 3 ? 2 : 1) : 0); if (meadow.on) { gl.uniform4fv(u.uSteps ?? null, meadow.tracks.steps); gl.uniform4fv(u.uRings ?? null, meadow.tracks.rings); gl.uniform1f(u.uRain ?? null, moods[0]); gl.uniform1f(u.uPx ?? null, dpr); gl.uniform1f(u.uSpan ?? null, meadow.tracks.span(player.x, player.z)); } gl.drawArrays(gl.TRIANGLES, 0, 3); }
   lawn(-1);
   }
   // Tokoh
@@ -309,7 +309,7 @@ function render() {
   const top = [player.x, player.y + 1.8, player.z], clear = (d) => (body.reach(top, d, 120) > 119 ? 1 : 0), open = air.a > 0 ? clear(SUNWARD) : 0, day = air.b > 0 ? clear(SUNWARD) : 0, roof = body.reach(top, [0, 1, 0], 90) > 89 ? 1 : 0.4; hero.moon = mix(hero.moon ?? open, open, 0.08); hero.sun = mix(hero.sun ?? day, day, 0.08); hero.sky = mix(hero.sky ?? roof, roof, 0.08);
   const figure = () => {
     gl.activeTexture(gl.TEXTURE1); gl.bindTexture(gl.TEXTURE_2D_ARRAY, sheet.tex);
-  { const u = use(progs.hero); gl.uniform4fv(u.uBox, H0.box); gl.uniform4f(u.uEnv, hero.sky, hero.moon, hero.sun, ppu); gl.uniform1f(u.uFrame, frame); gl.uniform1f(u.uRange, H0.range); gl.uniform1f(u.uLetter, letter); gl.uniform3fv(u.uTint, shot ? hero.tint.map((v) => v * mix(0.12, 1, smooth(0.3, 1.5, ahead))) : hero.tint); /* tepat di depan kamera: siluet */ gl.uniform1fv(u.uRow, hero.row); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
+  for (const flip of meadow.on && meadow.show && meadow.style > 4 && !shot ? [1, 0] : [0]) { const u = use(progs.hero); gl.uniform1f(u.uFlip ?? null, flip); /* dulu bayangannya di air, lalu tokohnya */ gl.uniform4fv(u.uBox, H0.box); gl.uniform4f(u.uEnv, hero.sky, hero.moon, hero.sun, ppu); gl.uniform1f(u.uFrame, frame); gl.uniform1f(u.uRange, H0.range); gl.uniform1f(u.uLetter, letter); gl.uniform3fv(u.uTint, shot ? hero.tint.map((v) => v * mix(0.12, 1, smooth(0.3, 1.5, ahead))) : hero.tint); /* tepat di depan kamera: siluet */ gl.uniform1fv(u.uRow, hero.row); gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4); }
   if (!reduced) effects(use(progs.effect), { hero, sheet, frame, at: [player.x, player.y, player.z], axes: a, time, letter });
   }, front = shot && ahead < 5; if (!front) { figure(); lawn(1); }
   // Api, debu kaca, cuaca
