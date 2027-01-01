@@ -3,6 +3,8 @@
 Dunia 3D sungguhan yang digambar langsung sebagai huruf (WebGL 2, tanpa Three.js di browser). Kamera berputar bebas, tokoh bisa berjalan
 dan berlari ke mana saja. Renderer, kamera, gerakan, dan tokoh ada di sini dan dipakai semua peta; satu peta hanya berisi bentuk dan data.
 
+Tombol F ("Far letters", bawaan mati): yang jauh (18–40 unit) tampak sebagai bentuk 3D dengan huruf samar; `uSoft` di SCREEN_FRAG.
+
 Semua area berada di **satu daratan** tanpa pergantian peta. `world.mjs` menetapkan letak area, jalan, tinggi tanah, dan bobot suasana
 (`weights`): langit, kabut, cahaya, tanah, dan cuaca bercampur menurut letak tokoh, jadi hujan, salju, pasir, dan abu datang pelan-pelan.
 Tanah di antara area dibuat saat bermain (`makeTile` di main.mjs). Peta dunia (tombol M) dan kompas: `chart.mjs`, `compass.mjs`.
