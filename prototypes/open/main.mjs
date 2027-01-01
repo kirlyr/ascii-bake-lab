@@ -258,7 +258,7 @@ function above() {
 }
 
 // --- Gambar ---
-const meadow = { on: /^[12]$/.test(new URLSearchParams(location.search).get('grass')), style: +new URLSearchParams(location.search).get('grass'), show: true, prints: trod() }; // percobaan: rumput goresan yang rebah saat diinjak
+const meadow = { on: /^[123]$/.test(new URLSearchParams(location.search).get('grass')), style: +new URLSearchParams(location.search).get('grass'), show: true, prints: trod() }; // percobaan: rumput goresan yang rebah saat diinjak
 function resize(cw, ch) {
   const w = canvas.width, h = canvas.height, cols = Math.ceil(w / cw) + 2, rows = Math.ceil(h / ch) + 2; if (target && target.cols === cols && target.rows === rows && target.cw === cw) return;
   if (target) { target.tex.forEach((t) => gl.deleteTexture(t)); target.fbs.forEach((f) => gl.deleteFramebuffer(f)); gl.deleteRenderbuffer(target.rb); }
