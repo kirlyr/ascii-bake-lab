@@ -1,5 +1,5 @@
 // Dunia 3D yang digambar langsung sebagai huruf. WebGL 2 polos, tanpa Three.js. Satu daratan (world.mjs); ?map=<nama> = mulai di area itu.
-import { BLADES, meadowShaders, trod } from './meadow.mjs';
+import { BLADES, meadowShaders, tracks, trod } from './meadow.mjs';
 import '@fontsource/jetbrains-mono/700.css';
 import '@fontsource/cinzel/latin-600.css';
 import { mountChart } from './chart.mjs';
@@ -244,7 +244,7 @@ function camera(dt) {
   if (shot) { view.eye = view.eye.map((v, i) => mix(v, shot.eye[i], shot.k)); view.near = 0.08; } // kamera pembuka (opening.mjs)
   const ty = Math.tan(LENS) * (h > w ? 1.25 : 1), tx = (ty * w) / h, n = view.near, F = 700, e = view.eye, A = [r.map((v) => v / tx), u.map((v) => v / ty), f.map((v) => (v * (F + n)) / (F - n)), f];
   const d = [-dot(r, e) / tx, -dot(u, e) / ty, (-dot(f, e) * (F + n)) / (F - n) - (2 * F * n) / (F - n), -dot(f, e)]; const vp = new Float32Array(16); for (let i = 0; i < 4; i++) { for (let j = 0; j < 3; j++) vp[j * 4 + i] = A[i][j]; vp[12 + i] = d[i]; }
-  moving(Math.max(dt, 1e-3)); if (meadow.on && dt) meadow.prints.step(player.x, player.y, player.z, worldLand(player.x, player.z), Math.min(dt, 0.1));
+  moving(Math.max(dt, 1e-3)); if (meadow.on && dt) meadow.prints.step(player.x, player.y, player.z, worldLand(player.x, player.z), Math.min(dt, 0.1)), meadow.tracks.step(player.x, player.z, player.y - worldLand(player.x, player.z) < 0.5, dt);
   view.axes = { f, r, u, tx, ty, vp };
   // Empat api terdekat menerangi sekitarnya; pergantiannya memudar.
   const p = [player.x, player.y, player.z], best = [...pieces.values()].flatMap((q) => q.fires).map((q) => [Math.hypot(q[0] - p[0], q[1] - p[1], q[2] - p[2]), q]).sort((a, b) => a[0] - b[0]).slice(0, 4).map((q) => q[1]);
@@ -258,7 +258,7 @@ function above() {
 }
 
 // --- Gambar ---
-const meadow = { on: /^[123]$/.test(new URLSearchParams(location.search).get('grass')), style: +new URLSearchParams(location.search).get('grass'), show: true, prints: trod() }; // percobaan: rumput goresan yang rebah saat diinjak
+const meadow = { on: /^[1234]$/.test(new URLSearchParams(location.search).get('grass')), style: +new URLSearchParams(location.search).get('grass'), show: true, prints: trod(), tracks: tracks() }; // percobaan: rumput goresan yang rebah saat diinjak
 function resize(cw, ch) {
   const w = canvas.width, h = canvas.height, cols = Math.ceil(w / cw) + 2, rows = Math.ceil(h / ch) + 2; if (target && target.cols === cols && target.rows === rows && target.cw === cw) return;
   if (target) { target.tex.forEach((t) => gl.deleteTexture(t)); target.fbs.forEach((f) => gl.deleteFramebuffer(f)); gl.deleteRenderbuffer(target.rb); }
@@ -277,7 +277,7 @@ function render() {
   const fresh = new Set(), use = ({ p, u }) => {
     gl.useProgram(p); if (fresh.has(p)) return u; fresh.add(p); for (const [k, v] of Object.entries(UNIT)) if (u[k]) gl.uniform1i(u[k], v);
     if (u.uVP) gl.uniformMatrix4fv(u.uVP, false, a.vp); gl.uniform3fv(u.uEye ?? null, view.eye); gl.uniform3fv(u.uRight ?? null, a.r); gl.uniform3fv(u.uUp ?? null, a.u); gl.uniform3fv(u.uFwd ?? null, a.f);
-    gl.uniform3fv(u.uAmb ?? null, sky.amb); gl.uniform3fv(u.uKey ?? null, sky.key); gl.uniform1f(u.uPaper ?? null, sky.paper); gl.uniform4fv(u.uMood ?? null, moods); gl.uniform3fv(u.uZenith ?? null, air.zenith); gl.uniform3fv(u.uClouds ?? null, air.clouds); gl.uniform3fv(u.uMoonCol ?? null, air.moon); gl.uniform3fv(u.uSunCol ?? null, air.sun); gl.uniform2f(u.uAir ?? null, air.stars, air.fog); gl.uniform3fv(u.uMoon ?? null, SUNWARD); gl.uniform3fv(u.uSunny ?? null, SUNWARD); gl.uniform3f(u.uHero ?? null, player.x, player.y, player.z); gl.uniform4fv(u.uFire ?? null, fire); gl.uniform1f(u.uTime ?? null, t); gl.uniform2f(u.uLens ?? null, a.tx, a.ty); gl.uniform4fv(u.uGrid ?? null, grid); gl.uniform4f(u.uView ?? null, fx, fy, cw, ch); gl.uniform1i(u.uLook ?? null, plan ? 2 : +bare); gl.uniform1f(u.uCut ?? null, 1e4); gl.uniform1f(u.uCalm ?? null, +calm); return u;
+    gl.uniform3fv(u.uAmb ?? null, sky.amb); gl.uniform3fv(u.uKey ?? null, sky.key); gl.uniform1f(u.uPaper ?? null, sky.paper); gl.uniform4fv(u.uMood ?? null, moods); gl.uniform3fv(u.uZenith ?? null, air.zenith); gl.uniform3fv(u.uClouds ?? null, air.clouds); gl.uniform3fv(u.uMoonCol ?? null, air.moon); gl.uniform3fv(u.uSunCol ?? null, air.sun); gl.uniform2f(u.uAir ?? null, air.stars, air.fog); gl.uniform3fv(u.uMoon ?? null, SUNWARD); gl.uniform3fv(u.uSunny ?? null, SUNWARD); gl.uniform3f(u.uHero ?? null, player.x, player.y, player.z); gl.uniform4fv(u.uFire ?? null, fire); gl.uniform1f(u.uTime ?? null, t); gl.uniform2f(u.uLens ?? null, a.tx, a.ty); gl.uniform4fv(u.uGrid ?? null, grid); gl.uniform4f(u.uView ?? null, fx, fy, cw, ch); gl.uniform1i(u.uLook ?? null, plan ? 2 : +bare); gl.uniform1f(u.uCut ?? null, 1e4); gl.uniform1f(u.uCalm ?? null, +calm); gl.uniform1f(u.uClear ?? null, +(meadow.on && meadow.show && meadow.style > 3)); return u;
   };
   // Helai di belakang tokoh digambar sebelum tokoh, yang di depannya sesudahnya.
   const lawn = (side) => { if (!meadow.on || !meadow.show || bare) return; const u = use(progs.meadow); gl.enable(gl.BLEND); gl.blendFunc(gl.ONE, gl.ONE_MINUS_SRC_ALPHA); gl.uniform2f(u.uRes, w, h); gl.uniform1f(u.uSide, side); gl.uniform1f(u.uStyle, meadow.style); gl.uniform3fv(u.uTrod, meadow.prints.data); for (const c of target.seen) { const d = Math.hypot(c.mid[0] - view.eye[0], c.mid[2] - view.eye[2]) - CELL * 0.72; if (d > 52) continue; gl.bindVertexArray(c.vao); gl.drawArraysInstanced(gl.TRIANGLES, 0, 9 * Math.ceil(BLADES * clamp(15 / Math.max(d, 1), 0.12, 1)), c.n); } gl.bindVertexArray(null); gl.enable(gl.BLEND); };
@@ -297,7 +297,7 @@ function render() {
   else {
   const on = (target.flip ^= 1), was = on ^ 1; gl.bindFramebuffer(gl.FRAMEBUFFER, target.cells[on]); gl.viewport(0, 0, cols, rows); bind(6, null); bind(7, null); bind(5, target.glyph[was]); bind(3, target.ink[was]); bind(4, target.tex[0]);
   { const u = use(progs.cell); gl.uniform4i(u.uCells, cols, rows, prevBase ? base[0] - prevBase[0] : 0, prevBase ? base[1] - prevBase[1] : 0); gl.uniform2i(u.uBase, ...base); gl.uniform1f(u.uKeep, prevBase ? 1 : 0); gl.uniform1f(u.uEase, Math.max(1 - Math.exp(-(time - drawnAt) * 9), Math.min(1, gentle.live * 8))); /* mode tenang mencampur gambar sebelumnya hanya saat kamera diam: saat bergeser, campuran itu menjadi bayangan di tanah */ drawnAt = time; gl.drawArrays(gl.TRIANGLES, 0, 3); prevBase = base; }
-  bind(3, null); bind(5, null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); bind(6, target.ink[on]); bind(7, target.glyph[on]); { const u = use(progs.screen); gl.uniform4f(u.uCell, cw, ch, fx, fy); gl.uniform2f(u.uSize, w, h); gl.uniform1f(u.uSoft, +soft); gl.uniform1f(u.uMove ?? null, gentle.now); gl.uniform1f(u.uMeadow ?? null, +(meadow.on && meadow.show)); gl.drawArrays(gl.TRIANGLES, 0, 3); }
+  bind(3, null); bind(5, null); gl.bindFramebuffer(gl.FRAMEBUFFER, null); gl.viewport(0, 0, w, h); bind(6, target.ink[on]); bind(7, target.glyph[on]); { const u = use(progs.screen); gl.uniform4f(u.uCell, cw, ch, fx, fy); gl.uniform2f(u.uSize, w, h); gl.uniform1f(u.uSoft, +soft); gl.uniform1f(u.uMove ?? null, gentle.now); gl.uniform1f(u.uMeadow ?? null, meadow.on && meadow.show ? (meadow.style > 3 ? 2 : 1) : 0); if (meadow.on) { gl.uniform4fv(u.uSteps ?? null, meadow.tracks.steps); gl.uniform4fv(u.uRings ?? null, meadow.tracks.rings); gl.uniform1f(u.uRain ?? null, moods[0]); } gl.drawArrays(gl.TRIANGLES, 0, 3); }
   lawn(-1);
   }
   // Tokoh
