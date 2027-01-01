@@ -263,7 +263,7 @@ void draw(){if(uLook>0){o0=vec4(sqrt(vec3(.10,.13,.17)/1.8),0.);o1=vec4(.5,.5,1.
 ${PACK}`;
 
 const CELL_FRAG = `${COMMON}
-uniform sampler2D uPrev;uniform highp usampler2D uG;uniform ivec4 uCells;/* kolom, baris, pergeseran grid sejak frame lalu */ uniform ivec2 uBase;uniform float uKeep,uEase;/* bagian gambar baru per frame di mode tenang */ uniform sampler2D uPrevInk;
+uniform sampler2D uPrev;uniform highp usampler2D uG;uniform ivec4 uCells;/* kolom, baris, pergeseran grid sejak frame lalu */ uniform ivec2 uBase;uniform float uKeep,uEase,uMove;/* bagian gambar baru per frame di mode tenang */ uniform sampler2D uPrevInk;
 layout(location=0) out vec4 o0;layout(location=1) out vec4 o1;
 const int ROW[48]=int[48](${Array.from({ length: 48 }, (_, i) => (i < OWN ? ROWS[i] : areas.find((a) => a.id === (i - OWN) >> 2 && a.id < 6)?.map.letters?.[OWN + (i - OWN) % 4]) ?? 4).join(',')});
 const int EDGE[64]=int[64](${EDGE_TABLE.join(',')});
@@ -279,7 +279,7 @@ void main(){
   // Huruf lama dipertahankan selama terangnya hampir sama, supaya gambar tidak berkedip. Mode tenang: terang, warna, dan garis tepi juga berubah pelan.
   vec4 b=vec4(0.,1.,0.,0.);ivec2 w=t+uCells.zw;bool kept=uKeep>.5&&w.x>=0&&w.y>=0&&w.x<uCells.x&&w.y<uCells.y;if(kept)b=texelFetch(uPrev,w,0);int had=int(b.g*255.+.5);bool same=kept&&had==int(row)&&e<0,calm=uCalm>.5;
   if(calm&&m!=10&&m!=0){want*=.86;if(same)want=mix(b.a*8.,want,uEase);level=floor(clamp(want,0.,7.99));}float keepB=b.a;
-  if(same){float was=floor(b.r*255./4.),slack=calm?.8:mix(.38,.75,max(flat_,fold));if(want>was-slack&&want<was+1.+slack)level=was;}
+  if(same){float was=floor(b.r*255./4.),slack=calm?.8:mix(.38,.75,max(flat_,fold))+1.1*uMove;if(want>was-slack&&want<was+1.+slack)level=was;}
   float var=floor(h21(vec2(cell)+3.7)*4.),col=level*4.+var,hold=clamp(want/8.,0.,1.);if(m==8)col=min(level,4.)*4.+floor(h21(vec2(cell)*vec2(.34,1.)+1.7)*4.);
   if(e>=0){row=15.;col=float(e);hold=float(mask)/63.;c=fc*1.35+vec3(.016,.02,.028);
     if(calm&&kept&&had==15){int k=int(keepB*63.+.5)^mask,q=0;for(int i=0;i<6;i++)q+=k>>i&1;if(q<2){col=floor(b.r*255.+.5);hold=keepB;}}
@@ -292,14 +292,16 @@ void main(){
 }`;
 // Huruf di layar. uCell: lebar + tinggi huruf (piksel) dan geser grid.
 const SCREEN_FRAG = `#version 300 es
-precision highp float;precision highp int;uniform sampler2D uInk,uGlyph,uAtlas;uniform highp usampler2D uG;uniform vec4 uCell;uniform vec2 uSize,uLens;uniform vec3 uEye,uRight,uUp,uFwd,uHero;uniform float uCalm,uSoft,uPaper;out vec4 o;
+precision highp float;precision highp int;uniform sampler2D uInk,uGlyph,uAtlas;uniform highp usampler2D uG;uniform vec4 uCell;uniform vec2 uSize,uLens;uniform vec3 uEye,uRight,uUp,uFwd,uHero;uniform float uCalm,uSoft,uPaper,uMove;out vec4 o;
+/** Terang rata-rata satu sel (huruf + dasarnya), dihaluskan ke sel tetangganya supaya petaknya tidak terlihat. */
+vec3 body(vec2 p,float pen){vec2 q=p-.5,k=fract(q);ivec2 b=ivec2(floor(q)),hi=textureSize(uInk,0)-1;vec3 c=vec3(0.);for(int i=0;i<4;i++){ivec2 d=ivec2(i&1,i>>1),t=clamp(b+d,ivec2(0),hi);vec4 g=texelFetch(uGlyph,t,0);float w=(d.x==1?k.x:1.-k.x)*(d.y==1?k.y:1.-k.y),full=.30;c+=w*texelFetch(uInk,t,0).rgb*(full*pen+g.b*(1.-full));}return c;}
 vec4 open4(uint v){return vec4(uvec4(v,v>>8,v>>16,v>>24)&255u)/255.;}
 vec3 raw(ivec2 q){vec4 a=open4(texelFetch(uG,clamp(q,ivec2(0),textureSize(uG,0)-1),0).r);return a.rgb*a.rgb*1.8;}
 /** Jarak titik di tengah sel huruf ini dari tokoh. Langit = jauh sekali. Jarak dikemas seperti dec() di COMMON. */
 float away(ivec2 t){uvec4 u=texelFetch(uG,t*ivec2(${SX},${SY})+ivec2(${SX / 2},${SY / 2}),0);if(open4(u.r).a<.002)return 999.;vec2 v=open4(u.g).ba;float z=exp2((floor(v.x*255.+.5)*256.+floor(v.y*255.+.5))/65535.*log2(421.))-1.;
   vec2 n=((vec2(t)+.5)*uCell.xy-uCell.zw)/uSize*2.-1.;return length(uEye+normalize(uFwd+uRight*n.x*uLens.x+uUp*n.y*uLens.y)*z-uHero);}
 void main(){vec2 p=(gl_FragCoord.xy+uCell.zw)/uCell.xy;ivec2 t=ivec2(p);vec2 f=fract(p);vec4 g=texelFetch(uGlyph,t,0);vec3 c=texelFetch(uInk,t,0).rgb;float q=floor(g.r*255.+.5),row=floor(g.g*255.+.5),pen=mix(mix(1.12,1.,uCalm),.42,smoothstep(.62,.80,uPaper));if(pen<g.b&&row<12.)q=(7.-floor(q/4.))*4.+mod(q,4.);/* siang: huruf gelap di dasar terang, jadi yang terang memakai huruf jarang. Bertukar tepat saat huruf dan dasarnya sama terang, jadi tidak terlihat melompat */vec2 a=vec2(q+f.x,row+1.-f.y);
-  float ink=textureLod(uAtlas,a/vec2(32.,16.),log2(32./uCell.x)).r;c*=ink*pen+g.b*(1.-ink);
+  float ink=textureLod(uAtlas,a/vec2(32.,16.),log2(32./uCell.x)).r;c*=ink*pen+g.b*(1.-ink);if(uMove>0.)c=mix(c,body(p,pen),.45*uMove);
   // Jauh dari tokoh: bentuk 3D-nya terlihat, hurufnya tetap ada tetapi lebih samar. Di dekat tokoh huruf penuh.
   float far=uSoft>0.?smoothstep(18.,40.,away(t))*uSoft:0.;if(far>0.){vec2 q=p*vec2(${SX}.,${SY}.)-.5,k=fract(q);ivec2 b=ivec2(floor(q));k=k*k*(3.-2.*k);vec3 s=mix(mix(raw(b),raw(b+ivec2(1,0)),k.x),mix(raw(b+ivec2(0,1)),raw(b+1),k.x),k.y);s=pow(s/(1.+.25*s),vec3(.92));c=mix(c,s*.60+c*.66,far);}
   o=vec4(c,1.);}`;
