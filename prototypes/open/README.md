@@ -108,3 +108,11 @@ sound.update({ x, y, z, yaw, moods, gait, phase, fires }); // tiap gambar; moods
 ## Area yang meminjam shader (`kin`)
 
 Stillbell Peak (`still`) memakai nomor, suasana, dan program The Broken Span (`kin: true` di `world.mjs`), karena shader hanya menampung empat wilayah luar. Permukaannya dipasang dari `span.map.mjs`, dan bahannya memakai nomor 24, 26, 27 supaya tidak bertabrakan. Batas dunia bukan lingkaran lagi: pakai `rim(x, z)` terhadap `LIMIT`, bukan jarak ke pusat.
+
+## Siang dan malam
+
+`hours.mjs` menyimpan warna tiap area untuk siang, senja, fajar, dan malam. Satu hari = 20 menit (fajar 2,5 · siang 9 · senja 2,5 · malam 6, lihat
+`MINUTES`), dihitung dari UTC supaya sama untuk semua orang. Tombol "Time" (T) menggantinya ke jam di perangkat pengunjung.
+`tick()` di main.mjs menghitung waktu, `follow()` menggambar ulang peta bayangan setiap matahari bergeser 0,25°, paling banyak satu potongan per gambar.
+Malam memakai kabut dari peta areanya; bulan diam, jadi celah Stillbell Peak dan jendela mawar tetap terkena cahayanya. Lampu buatan di peta dikalikan
+`LAMP` supaya redup di siang hari. Untuk gambar contoh: `?hour=dawn|day|dusk|night`.

@@ -109,7 +109,7 @@ export default {
     else{float r=vn(vec2((p.x+p.z)*3.,p.y*.7)),q=vn(vec2(p.x+p.z,p.y)*2.2+9.);d=.95-.75*smoothstep(.5,.75,q)*(.4+.6*r)-.25*smoothstep(.6,.8,r);hue=mix(vec3(1.),vec3(.6,.75,1.),smoothstep(.5,.8,q));}
   }else if(m==27){float r=vn(vec2(p.x*2.4,p.y*.16+uTime*2.5));d=.5+r;glow+=vec3(.26,.32,.40)*r*r*2.;
   }else if(m==16){d=.8;glow+=vec3(.13,.12,.12);
-  }else if(m==24)d=.3;else if(m==25){d=.7;glow+=vec3(1.5,.72,.17)*(.8+.3*vn(p.xz*2.+p.y*3.));}`,
+  }else if(m==24)d=.3;else if(m==25){d=.7;glow+=vec3(1.5,.72,.17)*LAMP*(.8+.3*vn(p.xz*2.+p.y*3.));}`,
   // Timur: The Glass Nave. Utara: Stillbell Peak. Barat rendah, arah laut.
   haze: `return vec3(.115,.145,.19)+smoothstep(-.2,1.,d.z)*vec3(.07,.09,.115)+smoothstep(.2,1.,d.x)*vec3(.15,.125,.10);`,
 };
