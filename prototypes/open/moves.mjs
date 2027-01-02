@@ -32,6 +32,12 @@ export function travel(p, body, dx, dz, total, dt, rush = false) {
   if (!p.air) { if (!body.deep(p.x, p.z, p.y)) p.dry = [p.x, p.y, p.z]; else if (p.dry) { [p.x, p.y, p.z] = p.dry; return 0; } }
   return Math.max(went, Math.hypot(p.x - x0, p.air ? 0 : p.y - y0, p.z - z0));
 }
+/** Di es kaki sulit mencengkeram: laju [x, z] berubah pelan, jadi tokoh meluncur saat berhenti atau berbelok. Mengembalikan laju itu, atau null kalau berjalan biasa. */
+export function skate(p, slick, dx, dz, speed, dt) {
+  if (p.climb || p.slide || p.hold != null) p.skid = null; if (!p.skid) { if (!slick) return null; p.skid = [dx * speed, dz * speed]; }
+  const v = p.skid, x = dx * speed, z = dz * speed, k = 1 - Math.exp(-dt * (p.air ? 0.3 : slick ? 0.9 : 10)); v[0] += (x - v[0]) * k; v[1] += (z - v[1]) * k;
+  if (!speed && Math.hypot(...v) < 0.2) v[0] = v[1] = 0; if (!slick && !p.air && Math.hypot(x - v[0], z - v[1]) < 0.4) p.skid = null; return v;
+}
 /** Mulai melompat. Hanya dari lantai, dan tidak saat lelah. */
 export function jump(p) { if (p.air || p.tired) return; p.air = true; p.fall = -LEAP; p.breath = Math.max(0, p.breath - COST); }
 /** Tinggi tokoh terhadap lantai g. blocked(y) = kepala membentur sesuatu kalau kaki di y. */

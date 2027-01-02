@@ -1,6 +1,6 @@
 // node prototypes/open/moves.check.mjs
 import assert from 'node:assert';
-import { AGAIN, LAST, breathe, drop, jump, leap, travel } from './moves.mjs';
+import { AGAIN, LAST, breathe, drop, jump, leap, skate, travel } from './moves.mjs';
 import { solids } from './solid.mjs';
 const dt = 1 / 60, fresh = () => ({ y: 0, fall: 0, breath: 1, tired: false, air: false }), free = () => false;
 { const p = fresh(); let t = 0; while (breathe(p, true, dt)) t += dt; assert(Math.abs(t - LAST) < 0.1, `lari ${t} detik`); assert(p.tired); jump(p); assert(!p.air, 'lelah: tidak bisa lompat');
@@ -20,3 +20,8 @@ console.log('ok   tenaga, lompat, atap, dan mendarat');
   assert(go({ x: 38, z: 0 }, 1, 0, 9).y === 15, 'memanjat tebing'); assert(go({ x: 42, y: 6, z: 0 }, 0, 0, 2).y < 0.5, 'meluncur kalau tidak memanjat'); assert(go({ x: 42, y: 6, z: 0, tired: true, breath: 0 }, 1, 0, 1).y < 0.5, 'lelah: tidak bisa memanjat');
   assert(go(go({ x: -37, y: 4, z: 20 }, -1, 0, 4, true, true), 0, 0, 2).x > -41 && go({ x: -35, z: 0 }, -1, 0, 4).y === 0, 'air dalam: kembali ke pijakan kering'); }
 console.log('ok   pagar, atap, jatuh, tebing, dan air');
+for (const step of [1 / 144, 1 / 20]) { const p = fresh(); assert(skate(p, false, 1, 0, 7.6, step) === null, 'salju: jalan biasa');
+  let x = 0; skate(p, true, 1, 0, 7.6, step); for (let t = 0; t < 1; t += step) x += skate(p, true, 0, 0, 0, step)[0] * step; assert(x > 4 && x < 6.5, `meluncur ${x}`);
+  for (let t = 0; t < 6; t += step) skate(p, true, 0, 0, 0, step); assert.deepEqual(p.skid, [0, 0], 'akhirnya berhenti');
+  skate(p, true, 0, 1, 3.4, 0.2); assert(p.skid[1] > 0.3 && p.skid[1] < 1, 'sulit mulai berjalan'); for (let t = 0; t < 1; t += step) skate(p, false, 0, 1, 3.4, step); assert(!p.skid, 'salju mencengkeram lagi'); }
+console.log('ok   es licin');

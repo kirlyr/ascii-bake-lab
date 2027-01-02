@@ -5,7 +5,7 @@ dan berlari ke mana saja. Renderer, kamera, gerakan, dan tokoh ada di sini dan d
 
 Tombol F ("Far letters", bawaan mati): yang jauh (18–40 unit) tampak sebagai bentuk 3D dengan huruf samar; `uSoft` di SCREEN_FRAG.
 Tombol G ("Soft motion", bawaan menyala): selama kamera bergerak kontras huruf melembut (`uMove`), saat diam tegas lagi, dan kamera tidak berputar sendiri ke belakang tokoh.
-Tanah baru (`meadow.mjs`, bawaan `?grass=4` menyala, tombol "New ground" / N, `?grass=0` mematikan). `?grass=1`: rumput goresan seperti Castle Gate di tanah berbahan rumput, rebah saat diinjak lalu tegak lagi dengan pegas per jejak. `?grass=2` goresan tebal, `?grass=3` rumpun dari karakter, `?grass=4` = 3 + salju, pasir, abu berjejak kaki + air polos yang hanya beriak (dari karakter) saat diinjak atau terkena hujan. `?grass=5` (percobaan, belum bawaan) = 4 + huruf yang menempel di batu, jalan, kayu, dan daun (`surface` di `SCREEN_FRAG`, letaknya dari `tile` di `meshFrag`) + pantulan di air. Kelancaran di kartu grafis sungguhan belum diukur.
+Tanah baru (`meadow.mjs`, bawaan `?grass=4` menyala, tombol "New ground" / N, `?grass=0` mematikan). `?grass=1`: rumput goresan seperti Castle Gate di tanah berbahan rumput, rebah saat diinjak lalu tegak lagi dengan pegas per jejak. `?grass=2` goresan tebal, `?grass=3` rumpun dari karakter, `?grass=4` = 3 + salju, pasir, abu berjejak kaki + air polos yang hanya beriak (dari karakter) saat diinjak atau terkena hujan. `?grass=5` (percobaan, belum bawaan) = 4 + huruf yang menempel di batu, jalan, kayu, dan daun (`surface` di `SCREEN_FRAG`, letaknya dari `tile` di `meshFrag`; letak huruf tetap, jenisnya dipilih dari terang di titik itu lewat tangga `INK` dan berganti dengan memudar) + pantulan di air. Kelancaran di kartu grafis sungguhan belum diukur.
 
 Semua area berada di **satu daratan** tanpa pergantian peta. `world.mjs` menetapkan letak area, jalan, tinggi tanah, dan bobot suasana
 (`weights`): langit, kabut, cahaya, tanah, dan cuaca bercampur menurut letak tokoh, jadi hujan, salju, pasir, dan abu datang pelan-pelan.
@@ -28,7 +28,12 @@ Lari, lompat, dan lelah menyusul (`.layer` dibelah `split.mjs` saat dikemas; sam
 diunduh oleh `approach()` di main.mjs saat hampir terlihat. Dalam pemeriksaan, `await __open.whole` memuat seluruh dunia.
 
 ## Gerakan
-`moves.mjs` = tenaga (`LAST` detik lari, `REST` detik pulih), lompat (Space), dan pilihan clip; periksa dengan `node prototypes/open/moves.check.mjs`. Clip `run`, `jump`, `tired`, dan `climb` dibuat di
+Binatang roh (`ride.mjs` = memanggil, menunggang, turun; `steed.mjs` = bentuk yang disusun ulang tiap gambar dari titik sendi; gambar dan warnanya di `creatures.mjs`): R atau tombol "Call your spirit"
+memanggil dan melepas. Panggilan pertama 6 detik, berikutnya 2,5 detik, dan 1 detik di udara (jatuh lebih dari 3 unit). Jenisnya (rusa hitam atau unicorn) acak sekali lalu disimpan di `vastholm-spirit`; kotak "Spirit" hanya untuk uji.
+Roh tidak masuk ke `indoors: [[x0, z0, x1, z1]]` di peta, di bawah atap lebar, di titian sempit, dan di celah yang hanya muat untuk tokoh: ia bubar dan tokoh turun sendiri. Gerak penunggang di-bake ke `wear/ride/`:
+`node prototypes/gate/layer-cli.mjs all open ride`, lalu sekali lagi dengan `female`; diunduh paling akhir. Periksa: `node prototypes/open/ride.check.mjs`.
+
+`moves.mjs` = tenaga (`LAST` detik lari, `REST` detik pulih), lompat (Space), dan pilihan clip; periksa dengan `node prototypes/open/moves.check.mjs`. Kolam beku di wilayah salju (`ICE`, `icy` di `world.mjs`, gambarnya `ice()` di `shaders.mjs`) licin lewat `skate`; roh tunggangan tidak tergelincir. Clip `run`, `jump`, `tired`, dan `climb` dibuat di
 `run-clip.mjs` lalu ikut di-bake ke tiap item. 
 
 `travel()` = tokoh bergerak dengan gravitasi: melompati pagar, meraih tepi benda yang paling tinggi 3 unit di atas pijakannya (`HIGH`; atap rumah = lewat peti atau tong) dengan clip `climb`, jatuh dari tepi setinggi apa pun tanpa cedera,

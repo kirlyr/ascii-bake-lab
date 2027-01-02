@@ -3,7 +3,7 @@
 import { makeBuffers } from './sound/buffers.mjs';
 import { createScore } from './sound/score.mjs';
 import { pathMask, OZ, RING } from './maps/rainhold.map.mjs';
-import { AREAS, road, worldLand } from './world.mjs';
+import { AREAS, icy, road, worldLand } from './world.mjs';
 
 const clamp = (v, a, b) => Math.max(a, Math.min(b, v)), smooth = (a, b, v) => { const t = clamp((v - a) / (b - a), 0, 1); return t * t * (3 - 2 * t); }, rnd = (a, b) => a + Math.random() * (b - a);
 /** Jarak ke The Glass Nave: 0 di dalam aula dan lorongnya. */
@@ -16,7 +16,7 @@ export function groundAt(x, z, y, [rain, snow, sand, ash]) {
   const [cx, cz] = AREAS.rainhold.at, town = Math.abs(x - cx) < RING.x && z - cz > RING.z0 + OZ && z - cz < RING.z1 + OZ; // di dalam tembok Rainhold jalannya batu, di luar papan kayu
   const built = y !== undefined && y > worldLand(x, z) + 0.05, way = Math.hypot(x - cx, z - cz) < AREAS.rainhold.map.edge ? pathMask(x - cx, z - cz - OZ) : road(x, z);
   if (built || fromHall(x, z) === 0) return rain > 0.4 ? 'wet' : 'stone';
-  if (snow > 0.35) return 'snow'; if (sand > 0.4) return 'sand'; if (ash > 0.4) return 'ash';
+  if (snow > 0.35) return icy(x, z) < 0 ? 'stone' : 'snow'; if (sand > 0.4) return 'sand'; if (ash > 0.4) return 'ash';
   if (way < 0 && !town && rain > 0.24) return 'plank'; if (way < 0) return rain > 0.55 ? 'wet' : 'gravel'; if (Math.abs(x) < 7 && z > 127 && z < 168) return 'gravel';
   return rain > 0.4 ? 'mud' : 'grass';
 }

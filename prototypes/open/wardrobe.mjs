@@ -53,7 +53,7 @@ async function sheetOf(gl, { header, data, spots }) {
   for (let f = 0; f < frames; f += some) { const n = Math.min(some, frames - f); hold(); gl.texSubImage3D(gl.TEXTURE_2D_ARRAY, 0, 0, 0, f, w, h, n, gl.RGBA, gl.UNSIGNED_BYTE, data, f * w * h * 4); await new Promise((k) => setTimeout(k, 16)); }
   return { header, tex, spots };
 }
-const INSTEAD = { run: 'walk', jump: 'idle', tired: 'idle', climb: 'jump' }; // dipakai selama gerakan aslinya masih diunduh
+const INSTEAD = { run: 'walk', jump: 'idle', tired: 'idle', climb: 'jump', sit: 'jump', ridewalk: 'sit', ridetrot: 'sit', ridefast: 'sit' }; // dipakai selama gerakan aslinya masih diunduh
 async function dress(gl, lo, opening) {
   const { file } = lo, keys = activeLayers(file, lo.equip), effects = [], weapon = lo.equip.weapon;
   const add = (def, key, level, only, edge, rate, lift) => effects.push({ def, lv: LEVEL[level ?? 2], rate, lift, carry: 0, job: { layer: keys.indexOf(key), only: only ?? null, edge } });
@@ -65,9 +65,11 @@ async function dress(gl, lo, opening) {
   const look = lookFor(parts, { ...Object.fromEntries(Object.entries(lo.dye).map(([p, k]) => [p, DYEABLE[p].palette[k]])), blade: lo.blade }), tint = new Float32Array(48), row = new Float32Array(16);
   parts.forEach((p, i) => { const c = look[p].colors, a = hex(c[Math.floor((c.length - 1) / 2)]), b = hex(c.at(-1)), q = a.map((v, k) => (v * 0.72 + b[k] * 0.28) ** 1.35 * 1.9), lift = Math.max(1, 0.34 / Math.max(...q)); tint.set(q.map((v) => v * lift), i * 3); row[i] = ROW[p] ?? 5; }); // kain hitam tetap terbaca di malam hari
   const pick = (gait) => { const sheet = sheets.find((q) => q.header.clips[gait]); return sheet ? { sheet, clip: sheet.header.clips[gait], as: gait } : pick(INSTEAD[gait]); };
+  /** Gerak menunggang (run-clip.mjs, addRide), diunduh paling akhir. Gagal = dicoba lagi; roh menunggu sampai ini siap (ride.mjs). */
+  const saddle = async () => { for (let wait = 4000; !gone && !sheets.some((q) => q.header.clips.sit); wait = Math.min(60000, wait * 2)) { try { const more = await stack(keys.map((k) => FILES[`./wear/${lo.female ? 'female/' : ''}ride/${k}.ride.layer`])); if (gone) gl.deleteTexture(more.tex); else sheets.push(more); } catch (e) { console.warn(`The riding moves are still on their way: ${e.message}`); await new Promise((k) => setTimeout(k, wait)); } } };
   /** Unduh gerakan sisanya (kalau berkasnya dibelah saat dikemas, lihat split.mjs). Gagal = dicoba lagi; tokoh tetap berjalan dengan gerakan pengganti. */
-  const finish = async () => { for (let wait = 4000; rest && sheets.length < 2 && !gone; wait = Math.min(60000, wait * 2)) { try { const more = await stack(urls.map((u) => u.replace(/\.\w+$/, '.more$&'))); if (gone) gl.deleteTexture(more.tex); else sheets.push(more); } catch (e) { console.warn(`Running and jumping are still on their way: ${e.message}`); await new Promise((k) => setTimeout(k, wait)); } } };
-  return { tint, row, enter: entrance, glyphs: GLYPHS, effects, keys, pick, finish, dispose: () => { gone = true; if (entrance) gl.deleteTexture(entrance.tex); for (const q of sheets) gl.deleteTexture(q.tex); } };
+  const finish = async () => { for (let wait = 4000; rest && !sheets.some((q) => q.header.clips.run) && !gone; wait = Math.min(60000, wait * 2)) { try { const more = await stack(urls.map((u) => u.replace(/\.\w+$/, '.more$&'))); if (gone) gl.deleteTexture(more.tex); else sheets.push(more); } catch (e) { console.warn(`Running and jumping are still on their way: ${e.message}`); await new Promise((k) => setTimeout(k, wait)); } } await saddle(); };
+  return { tint, row, enter: entrance, ink: lo.rune ? hex(RUNES[lo.rune].colors[0]).map((v, i, c) => (v / Math.max(...c)) * 1.5) : null, get saddled() { return sheets.some((q) => q.header.clips.sit); }, glyphs: GLYPHS, effects, keys, pick, finish, dispose: () => { gone = true; if (entrance) gl.deleteTexture(entrance.tex); for (const q of sheets) gl.deleteTexture(q.tex); } };
 }
 
 // --- Rune dan aura: huruf yang lahir di piksel item, lalu melayang di dunia, jadi tertinggal di belakang saat tokoh berlari ---

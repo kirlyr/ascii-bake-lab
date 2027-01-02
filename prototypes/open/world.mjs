@@ -46,6 +46,10 @@ export function road(x, z) {
   let d = 40; for (const [ax, az, bx, bz, w] of segs) { if (Math.min(ax, bx) - x > 40 || x - Math.max(ax, bx) > 40 || Math.min(az, bz) - z > 40 || z - Math.max(az, bz) > 40) continue; const dx = bx - ax, dz = bz - az, t = clamp(((x - ax) * dx + (z - az) * dz) / (dx * dx + dz * dz), 0, 1); d = Math.min(d, Math.hypot(x - ax - dx * t, z - az - dz * t) - w); }
   return d;
 }
+/** Kolam beku di wilayah salju: [x, z, jari-jari]. Letaknya datar dan kosong (selisih tinggi < 0,7), jadi tanah dan .mesh tidak berubah. */
+export const ICE = [[-8, -256, 8], [0, -300, 11], [-64, -348, 8], [-128, -424, 8], [132, -468, 8], [88, -492, 8], [100, -860, 8]];
+/** Jarak ke tepi es terdekat, negatif = di atas es. Sama dengan frozen() di shader. */
+export const icy = (x, z) => Math.min(...ICE.map(([cx, cz, r]) => { const a = Math.atan2(z - cz, x - cx); return Math.hypot(x - cx, z - cz) - r * (0.86 + 0.09 * Math.sin(3 * a + cx) + 0.05 * Math.sin(5 * a + cz)); }));
 /** Tanah liar di antara area: bergelombang, tenang di sekitar jalan, gunung di batas dunia. */
 function wild(x, z) {
   const calm = smooth(2, 24, road(x, z)), r = rim(x, z);
