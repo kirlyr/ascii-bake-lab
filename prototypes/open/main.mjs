@@ -12,6 +12,7 @@ import { creatureShaders, mountCreatures } from './creatures.mjs';
 import { mountSurvey } from './survey.mjs';
 import { mountSound } from './sound.mjs';
 import { mountPicker } from './hero-picker.mjs';
+import { mountMenu } from './menu.mjs';
 import { breathe, drop, grip, jump, leap, skate, travel } from './moves.mjs';
 import { inside, listOf, mountProps, propShaders } from './props.mjs';
 import { ownSpirit, spirit } from './ride.mjs';
@@ -365,7 +366,7 @@ function tune(ms) {
 }
 const size = () => { const dpr = Math.min(devicePixelRatio || 1, pace.now.sharp), w = Math.round(stage.clientWidth * dpr), h = Math.round(stage.clientHeight * dpr); if (canvas.width !== w || canvas.height !== h) { canvas.width = w; canvas.height = h; } };
 let last = 0, halted = false;
-const sound = mountSound();
+const sound = mountSound({ parent: $('play') });
 function frame(now) { if (halted) return; approach(); requestAnimationFrame(frame); if (!chart.isOpen && !act) tune(now - last); const dt = Math.min(0.05, (now - last) / 1000); last = now; time += dt; if (!act) chart.update({ x: player.x, z: player.z, face: player.face, yaw: view.yaw }); if (chart.isOpen) { if (stick.on) dropStick(); destination = null; return; } size(); if (survey.isOpen) { if (stick.on) dropStick(); destination = null; const n = tiles.size; pave(4); if (tiles.size !== n) survey.touch(); if (survey.stale) { above(); render(); survey.draw(); } return; } act?.step(dt); update(dt); tick(dt); follow(); mood(); pave(1); plant(1); camera(dt); sound.update({ x: player.x, y: player.y, z: player.z, yaw: view.yaw, moods, gait: act?.walking ? 'walk' : mount.riding ? (player.speed > 0.3 && !player.air ? 'run' : 'idle') : player.air || player.gait === 'tired' ? 'idle' : player.land > 0 ? 'run' : player.gait, phase: act?.walking ? act.phase : mount.riding ? mount.hoof * 4 + 2 : player.land > 0 ? 2 : player.phase /* 2 = kaki menyentuh tanah */, fires: lit.map((q) => q.f) }); render(); }
 
 // --- Masukan ---
@@ -420,7 +421,7 @@ async function start() {
   const dressed = loadWorn(gl, undefined, opens).then((h) => { hero = h; mark('hero'); }), landed = load(name).then(() => mark('map')), font = document.fonts.load('700 40px "JetBrains Mono"');
   const soil = little(pave, tiles).then(() => mark('ground')), sown = Promise.all([landed, soil]).then(() => { place({ ...s, ...at }); return little(plant, cells); }).then(() => mark('grass')), own = built.then(() => Promise.race([brew(first.id).then(() => mark('own program')), pause(4000)]));
   await Promise.all([built, dressed, font, ...[landed, soil, sown, own].map(step)]);
-  if (meadow.drawn) props = await mountProps(gl, (await import('./props/props.bin?url')).default, gunzip, texture); buildAtlas(); view.pitch = (s.pitch ?? 6) * RAD; chart = mountChart(); survey = mountSurvey({ body, land: worldLand, player, go: (x, z, y) => place({ x, z, y }) }); mountPicker(wear, mount); size(); mood(); pave(999); plant(999); camera(1); follow(true);
+  if (meadow.drawn) props = await mountProps(gl, (await import('./props/props.bin?url')).default, gunzip, texture); buildAtlas(); view.pitch = (s.pitch ?? 6) * RAD; chart = mountChart(); survey = mountSurvey({ body, land: worldLand, player, go: (x, z, y) => place({ x, z, y }) }); mountPicker(wear, mount); mountMenu(() => !!act || chart.isOpen || survey.isOpen); size(); mood(); pave(999); plant(999); camera(1); follow(true);
   creatures = mountCreatures(gl, { maps: Object.entries(AREAS).map(([n, a]) => ({ name: n, ...a })), has: (n) => pieces.has(n), body, land: worldLand, still: reduced });
   if (opens && hero.enter) { act = enter({ hero, player, view, done: () => { act = null; document.documentElement.classList.remove('opening'); } }); document.documentElement.classList.add('opening'); camera(1); }
   render(); mark('first picture sent'); await step(shown()); mark('first picture'); watch(null);

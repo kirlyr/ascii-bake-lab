@@ -137,6 +137,9 @@ dan kamera mundur ke posisi bermain. Tombol atau klik apa pun melewatinya; tidak
 jalankan `node prototypes/open/opening-bake.mjs` lagi kalau alun-alun Rainhold, rumput, batu, tanah, cahaya (`hours.mjs`), atau `SHOT` berubah. Langkahnya (`stride-clip.mjs`, 48 gambar per siklus +
 berhenti, hanya dari belakang) di-bake per item ke `wear/enter/`: `node prototypes/gate/layer-cli.mjs all open enter`, lalu sekali lagi dengan `female`. Periksa: `opening.check.mjs`.
 
+## Menu
+Di layar hanya ada Map dan Menu (Esc). Tombol lain ada di `#menu` (index.html), dirangkai `menu.mjs`; tombol baru ditaruh di sana, bukan di layar. Huruf pintasannya dari `data-key`.
+
 ## Batu, pohon, dan tanah yang digambar huruf (bawaan, tombol "Drawn rocks" / K, `?grass=4` = tampilan sebelumnya)
 - `props-bake.mjs` (dev) menyusun satu jaring 3D rinci per jenis dari rumus: `shapes` menulis `props/props.bin`, `list <peta>` menulis letaknya (`maps/<peta>.props.json`).
 - `props.mjs` menggambar jaring itu ke titik contoh, lalu tiap kotak huruf (menempel di benda) memilih huruf yang paling mirip dengan 6 titik di dalamnya. Cahayanya dihitung dari arah matahari atau bulan, jadi bentuk tidak berganti saat diputari. Jaring lama di peta disembunyikan, tetapi tetap membuat bayangan dan tabrakan.

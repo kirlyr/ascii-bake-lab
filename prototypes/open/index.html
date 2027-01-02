@@ -14,16 +14,14 @@ body{background:#050506;color:var(--text);font:13px/1.5 "JetBrains Mono",monospa
 header{position:fixed;left:24px;top:20px;pointer-events:none;text-shadow:0 1px 6px #000}
 h1{margin:0;font:600 20px/1.3 Cinzel,Georgia,serif}
 #stage{transition:opacity .8s}
-#calm{position:fixed;right:142px;top:74px;z-index:2;border:1px solid var(--line);background:#141312cc}#calm[aria-pressed=true]{color:var(--gold)}
-#time{position:fixed;right:152px;top:128px;z-index:2;border:1px solid var(--line);background:#141312cc}#time[aria-pressed=true]{color:var(--gold)}
-#soft{position:fixed;right:228px;top:182px;z-index:2;border:1px solid var(--line);background:#141312cc}#soft[aria-pressed=true]{color:var(--gold)}
-#gentle{position:fixed;right:228px;top:236px;z-index:2;border:1px solid var(--line);background:#141312cc}#gentle[aria-pressed=true]{color:var(--gold)}
-#ground{position:fixed;right:228px;top:290px;z-index:2;border:1px solid var(--line);background:#141312cc}#ground[aria-pressed=true]{color:var(--gold)}
-#drawn{position:fixed;right:228px;top:344px;z-index:2;border:1px solid var(--line);background:#141312cc}#drawn[aria-pressed=true]{color:var(--gold)}#drawn[hidden]{display:none}
-#spirit{position:fixed;right:24px;top:344px;z-index:2;border:1px solid var(--line);background:#141312cc}#note{position:fixed;left:50%;bottom:132px;transform:translateX(-50%);margin:0;color:var(--gold);text-shadow:0 1px 6px #000,0 0 3px #000;pointer-events:none}
-#pace{position:fixed;right:24px;top:74px;z-index:2;border:1px solid var(--line);background:#141312cc}#pace[aria-pressed=true]{color:#141312;background:var(--gold);border-color:var(--gold)}
+#note{position:fixed;left:50%;bottom:132px;transform:translateX(-50%);margin:0;color:var(--gold);text-shadow:0 1px 6px #000,0 0 3px #000;pointer-events:none}
+/* Peta + menu di layar; semua tombol lain ada di dalam menu (menu.mjs) */
+#bar{position:fixed;right:24px;top:20px;z-index:2;display:flex;border:1px solid var(--line);background:#141312cc}#bar button{position:static;border:0;background:none}#bar button+button{border-left:1px solid var(--line)}#bar [aria-expanded=true]{color:var(--gold)}
+#menu{position:fixed;right:24px;top:76px;z-index:4;width:320px;max-height:calc(100% - 96px);overflow:auto;overscroll-behavior:contain;padding:4px 0 12px;border:1px solid var(--line);background:#141312f5}#menu[hidden]{display:none}#menu:focus{outline:none}
+#menu h2{margin:0;padding:14px 16px 4px;font:600 15px/1.4 Cinzel,Georgia,serif;color:var(--muted)}#menu button{position:static;background:none;display:flex;justify-content:space-between;align-items:center;width:100%;height:38px;padding:0 16px;border:0;text-align:left}#menu button[hidden]{display:none}
+#menu button[aria-pressed=true]{color:var(--gold)}#menu button:hover:enabled{background:#ffffff12}#menu [data-key]:after{content:attr(data-key);color:var(--muted)}#menu button:focus-visible{outline-offset:-2px}
+#menu .zoom{display:flex;align-items:center;padding-left:16px}#menu .zoom button{width:44px;justify-content:center}#menu .zoom span{flex:1}
 header p,#help{margin:0;color:var(--muted)}
-#tools{position:fixed;right:24px;top:20px;display:flex;border:1px solid var(--line);background:#141312cc}
 button{font:inherit;color:var(--text);background:none;border:0;min-width:44px;height:44px;padding:0 14px;cursor:pointer}
 button+button{border-left:1px solid var(--line)}
 button:hover:enabled{color:var(--gold)}button:disabled{color:#6b655c;cursor:default}
@@ -42,25 +40,31 @@ body>*:not(#stage):not(#loading):not(#skip){transition:opacity .8s}.opening body
 #stick{position:fixed;left:0;top:0;pointer-events:none}#stick[hidden]{display:none}
 #stick:before,#knob{content:"";position:absolute;border-radius:50%;border:1px solid var(--gold)}#stick:before{left:-60px;top:-60px;width:120px;height:120px;opacity:.55;background:#14131266}#knob{left:-24px;top:-24px;width:48px;height:48px;background:#d4a64acc}
 .slim{display:none}
-@media (max-width:720px){header{left:16px;top:16px}#tools{right:16px;top:auto;bottom:24px}#help{left:16px;bottom:36px;right:130px}#pace{right:16px;top:auto;bottom:80px}#calm{right:16px;top:auto;bottom:190px}#time{right:16px;top:auto;bottom:240px}#soft{right:16px;top:auto;bottom:290px}#gentle{right:16px;top:auto;bottom:340px}#ground{right:16px;top:auto;bottom:390px}#spirit{right:16px;top:auto;bottom:440px}#drawn{right:16px;top:auto;bottom:490px}#sign{bottom:150px}.wide{display:none}.slim{display:inline}}
+@media (max-width:720px){header{left:16px;top:16px}#bar{right:16px;top:12px}#menu{right:16px;left:16px;top:66px;width:auto;max-height:calc(100% - 82px)}#menu button{height:44px}#menu [data-key]:after{content:none}#help{left:16px;bottom:36px;right:16px}#sign{bottom:150px}.wide{display:none}.slim{display:inline}}
 @media (prefers-reduced-motion:reduce){#help,#mark,#loading,#level0,#stage{transition:none}}
 </style>
 <main id="stage" aria-label="An open landscape with its own day and night, drawn entirely in letters, seen from behind a small hero. Walk with W A S D or the arrow keys, hold Shift to run, press Space to jump, press R to call the spirit you ride, drag to look around, scroll to zoom. On a touch screen, the left side walks and the right side looks around."><canvas id="view"></canvas></main>
-<div id="tools" role="group" aria-label="Zoom"><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button></div>
-<p id="help"><span class="wide">WASD to walk · Shift to run · Space to jump · R to call your spirit and ride · drag to look around · scroll to zoom · M map · B blueprint · V plain 3D · C calm letters · T time · F far letters · G soft motion · N new ground · K drawn rocks</span><span class="slim">Left side: walk, push far to run · Right side: look around · Pinch: zoom</span></p>
+<p id="help"><span class="wide">WASD to walk · Shift to run · Space to jump · R to ride your spirit · drag to look around · scroll to zoom · M map · Esc menu</span><span class="slim">Left side: walk, push far to run · Right side: look around · Pinch: zoom</span></p>
 <div id="mark" aria-hidden="true">▼</div>
 <p id="sign" role="status"></p>
 <p id="note" role="status"></p>
 <div id="breath" aria-hidden="true" hidden>Stamina<i><b id="level"></b></i></div>
 <div id="stick" aria-hidden="true" hidden><i id="knob"></i></div>
-<button id="calm" aria-pressed="false" title="Slower letters and a steadier camera (C)">Calm letters off</button>
-<button id="time" aria-pressed="false" title="Switch between the world's own 20-minute day and the time where you are (T)">Time: 20-minute day</button>
-<button id="soft" aria-pressed="false" title="Show the distance as plain 3D with fainter letters over it (F)">Far letters: full</button>
-<button id="gentle" aria-pressed="true" title="Soften the letters while the camera moves, and never turn the camera by itself (G)">Soft motion on</button>
-<button id="ground" aria-pressed="true" title="Grass, snow, sand, ash and water drawn with letters that react to your steps (N)">New ground on</button>
-<button id="drawn" aria-pressed="true" title="Rocks, trees and bushes shaped by letters and lit by the sun or moon, on plain ground (K)">Drawn rocks on</button>
-<button id="spirit" title="Call the spirit you ride, or let it go (R)">Call your spirit</button>
+<div id="bar"><button id="open" aria-expanded="false" aria-controls="menu" title="Menu (Esc)">Menu</button></div>
+<section id="menu" aria-label="Menu" tabindex="-1" hidden>
+<div id="play"><h2>World</h2>
+<button id="spirit" data-key="R" title="Call the spirit you ride, or let it go">Call your spirit</button>
+<button id="time" data-key="T" aria-pressed="false" title="Switch between the world's own 20-minute day and the time where you are">Time: 20-minute day</button>
+<div class="zoom" role="group" aria-label="Zoom"><span>Zoom</span><button id="out" aria-label="Zoom out">−</button><button id="in" aria-label="Zoom in">+</button></div></div>
+<div id="comfort"><h2>Comfort</h2>
+<button id="gentle" data-key="G" aria-pressed="true" title="Soften the letters while the camera moves, and never turn the camera by itself">Soft motion on</button>
+<button id="calm" data-key="C" aria-pressed="false" title="Slower letters and a steadier camera">Calm letters off</button>
+<button id="soft" data-key="F" aria-pressed="false" title="Show the distance as plain 3D with fainter letters over it">Far letters: full</button></div>
+<div id="testing"><h2>Testing</h2>
 <button id="pace" aria-pressed="false" title="Test speed">Walk ×6</button>
+<button id="ground" data-key="N" aria-pressed="true" title="Grass, snow, sand, ash and water drawn with letters that react to your steps">New ground on</button>
+<button id="drawn" data-key="K" aria-pressed="true" title="Rocks, trees and bushes shaped by letters and lit by the sun or moon, on plain ground">Drawn rocks on</button></div>
+</section>
 <header><h1 id="place" aria-live="polite">Rainhold</h1></header>
 <p id="skip">Press any key to skip</p>
 <div id="loading"><span aria-hidden="true"><canvas id="still"></canvas><canvas id="rain"></canvas></span><div><p id="news">Rainhold is coming into view…</p><i aria-hidden="true"><b id="level0"></b></i></div></div>

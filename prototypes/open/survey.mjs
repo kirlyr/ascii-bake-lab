@@ -11,15 +11,13 @@ const SPOTS = {
   ember: [['Gate', 0, 44], ['Hall', 0, 100], ['Hanging sword', 0, 134], ['Pouring ladle', 15, 88], ['Fallen gear', -84, -36], ['Camp in the ladle', 82, -46], ['West bridge', -69, 8], ['East bridge', 71, 8]],
 };
 const CSS = `
-#views{position:fixed;right:204px;top:20px;z-index:2;display:flex;border:1px solid var(--line);background:#141312cc}#views [aria-pressed=true]{color:var(--gold)}
 #survey{position:fixed;inset:0;z-index:4;touch-action:none;cursor:crosshair}#survey[hidden]{display:none}#survey canvas{position:absolute;inset:0;width:100%;height:100%}
 #survey .bar{position:absolute;left:24px;top:20px;display:flex;flex-wrap:wrap;gap:10px;align-items:center;max-width:calc(100% - 130px);cursor:default}
 #survey .tabs{display:flex;border:1px solid var(--line);background:#141312f0}#survey .tabs [aria-pressed=true]{color:var(--gold)}
 #survey label{display:flex;gap:10px;align-items:center;height:46px;padding:0 14px;border:1px solid var(--line);background:#141312f0;white-space:nowrap}#survey input{accent-color:var(--gold)}#survey output{display:inline-block;width:9ch}
 #survey .shut{position:absolute;right:24px;top:20px;border:1px solid var(--line);background:#141312f0}
 #survey .info{position:absolute;left:24px;bottom:20px;display:flex;align-items:center;border:1px solid var(--line);background:#141312f0;cursor:default}#survey .info p{margin:0;padding:11px 14px}
-body.surveying>:not(#stage):not(#survey):not(#loading){visibility:hidden}body.surveying #stage:after{display:none}
-@media (max-width:720px){#views{display:none}}`;
+body.surveying>:not(#stage):not(#survey):not(#loading){visibility:hidden}body.surveying #stage:after{display:none}`;
 
 /** Penampang sebuah kotak pada ketinggian y: titik-titik poligon [x, z], atau null. */
 function slice({ c, h, r, e }, y) {
@@ -74,10 +72,10 @@ export function mountSurvey({ body, land, player, go }) {
     c.strokeStyle = '#fff7e4'; c.lineWidth = 2; c.beginPath(); c.moveTo(w - 24 - step * k, h - 30); c.lineTo(w - 24, h - 30); c.stroke(); text(`${step} m`, w - 24, h - 46, '#fff7e4', 'right'); text('N ↑', w - 24, h - 70, '#fff7e4', 'right');
     const p = pin ?? hover, l = p && body.ground(p[0], p[1], Math.min(S.plan.cut, 1e3)); $('.info p').textContent = $('.reach').checked && !found.has(key) ? 'Walking through the whole area…' : p ? `${pin ? 'Pin' : 'Pointer'}: x ${(p[0] - ax).toFixed(1)}, z ${(p[1] - az).toFixed(1)}, height ${l.toFixed(1)} m` : 'Drag to move · scroll to zoom · click to pin a spot';
   }
-  const sync = () => { S.look = !root.hidden ? 'plan' : plain ? 'plain' : 'letters'; views.querySelector('#plain').setAttribute('aria-pressed', plain); document.body.classList.toggle('surveying', !root.hidden); dirty = true; };
+  const plainly = views.querySelector('#plain'), sync = () => { S.look = !root.hidden ? 'plan' : plain ? 'plain' : 'letters'; plainly.setAttribute('aria-pressed', plain); document.body.classList.toggle('surveying', !root.hidden); dirty = true; };
   const open = () => { if (!root.hidden) return; root.hidden = false; dispatchEvent(new Event('blur')); pick(names.map(([k, a]) => [Math.hypot(player.x - a.at[0], player.z - a.at[1]), k]).sort((a, b) => a[0] - b[0])[0][1]); sync(); root.focus({ preventScroll: true }); }, close = () => { root.hidden = true; sync(); };
   const flip = () => { plain = !plain; sync(); };
-  views.querySelector('#plain').onclick = flip; views.querySelector('#plan').onclick = open; $('.shut').onclick = close; $('.cut').oninput = cut; $('.reach').onchange = () => { dirty = true; if ($('.reach').checked) scout(); };
+  plainly.onclick = flip; views.querySelector('#plan').onclick = open; $('.shut').onclick = close; $('.cut').oninput = cut; $('.reach').onchange = () => { dirty = true; if ($('.reach').checked) scout(); };
   $('.tabs').onclick = (e) => { const k = e.target.dataset.area; if (k) pick(k); }; $('.go').onclick = () => { if (pin) { go(pin[0], pin[1], Math.min(S.plan.cut, 1e3)); close(); } };
   canvas.addEventListener('pointerdown', (e) => { dragged = { x: e.clientX, y: e.clientY, far: 0 }; canvas.setPointerCapture(e.pointerId); });
   canvas.addEventListener('pointermove', (e) => { dirty = true; hover = spot(e); if (!dragged) return; const k = scale(), dx = e.clientX - dragged.x, dy = e.clientY - dragged.y; dragged.far += Math.hypot(dx, dy); if (dragged.far < 5) return; S.plan.x -= dx / k; S.plan.z -= dy / k; hold(); dragged.x = e.clientX; dragged.y = e.clientY; });
