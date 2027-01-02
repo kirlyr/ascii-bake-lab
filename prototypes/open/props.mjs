@@ -10,30 +10,31 @@ export function inside(list) {
   return (m, x, y, z) => (m === 14 || m === 12 || m === 5) && !!grid.get(key(x, z))?.some(([kind, a, b, c, r, h]) => { const d = Math.hypot(x - a, z - c), v = y - b; return kind === 'rock' ? m === 14 && Math.hypot(d, v) < r * 1.05 : kind === 'tree' ? (m === 12 ? d < r * 1.6 && v > 1 : m === 5 && d < 1.5 && v > -1 && v < h + 1.6) : m === 12 && d < r * 1.7 && v > -0.5 && v < r * 2; });
 }
 export const propShaders = (S) => {
-  const solidVert = `${S.COMMON}${S.PLACE}layout(location=0) in vec3 aP;layout(location=1) in vec2 aM;layout(location=2) in vec3 aN;layout(location=3) in vec4 aAt;/* letak, ukuran */layout(location=4) in vec4 aTint;/* jenis, putaran, nomor, ukuran kotak huruf */
-out vec3 vO;out vec3 vP;out vec3 vN;out vec2 vM;flat out vec4 vT;
-void main(){float s=sin(aTint.y),c=cos(aTint.y);mat3 r=mat3(c,0.,-s,0.,1.,0.,s,0.,c);vO=aP/8000.;vP=aAt.xyz+r*vO*aAt.w;vN=r*aN;vM=aM;vT=vec4(aTint.xyz,aAt.w);gl_Position=place(vP);}`;
-  const solidFrag = `${S.COMMON}in vec3 vO;in vec3 vP;in vec3 vN;in vec2 vM;flat in vec4 vT;layout(location=0) out highp uvec4 o;
+  const solidVert = `${S.COMMON}${S.PLACE}layout(location=0) in vec3 aP;layout(location=1) in vec2 aM;layout(location=2) in vec3 aN;layout(location=3) in vec4 aAt;/* letak, ukuran */layout(location=4) in vec4 aTint;/* jenis, putaran, nomor, ukuran kotak huruf */layout(location=5) in vec4 aBox;
+flat out vec3 vTop;out vec3 vO;out vec3 vP;out vec3 vN;out vec2 vM;flat out vec4 vT;
+void main(){float s=sin(aTint.y),c=cos(aTint.y);mat3 r=mat3(c,0.,-s,0.,1.,0.,s,0.,c);vO=aP/8000.;vP=aAt.xyz+r*vO*aAt.w;vN=r*aN;vM=aM;vT=vec4(aTint.xyz,aAt.w);vTop=aAt.xyz+vec3(0.,aBox.z*.9,0.);gl_Position=place(vP);}`;
+  const solidFrag = `${S.COMMON}uniform vec2 uKeyed;/* bulan, matahari sedang bersinar */flat in vec3 vTop;in vec3 vO;in vec3 vP;in vec3 vN;in vec2 vM;flat in vec4 vT;layout(location=0) out highp uvec4 o;
 void main(){float dist=length(vP-uEye),px=dist*uLens.y*.006/vT.w;bool rock=vT.x<.5;/* px = jarak antartitik contoh dalam satuan benda; pola yang lebih kecil dari itu dihilangkan supaya tidak berkedip */
   float e=mix(vM.x*vM.x,vM.x,.4),a=vn3(vO*3.1)*.6+vn3(vO*6.3)*.4,fine=smoothstep(.16,.04,px);e*=.62+.7*mix(.5,a,smoothstep(.35,.12,px));
   if(rock){float k=min(abs(vn3(vO*1.5+3.)-.5),abs(vn3(vO*2.3+11.)-.5)*1.5);e=mix(.5,1.5,smoothstep(.3,.72,a))*mix(.5,1.,vM.x)*mix(1.,.38,(1.-smoothstep(.012,.045,k))*fine);}
   else if(vM.y>.5)e*=mix(1.,.55+.95*vn3(vO*9.5),fine);else e*=mix(1.,.6+.8*vn(vec2(atan(vO.z,vO.x)*4.,vO.y*1.6)),fine);
-  o=uvec4(pack4(vec4(.2,.2,.2,47./255.)),pack4(vec4(.5,.5,enc(packD(dist)))),pack4(vec4(normalize(vN)*.5+.5,vT.z/255.)),uint(min(e,1.25)*200.)|(rock?0u:vM.y>.5?1u:2u)<<8);}`;
-  const inkVert = `${S.COMMON}layout(location=3) in vec4 aAt;layout(location=4) in vec4 aTint;layout(location=5) in vec4 aBox;/* setengah lebar, bawah, atas, piksel per satuan */uniform vec2 uKeyed;/* bulan, matahari sedang bersinar */
-out vec2 vQ;out vec3 vP;flat out vec4 vT;flat out vec2 vSh;flat out float vPpu;flat out float vR;
-void main(){vec2 c=vec2(float(gl_VertexID&1),float(gl_VertexID>>1));vQ=vec2(mix(-aBox.x,aBox.x,c.x),mix(aBox.y,aBox.z,c.y));vT=aTint;vPpu=aBox.w;vR=aBox.x;vP=aAt.xyz+uRight*vQ.x+uUp*vQ.y;vSh=vec2(1.);
-  vec3 up=vec3(0.,1.,0.),top=aAt.xyz+up*aBox.z*.9;/* kena bulan atau matahari? dilihat di atas bendanya sendiri */if(uKeyed.x>0.)vSh.x=moonlit(top+uMoon*aAt.w*.5,up);if(uKeyed.y>0.)vSh.y=sunlit(top+uSunny*aAt.w*.5,up);gl_Position=uVP*vec4(vP,1.);}`;
-  const inkFrag = `${S.COMMON}uniform sampler2D uAtlas,uPick;uniform highp usampler2D uG;uniform vec4 uView;uniform vec3 uBase3[3];uniform vec2 uKeyed;in vec2 vQ;in vec3 vP;flat in vec4 vT;flat in vec2 vSh;flat in float vPpu;flat in float vR;out vec4 o;
+  /* Kena bulan atau matahari? Dilihat di atas bendanya sendiri. Dihitung di sini, bukan di vertex shader inkVert: di Windows (Direct3D 11) itu gagal dikompilasi, konteks WebGL hilang, dan layar jadi putih. */
+  vec3 up=vec3(0.,1.,0.);float moon=uKeyed.x>0.?moonlit(vTop+uMoon*vT.w*.5,up):1.,sun=uKeyed.y>0.?sunlit(vTop+uSunny*vT.w*.5,up):1.;
+  o=uvec4(pack4(vec4(.2,.2,.2,47./255.)),pack4(vec4(.5,.5,enc(packD(dist)))),pack4(vec4(normalize(vN)*.5+.5,vT.z/255.)),uint(min(e,1.25)*200.)|(rock?0u:vM.y>.5?1u:2u)<<8|uint(clamp(moon,0.,1.)*63.)<<10|uint(clamp(sun,0.,1.)*63.)<<16);}`;
+  const inkVert = `${S.COMMON}layout(location=3) in vec4 aAt;layout(location=4) in vec4 aTint;layout(location=5) in vec4 aBox;/* setengah lebar, bawah, atas, piksel per satuan */
+out vec2 vQ;out vec3 vP;flat out vec4 vT;flat out float vPpu;flat out float vR;
+void main(){vec2 c=vec2(float(gl_VertexID&1),float(gl_VertexID>>1));vQ=vec2(mix(-aBox.x,aBox.x,c.x),mix(aBox.y,aBox.z,c.y));vT=aTint;vPpu=aBox.w;vR=aBox.x;vP=aAt.xyz+uRight*vQ.x+uUp*vQ.y;gl_Position=uVP*vec4(vP,1.);}`;
+  const inkFrag = `${S.COMMON}uniform sampler2D uAtlas,uPick;uniform highp usampler2D uG;uniform vec4 uView;uniform vec3 uBase3[3];uniform vec2 uKeyed;in vec2 vQ;in vec3 vP;flat in vec4 vT;flat in float vPpu;flat in float vR;out vec4 o;
 vec3 tone_(vec3 c){float l=dot(c,vec3(.3,.55,.15)),v=clamp(sqrt(l*1.55),0.,1.);c=c/(l+.05)*mix(.05,1.,v)*(.55+.45*v)*1.12;return c/max(1.,max(c.r,max(c.g,c.b)));}
 bool mine(uvec4 u){return int(u.r>>24)==47&&int(u.b>>24)==int(vT.z+.5);}
 /** Satu kotak huruf selebar w: 2 x 3 titik bentuk di dalamnya, masing-masing diterangi dari arah matahari atau bulan. */
 vec4 one(float w,bool own){
-  vec2 cs=vec2(w,w*1.62),cell=floor(vQ/cs),f=vQ/cs-cell,here=(gl_FragCoord.xy+uView.xy)/uView.zw,mean=vec2(0.);vec3 key=uKeyed.y>0.?uSunny:uMoon,ns=vec3(0.);float sh=.45+.55*(uKeyed.y>0.?vSh.y:vSh.x),sum=0.,parts[3]=float[3](0.,0.,0.);int code=0,m=1,cov=0;
+  vec2 cs=vec2(w,w*1.62),cell=floor(vQ/cs),f=vQ/cs-cell,here=(gl_FragCoord.xy+uView.xy)/uView.zw,mean=vec2(0.);vec3 key=uKeyed.y>0.?uSunny:uMoon,ns=vec3(0.);vec2 lit=vec2(1.);float sum=0.,parts[3]=float[3](0.,0.,0.);int code=0,m=1,cov=0;
   for(int i=0;i<6;i++){vec2 q=(cell+vec2((float(i&1)+.5)/2.,1.-(float(i>>1)+.5)/3.))*cs;uvec4 u=texelFetch(uG,ivec2(floor((here+(q-vQ)*vPpu/uView.zw)*vec2(${SX}.,${SY}.))),0);float t=0.;
-    if(mine(u)){vec3 n=normalize(open4(u.b).rgb*2.-1.);t=float(u.a&255u)/200.*(.17+.22*max(0.,n.y)+1.25*sh*smoothstep(-.15,.9,dot(n,key)));ns+=n;cov++;parts[int(u.a>>8&3u)]+=1.;}
+    if(mine(u)){vec3 n=normalize(open4(u.b).rgb*2.-1.);lit=vec2(u.a>>10&63u,u.a>>16&63u)/63.;float sh=.45+.55*(uKeyed.y>0.?lit.y:lit.x);t=float(u.a&255u)/200.*(.17+.22*max(0.,n.y)+1.25*sh*smoothstep(-.15,.9,dot(n,key)));ns+=n;cov++;parts[int(u.a>>8&3u)]+=1.;}
     t*=parts[0]>0.?1.12:1.;sum+=t;code+=m*int(clamp(t*4.+.5,0.,4.99));m*=5;}
   if(cov==0)return vec4(0.);int part=parts[0]>0.?0:parts[1]>=parts[2]?1:2;float t=min(sum/float(cov),1.05),day=smoothstep(.62,.80,uPaper),g=floor(texelFetch(uPick,ivec2(code%125,code/125),0).r*255.+.5);
-  vec3 c=tone_(fog(uBase3[part]*light(vP,normalize(ns+1e-4),.9,max(vSh,vec2(.18)),1.,.7)*(part==1?1.25:part==0?.95:1.1),vP));
+  vec3 c=tone_(fog(uBase3[part]*light(vP,normalize(ns+1e-4),.9,max(lit,vec2(.18)),1.,.7)*(part==1?1.25:part==0?.95:1.1),vP));
   float ink=textureLod(uAtlas,vec2(mod(g,32.)+f.x,14.+floor(g/32.)-f.y)/vec2(32.,16.),clamp(log2(32./(w*vPpu)),0.,3.)).r,fill=cov>4||own?1.:0.,q=min(1.,ink*1.15);
   vec3 back=c*mix(.20,.52,day)*(.55+.9*t),top=min(c*(.6+1.05*t)*mix(.8,1.1,day)+.02,vec3(1.));return vec4(mix(back*fill,top,q),max(fill,q));}
 void main(){uvec4 u=texelFetch(uG,ivec2((gl_FragCoord.xy+uView.xy)/uView.zw*vec2(${SX}.,${SY}.)),0);if(!mine(u)&&dec(open4(u.g).ba)<length(vP-uEye)-.35*vR)discard;
