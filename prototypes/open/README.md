@@ -134,7 +134,7 @@ Malam memakai kabut dari peta areanya; bulan diam, jadi celah Stillbell Peak dan
 ## Pembuka
 `opening.mjs` menampilkan adegan memuat (huruf jadi dari `opening/*.mesh` + hujan dan api di canvas 2D, dipilih menurut jam dunia), lalu tokoh melangkah melewati kamera
 dan kamera mundur ke posisi bermain. Tombol atau klik apa pun melewatinya; tidak diputar dengan `?map=` atau saat gerak dikurangi. Adegannya disalin dari dunia asli:
-jalankan `node prototypes/open/opening-bake.mjs` lagi kalau alun-alun Rainhold, cahaya (`hours.mjs`), atau `SHOT` berubah. Langkahnya (`stride-clip.mjs`, 48 gambar per siklus +
+jalankan `node prototypes/open/opening-bake.mjs` lagi kalau alun-alun Rainhold, rumput, batu, tanah, cahaya (`hours.mjs`), atau `SHOT` berubah. Langkahnya (`stride-clip.mjs`, 48 gambar per siklus +
 berhenti, hanya dari belakang) di-bake per item ke `wear/enter/`: `node prototypes/gate/layer-cli.mjs all open enter`, lalu sekali lagi dengan `female`. Periksa: `opening.check.mjs`.
 
 ## Batu, pohon, dan tanah yang digambar huruf (bawaan, tombol "Drawn rocks" / K, `?grass=4` = tampilan sebelumnya)

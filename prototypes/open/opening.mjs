@@ -23,14 +23,15 @@ function paintCells(canvas, { cols, rows, w: W, h: H, at: [fx, fy], cell: [bw, b
 /** Mulai adegan memuat. Selesai setelah beberapa gambar pertama tampil, dengan fungsi untuk menghentikannya. */
 export async function playScene(u, still, rain, { coarse, reduced }) {
   const raw = await grab(await SCENES[`./opening/${sceneAt(u)}.mesh`]()), b = new Uint8Array(await new Response(new Blob([raw]).stream().pipeThrough(new DecompressionStream('gzip'))).arrayBuffer()), len = new DataView(b.buffer).getUint32(0, true), head = JSON.parse(new TextDecoder().decode(b.subarray(4, 4 + len))), n = head.cols * head.rows, px = new Float32Array(6 * n + 1);
-  await document.fonts.load(`700 40px ${FONT}`); px.set(b.subarray(4 + len, 4 + len + 6 * n)); px[6 * n] = head.pen; let gone = false, size = '', drawn = 0, shown; const first = new Promise((k) => (shown = k));
+  await document.fonts.load(`700 40px ${FONT}`); px.set(b.subarray(4 + len, 4 + len + 6 * n)); px[6 * n] = head.pen; const paint = await createImageBitmap(new Blob([b.subarray(4 + len + 6 * n)], { type: 'image/webp' })); // rumput, pohon, dan tanah
+  let gone = false, size = '', drawn = 0, shown; const first = new Promise((k) => (shown = k));
   // Dasar terang (siang): pena lebih tipis dan tingkat huruf dibalik, sama dengan SCREEN_FRAG.
   for (let i = 0; i < n; i++) if (head.pen < px[2 * n + i] / 255 && px[n + i] < 12) px[i] = (7 - (px[i] >> 2)) * 4 + (px[i] & 3);
   const flames = Array.from({ length: 28 }, (_, i) => { const k = (7 - (i >> 2) - 0.5) / 7, t = clamp(k / 0.4), s = smooth(0.45, 1, k); return stamp(RAMPS[1][1 + (i >> 2)][i & 3], rgb([1.5, 1.1, 0.5].map((v, c) => mix(v, mix([1.35, 0.5, 0.12][c], [0.6, 0.08, 0.03][c], s), t)))); }), drop = stamp('|', rgb([0.58, 0.69, 0.86]));
   const { f, r, up, eye, tan } = head.cam, ctx = rain.getContext('2d'), DROPS = coarse ? 3000 : 7500, seeds = Float32Array.from({ length: DROPS * 3 }, (_, i) => h11((i / 3 | 0) * [1.3, 2.7, 4.1][i % 3]) * [44, 22, 44][i % 3]), wrap = (v, m) => ((v % m) + m) % m;
   (function frame(now) {
     if (gone) return; requestAnimationFrame(frame); const dpr = Math.min(devicePixelRatio || 1, 2), w = Math.round(innerWidth * dpr), h = Math.round(innerHeight * dpr), key = `${w},${h}`;
-    if (size !== key) { size = key; for (const c of [still, rain]) { c.width = w; c.height = h; } const cw = Math.max(5, Math.round((coarse ? 5.5 : 6) * dpr)); paintCells(still, head, px, cw, Math.round(cw * 1.62)); still.parentElement.classList.add('on'); }
+    if (size !== key) { size = key; for (const c of [still, rain]) { c.width = w; c.height = h; } const cw = Math.max(5, Math.round((coarse ? 5.5 : 6) * dpr)); paintCells(still, head, px, cw, Math.round(cw * 1.62)); const k = h / head.h / (h > w ? 1.25 : 1); still.getContext('2d').drawImage(paint, (w - head.w * k) / 2, (h - head.h * k) / 2, head.w * k, head.h * k); still.parentElement.classList.add('on'); }
     const t = reduced ? 3 : now / 1000, fl = h / 2 / (tan * (h > w ? 1.25 : 1)); ctx.clearRect(0, 0, w, h); ctx.globalCompositeOperation = 'lighter';
     if (!reduced) for (let i = 0; i < DROPS; i++) {
       const o = i * 3, x = f[0] * 14 - 22 + wrap(seeds[o] + 2.4 * t - eye[0] - f[0] * 14, 44), y = f[1] * 14 - 11 + wrap(seeds[o + 1] - 19 * t - eye[1] - f[1] * 14, 22), z = f[2] * 14 - 22 + wrap(seeds[o + 2] - eye[2] - f[2] * 14, 44), d = x * f[0] + y * f[1] + z * f[2]; if (d < 3.5 || d > 26) continue;
