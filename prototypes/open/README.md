@@ -138,7 +138,7 @@ jalankan `node prototypes/open/opening-bake.mjs` lagi kalau alun-alun Rainhold, 
 berhenti, hanya dari belakang) di-bake per item ke `wear/enter/`: `node prototypes/gate/layer-cli.mjs all open enter`, lalu sekali lagi dengan `female`. Periksa: `opening.check.mjs`.
 
 ## Batu, pohon, dan tanah yang digambar huruf (percobaan, `?grass=9`)
-- `props-bake.mjs` (dev) menghitung bentuk rinci dari 16 arah dan memilih huruf yang paling mirip isi tiap kotak. Jalankan `sprite <nama> <folder>` untuk tiap bentuk, `pack <folder>` menjadi `props/props.bin`, dan `list <peta>` untuk letaknya (`maps/<peta>.props.json`).
-- `props.mjs` menggambarnya sebagai papan menghadap kamera. Jaring 3D-nya disembunyikan, tetapi tetap membuat bayangan dan tabrakan.
+- `props-bake.mjs` (dev) menyusun satu jaring 3D rinci per jenis dari rumus: `shapes` menulis `props/props.bin`, `list <peta>` menulis letaknya (`maps/<peta>.props.json`).
+- `props.mjs` menggambar jaring itu ke titik contoh, lalu tiap kotak huruf (menempel di benda) memilih huruf yang paling mirip dengan 6 titik di dalamnya. Cahayanya dihitung dari arah matahari atau bulan, jadi bentuk tidak berganti saat diputari. Jaring lama di peta disembunyikan, tetapi tetap membuat bayangan dan tabrakan.
 - Baru Rainhold, The Slag Road, dan The Chronicle Road. `westway.mesh` lebih tua dari `westway.scene.mjs`, jadi susun ulang jaringnya sebelum membuat daftarnya.
 - Tanah: satu warna (`plain_`), huruf hanya di batas dua warna (`blend_`), di `shaders.mjs`.
