@@ -127,7 +127,7 @@ vec3 shaft(vec3 p){ // cahaya kaca di udara aula
 `;
 
 // Hasil scene (o0 = warna + bahan, o1 = arah + jarak) dipadatkan ke satu gambar RGBA32UI (dua kanal terakhir: letak di permukaan dan jenis pola hurufnya, lihat texture_ di SCREEN_FRAG). Dengan dua gambar, Chrome di Windows mengompilasi ulang shader saat pertama dipakai dan layar membeku.
-const PACKED = 'layout(location=0) out highp uvec4 oScene;vec4 o0,o1;vec2 gUv=vec2(0.);vec3 gTile=vec3(0.);', PACK = 'void main(){draw();uvec2 q=uvec2(fract(gUv/16.)*65535.+.5)&65535u;oScene=uvec4(pack4(o0),pack4(o1),q.x|q.y<<16,uint(gTile.x*100.)|uint(gTile.y*100.)<<12|uint(gTile.z)<<24);}';
+const PACKED = 'layout(location=0) out highp uvec4 oScene;vec4 o0,o1;vec2 gUv=vec2(0.);vec3 gTile=vec3(0.);uvec2 gFit=uvec2(0u);', PACK = 'void main(){draw();uvec2 q=uvec2(fract(gUv/16.)*65535.+.5)&65535u;oScene=uvec4(pack4(o0),pack4(o1),q.x|q.y<<16,uint(gTile.x*40.)|uint(gTile.y*40.)<<8|gFit.x<<16|gFit.y<<22|uint(gTile.z)<<28);}';
 const PLACE = `uniform vec4 uGrid;/* skala x, y, geser x, y dari layar ke gambar kecil */ vec4 place(vec3 p){vec4 c=uVP*vec4(p,1.);c.xy=c.xy*uGrid.xy+uGrid.zw*c.w;return c;}`;
 const MESH_VERT = `${COMMON}${PLACE}
 layout(location=0) in vec3 aP;layout(location=1) in vec2 aM;layout(location=2) in vec3 aN;layout(location=3) in vec2 aL;layout(location=4) in float aK;uniform vec3 uAt;
@@ -187,7 +187,7 @@ float ripple(vec2 p){float s=0.;for(int i=0;i<2;i++){vec2 q=p/.9+float(i)*7.3,c=
 `;
 const meshFrag = (own) => `${COMMON}
 in vec3 vP;in vec3 vN;in vec2 vL;flat in int vM;in float vT;in float vK;uniform vec3 uAt,uBase[32];uniform int uArea;/* 5 = tanah liar */ ${PACKED}
-${ground(own)}/** Tempat titik ini pada pola permukaannya, dalam satuan ubin: batu tembok, papan, kulit kayu, dan seterusnya. gTile = lebar, tinggi, jenis. */
+${ground(own)}uniform vec2 uFit;/** Tempat titik ini pada pola permukaannya, dalam satuan ubin: batu tembok, papan, kulit kayu, dan seterusnya. gTile = lebar, tinggi, jenis. */
 void tile(int m,vec3 p,vec3 n){
   vec2 side=abs(n.y)>.6?p.xz:vec2(dot(p.xz,normalize(vec2(n.z,-n.x)+1e-5)),p.y),flat_=abs(n.y)>.6?p.xz:abs(n.x)>abs(n.z)?p.zy:p.xy;
   if(m==3||m==4||m==9){gTile=vec3(m==4?vec2(3.2,1.6):vec2(5.6,2.9),1.);vec2 q=side;float row=floor(q.y/gTile.y);q.x+=mod(row,2.)*gTile.x*.5+h21(vec2(row,3.))*.3;gUv=q/gTile.xy;}
@@ -199,6 +199,12 @@ void tile(int m,vec3 p,vec3 n){
   else if(m==1){gTile=vec3(4.,4.,7.);gUv=p.xz/4.;}
   else if(m==6){gTile=vec3(2.,2.,9.);gUv=flat_/2.;}
   else if(m==7||m==20){gTile=vec3(4.,4.,10.);gUv=flat_/4.;}
+  vec3 turn=fwidth(vN);bool curved=turn.x+turn.y+turn.z>.004&&gTile.z>2.5&&m!=1;if(gTile.z<.5||uFit.x<=0.)return;
+  if(curved){float w=floor(atan(p.x-uEye.x,p.z-uEye.z)*2.5465+.5)/2.5465;gTile.xy=vec2(2.);gUv=vec2(p.x*cos(w)-p.z*sin(w),p.y-.35*(p.x*sin(w)+p.z*cos(w)))/2.;}/* benda bulat (daun, batang): disusun di bidang yang menghadap penonton, satu dari 16 arah, jadi hurufnya rata dan tetap diam di bendanya */
+  // Berapa huruf muat di satu ubin dilihat dari sini. Dihitung di tengah ubin, jadi satu ubin selalu memakai satu susunan huruf dan tidak ada yang terpotong.
+  bool up=abs(n.y)>.6,wall=m==3||m==4||m==9||m==13;vec3 A=up?vec3(1.,0.,0.):wall?normalize(vec3(n.z,0.,-n.x)+1e-5):abs(n.x)>abs(n.z)?vec3(0.,0.,1.):vec3(1.,0.,0.),B=up?vec3(0.,0.,1.):vec3(0.,1.,0.);if(m==13){A=normalize(vec3(n.z,0.,-n.x)+1e-5);B=cross(n,A);}else{A=normalize(A-n*dot(n,A));B=normalize(B-n*dot(n,B));}
+  A*=gTile.x;B*=gTile.y;vec2 f=.5-fract(gUv);vec4 c=uVP*vec4(p+(m==13?vec3(0.):A*f.x+B*f.y),1.),a=uVP*vec4(A,0.),b=uVP*vec4(B,0.);c.w=max(c.w,length(p-uEye)*.5);c.xy=clamp(c.xy/c.w,-1.2,1.2);
+  vec2 u=abs(a.xy-c.xy*a.w)/c.w*uFit,v=abs(b.xy-c.xy*b.w)/c.w*uFit;if(curved){float k=1./length(p-uEye);u=vec2(gTile.x*k/uLens.x*uFit.x);v=vec2(gTile.y*k/uLens.y*uFit.y);}/* benda bulat: jumlahnya tidak ikut lengkungannya */gFit=uvec2(clamp(floor(log2(max(vec2(max(u.x,u.y),max(v.x,v.y)),vec2(.02)))*3.)+22.,vec2(1.),vec2(62.)));
 }
 void draw(){
   float rise=max(1e-4,fwidth(vP.y)*.5);
@@ -361,8 +367,8 @@ vec3 tone_(vec3 c,float day,float pen){float l=dot(c,vec3(.3,.55,.15)),v=clamp(s
 const vec2 INK[30]=vec2[30](G_DOT,G_COLON,G_DASH,G_EQUAL,G_PLUS,G_PCT, G_DOT,G_COLON,G_OPEN,G_O,G_ZERO,G_EIGHT, G_TICK,G_COLON,G_BAR,G_ELL,G_BAR,G_HA, G_TICK,G_V,G_V,G_Y,G_AND,G_PCT, G_DOT,G_COMMA,G_COLON,G_SLASH,G_PCT,G_HASH);/* tembok, batu bulat + tanah, kayu, daun, batu alam: dari tipis ke rapat */
 float ink_(vec2 g,vec2 f){return textureLod(uAtlas,(vec2(g.x+f.x,g.y+1.-f.y))/vec2(32.,16.),1.3).r;}
 vec3 surface(vec2 p,uvec4 mid,float z,vec3 was,float pen){
-  vec2 sp=p*vec2(${SX}.,${SY}.),k=fract(sp)-.5;ivec2 s=ivec2(floor(sp));uvec4 o=at_(s);int kind=int(o.a>>24);if(kind==0||z>85.)return was;
-  float day=smoothstep(.62,.80,uPaper);vec3 c=tone_(rawAt(sp),day,pen);float ok=1.;vec2 q=uv_(o),dx=slope(o,q,s,ivec2(1,0),ok),dy=slope(o,q,s,ivec2(0,1),ok),size=vec2(o.a&4095u,o.a>>12&4095u)/100.;
+  vec2 sp=p*vec2(${SX}.,${SY}.),k=fract(sp)-.5;ivec2 s=ivec2(floor(sp));uvec4 o=at_(s);int kind=int(o.a>>28);if(kind==0||z>85.)return was;
+  float day=smoothstep(.62,.80,uPaper);vec3 c=tone_(rawAt(sp),day,pen);float ok=1.;vec2 q=uv_(o),dx=slope(o,q,s,ivec2(1,0),ok),dy=slope(o,q,s,ivec2(0,1),ok),size=vec2(o.a&255u,o.a>>8&255u)/40.;
   if(ok>.5){q+=dx*k.x+dy*k.y;vec2 a=dx/uCell.x*${SX}.,b=dy/uCell.y*${SY}.,foot=vec2(length(vec2(a.x,b.x)),length(vec2(a.y,b.y)));bool turn=abs(b.y*size.y)<abs(b.x*size.x);
     vec2 l=log2(1./max(foot*(turn?vec2(13.,8.):vec2(8.,13.))*uPx,vec2(1e-5))),N=exp2(floor(l)),e=abs(fract(l)-.5);float show=smoothstep(.5,.42,max(e.x,e.y));if(N.x<1.||N.y<1.)show=0.;
     vec2 h=kind==1?vec2(.5)/N:vec2(0.),w=q+h,id=mod(floor(w),16.),c0=floor(fract(w)*N),f=fract(fract(w)*N);float r=hash(id*17.3+c0*1.37+float(kind)),r2=hash(id*5.1+c0*3.71+9.),on=1.;vec2 g=vec2(-1.);
@@ -376,14 +382,39 @@ vec3 surface(vec2 p,uvec4 mid,float z,vec3 was,float pen){
         float v=clamp(sqrt(dot(rawAt(sp+clamp(ds,-9.,9.)),vec3(.3,.55,.15))*1.55),0.,1.);v=mix(v,1.-v,day);float L=clamp(v*6.6-.5+(hash(id*7.7+3.)-.5)*1.5+(r-.5)*(kind==1?.3:1.6),0.,4.999);int i=set*6+int(L);mark=mix(ink_(INK[i],f),ink_(INK[i+1],f),smoothstep(.3,.7,fract(L)));}
       vec3 ink=mix(c*mix(1.,2.1,deep)+.03*deep,c*mix(1.,.38,deep),day);c=mix(c,min(ink,vec3(1.)),mark*show*.85);}}
   return mix(c,was,smoothstep(50.,85.,z));}
+/** Huruf yang membentuk bendanya (?grass=6): rapat di tengah, menipis sampai kosong di tepi. Titiknya diam di permukaan, hurufnya tegak menghadap kamera dan selalu utuh. */
+const vec2 FORM[27]=vec2[27](G_DOT,G_COMMA,G_SEMI,G_COLON,G_O,G_PCT,G_PCT,G_HASH,G_AT, G_DOT,G_COMMA,G_TICK,G_SEMI,G_V,G_V,G_Y,G_AND,G_PCT, G_DOT,G_TICK,G_COLON,G_SEMI,G_ELL,G_ELL,G_BAR,G_BAR,G_HA);/* batu, daun, kayu */
+float bend(uvec4 u,uvec4 o){vec2 d=abs(vec2(u.g&255u,u.g>>8&255u)-vec2(o.g&255u,o.g>>8&255u))/255.;return max(d.x,d.y);}/* beda arah permukaan */
+vec2 slant(uvec4 o,vec2 q,ivec2 s,ivec2 e,inout float ok){vec2 sum=vec2(0.);float n=0.;for(int i=-1;i<2;i+=2){uvec4 u=at_(s+e*i);if(u.a>>28!=o.a>>28||bend(u,o)>(o.a>>28==5u||o.a>>28==1u?.09:.3))continue;vec2 d=(mod(uv_(u)-q+8.,16.)-8.)*float(i);if(max(abs(d.x),abs(d.y))>.3)continue;sum+=d;n++;}if(n<.5)ok=0.;return sum/max(n,1.);}
+vec3 shape(vec2 p,float z,vec3 was,float pen){
+  vec2 sp=p*vec2(${SX}.,${SY}.),k=fract(sp)-.5,cell=uCell.xy/vec2(${SX}.,${SY}.);ivec2 s=ivec2(floor(sp));uvec4 o=at_(s);int kind=int(o.a>>28);if(kind==0||z>85.)return was;
+  float day=smoothstep(.62,.80,uPaper),ok=1.;vec3 c=tone_(rawAt(sp),day,pen),base=c*mix(.74,.95,day);vec2 q0=uv_(o),q=q0,dx=slant(o,q,s,ivec2(1,0),ok),dy=slant(o,q,s,ivec2(0,1),ok),size=vec2(o.a&255u,o.a>>8&255u)/40.;
+  vec2 a=dx/cell.x,b=dy/cell.y;float det=a.x*b.y-a.y*b.x;
+  if(ok>.5&&abs(det)>1e-9){
+    q+=dx*k.x+dy*k.y;vec2 U=vec2(b.y,-a.y)/det,V=vec2(-b.x,a.x)/det,g=vec2(7.,12.)*uPx; // satu ubin ke kanan dan ke atas, dalam piksel layar
+    vec2 fit=max(vec2(max(abs(U.x)/g.x,abs(U.y)/g.y),max(abs(V.x)/g.x,abs(V.y)/g.y)),vec2(.01)),l=(vec2(o.a>>16&63u,o.a>>22&63u)-22.)/3.,N=mix(floor(exp2(l)+.01),exp2(floor(l)),lessThan(l,vec2(0.)));
+    vec2 gs=g*clamp(min(fit.x/N.x,fit.y/N.y),.8,1.5),w=q*N-.5,c0=floor(w),hit=vec2(0.),at=vec2(0.),f=vec2(0.);float best=.5;
+    for(int i=0;i<4;i++){vec2 n=c0+vec2(i&1,i>>1),d=(n+.5)/N-q,m=d.x*U+d.y*V,h=-m/gs;float e=max(abs(h.x),abs(h.y));if(e<best){best=e;hit=n;at=m;f=h+.5;}}
+    if(best<.5){vec2 qa=(hit+.5)/N,sa=sp+at/cell,id=mod(floor(qa),16.),in_=fract(qa);float r=hash(id*5.1+floor(in_*N)*3.71+9.),whole=1.,near=0.;
+      for(int i=0;i<4;i++){vec2 e=(vec2(i&1,i>>1)-.5)*gs*.8;uvec4 u=at_(ivec2(floor(sa+e/cell)));vec2 j=floor(sa+e/cell)-vec2(s),d=abs(mod(uv_(u)-q0-dx*j.x-dy*j.y+8.,16.)-8.);if(u.a>>16!=o.a>>16||max(d.x,d.y)>(kind==4?.22:.15)+.02*(abs(j.x)+abs(j.y))||(kind==5&&bend(u,o)>.1))whole=0.;
+        e=vec2(i<2?float(i*2-1)*gs.x*1.6:0.,i>1?float(i*2-5)*gs.y*1.3:0.);u=at_(ivec2(floor(sa+e/cell)));bool in1=u.a>>28==o.a>>28&&bend(u,o)<(kind==4?.55:.25);if(in1)near+=.14;if(kind==4||kind==5){u=at_(ivec2(floor(sa+e*2.1/cell)));if(in1&&u.a>>28==o.a>>28&&bend(u,o)<(kind==4?.7:.35))near+=.11;}else if(in1)near+=.11;}
+      if(whole>.5){
+        float v=clamp(sqrt(dot(rawAt(sa),vec3(.3,.55,.15))*1.55),0.,1.),D;
+        if(kind==1){vec2 e=(.5-abs(in_-.5))*size/(min(size.x,size.y)*.5);if(N.x<2.)e.x=1.;if(N.y<2.)e.y=1.;e=min(e,vec2(1.));D=1.-length(1.-e)*.95;D=D*(.55+.65*v)+(r-.5)*.16;}
+        else if(kind==2)D=v*1.15-.1+(r-.5)*.15;
+        else if(kind==7||kind==9)D=(r>.55?.15+.5*v:0.)+(r-.5)*.1;
+        else D=(.12+.85*v*v+.25*v)*smoothstep(.1,1.,near)*(kind==5?.82:1.15)+(r-.5)*.2;
+        D=clamp(D,0.,1.)*9.-.4;int set=kind==4?9:kind==3?18:0;
+        if(D>0.){D=min(D,7.999);int i=set+int(D);float mark=mix(ink_(FORM[i],f),ink_(FORM[i+1],f),smoothstep(.35,.65,fract(D)))*min(1.,D*2.)*(1.-.4*uMove);base=mix(base,min(c*mix(2.,1.5,day)+mix(.05,.14,day),vec3(1.)),mark);}}}}
+  return mix(base,was,smoothstep(50.,85.,z));}
 void main(){vec2 p=(gl_FragCoord.xy+uCell.zw)/uCell.xy;ivec2 t=ivec2(p);vec2 f=fract(p);vec4 g=texelFetch(uGlyph,t,0);vec3 c=texelFetch(uInk,t,0).rgb;float q=floor(g.r*255.+.5),row=floor(g.g*255.+.5),pen=mix(mix(1.12,1.,uCalm),.42,smoothstep(.62,.80,uPaper));if(pen<g.b&&row<12.)q=(7.-floor(q/4.))*4.+mod(q,4.);/* siang: huruf gelap di dasar terang, jadi yang terang memakai huruf jarang. Bertukar tepat saat huruf dan dasarnya sama terang, jadi tidak terlihat melompat */vec2 a=vec2(q+f.x,row+1.-f.y);
-  float ink=textureLod(uAtlas,a/vec2(32.,16.),log2(32./uCell.x)).r;c*=ink*pen+g.b*(1.-ink);if(uMove>0.&&(uMeadow<3.||texelFetch(uG,t*ivec2(${SX},${SY})+ivec2(${SX / 2},${SY / 2}),0).a>>24==0u))c=mix(c,body(p,pen),.45*uMove);
+  float ink=textureLod(uAtlas,a/vec2(32.,16.),log2(32./uCell.x)).r;c*=ink*pen+g.b*(1.-ink);if(uMove>0.&&(uMeadow<3.||texelFetch(uG,t*ivec2(${SX},${SY})+ivec2(${SX / 2},${SY / 2}),0).a>>28==0u))c=mix(c,body(p,pen),.45*uMove);
   if(uMeadow>0.&&int(open4(texelFetch(uG,t*ivec2(${SX},${SY})+ivec2(${SX / 2},${SY / 2}),0).r).a*255.+.5)==11)c=mix(uMeadow>2.?tone_(rawAt(p*vec2(${SX}.,${SY}.)),smoothstep(.62,.80,uPaper),pen)*.66:c*.35+body(p,pen)*.35,c,smoothstep(28.,46.,away(t))); // tanah di bawah rumput goresan diredupkan
   if(uMeadow>1.){uvec4 u=texelFetch(uG,t*ivec2(${SX},${SY})+ivec2(${SX / 2},${SY / 2}),0);int m=int(open4(u.r).a*255.+.5);bool wet=m==8||m==40;if(wet||(m>=16&&m<=18)||m==41){vec2 v=open4(u.g).ba;float z=exp2((floor(v.x*255.+.5)*256.+floor(v.y*255.+.5))/65535.*log2(421.))-1.;c=wet?water(p,t,m,z):plainGround(p,t,m,z,c,pen);}
-    else if(uMeadow>2.&&m!=11&&m!=0){vec2 v=open4(u.g).ba;c=surface(p,u,exp2((floor(v.x*255.+.5)*256.+floor(v.y*255.+.5))/65535.*log2(421.))-1.,c,pen);}}
+    else if(uMeadow>2.&&m!=11&&m!=0){vec2 v=open4(u.g).ba;float z=exp2((floor(v.x*255.+.5)*256.+floor(v.y*255.+.5))/65535.*log2(421.))-1.;c=uMeadow>3.?shape(p,z,c,pen):surface(p,u,z,c,pen);}}
   // Jauh dari tokoh: bentuk 3D-nya terlihat, hurufnya tetap ada tetapi lebih samar. Di dekat tokoh huruf penuh.
   float far=uSoft>0.?smoothstep(18.,40.,away(t))*uSoft:0.;if(far>0.){vec2 q=p*vec2(${SX}.,${SY}.)-.5,k=fract(q);ivec2 b=ivec2(floor(q));k=k*k*(3.-2.*k);vec3 s=mix(mix(raw(b),raw(b+ivec2(1,0)),k.x),mix(raw(b+ivec2(0,1)),raw(b+1),k.x),k.y);s=pow(s/(1.+.25*s),vec3(.92));c=mix(c,s*.60+c*.66,far);}
-  o=vec4(c,1.);}`.replace(/G_[A-Z]+/g, (k) => glyph({ G_DASH: '-', G_EQUAL: '=', G_PLUS: '+', G_DOT: '.', G_COMMA: ',', G_SLASH: '/', G_BACK: '\\', G_BAR: '|', G_OPEN: '(', G_CLOSE: ')', G_COLON: ':', G_AND: '&', G_V: 'v', G_Y: 'Y', G_PCT: '%', G_O: 'o', G_ZERO: '0', G_EIGHT: '8', G_TICK: "'", G_ELL: 'l', G_HA: 'H', G_HASH: '#' }[k]));
+  o=vec4(c,1.);}`.replace(/G_[A-Z]+/g, (k) => glyph({ G_DASH: '-', G_EQUAL: '=', G_PLUS: '+', G_DOT: '.', G_COMMA: ',', G_SLASH: '/', G_BACK: '\\', G_BAR: '|', G_OPEN: '(', G_CLOSE: ')', G_COLON: ':', G_AND: '&', G_V: 'v', G_Y: 'Y', G_PCT: '%', G_O: 'o', G_ZERO: '0', G_EIGHT: '8', G_TICK: "'", G_ELL: 'l', G_HA: 'H', G_HASH: '#', G_SEMI: ';', G_AT: '@' }[k]));
 
 // Tanpa huruf: gambar kecilnya dipakai apa adanya, dengan garis tipis di tepi bentuk.
 const PLAIN_FRAG = `${COMMON}uniform highp usampler2D uG;uniform vec4 uCell;out vec4 o;
